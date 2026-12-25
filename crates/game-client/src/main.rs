@@ -1,6 +1,7 @@
 //! Populous-like sandbox. Usage:
-//! `game-client [--no-original] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir]`.
-//! `--no-original` (or `POP3_NO_ORIGINAL=1`) never reads the original game files.
+//! `game-client [--no-original] [--skip-notice] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir]`.
+//! `--no-original` (or `POP3_NO_ORIGINAL=1`) never reads the original game files; the main menu then opens on a notice to
+//! own the game, not with `--skip-notice` nor headless.
 //! `--mute` (`=on`) does not open the audio device for this run (not saved, unlike the Audio page's "Mute all");
 //! `--debug-audio` logs every sound and music request: channel, position, clip, or why it was skipped.
 //! `--control` (dev mode only) listens for a pilot script on a local TCP address, `127.0.0.1:7777` by default
@@ -76,6 +77,7 @@ mod messages;
 mod movie;
 mod nature;
 mod object_scale;
+mod open_url;
 mod original_models;
 mod planet_view;
 mod plants;
@@ -189,7 +191,7 @@ fn main() {
             (
                 (
                     world::WorldPlugin {
-                        level_arg: opts.level_arg,
+                        level_arg: opts.level_arg.clone(),
                         use_original: opts.use_original,
                     },
                     ground_material::GroundMaterialPlugin,
@@ -219,7 +221,9 @@ fn main() {
             editor::EditorPlugin,
             hud::HudPlugin,
             (
-                menu::MenuPlugin,
+                menu::MenuPlugin {
+                    notice: opts.shows_notice(dev::headless()),
+                },
                 boot::BootPlugin,
                 game_end::GameEndPlugin,
                 levels::CampaignPlugin,
@@ -305,6 +309,8 @@ fn toggle_fullscreen(keys: Res<ButtonInput<KeyCode>>, mut windows: Query<&mut Wi
 struct Options {
     level_arg: Option<String>,
     use_original: bool,
+    /// `--skip-notice`: the main menu without its notice (tests, piloted runs).
+    skip_notice: bool,
     /// `--mute[=on]`: no audio device this run.
     mute: bool,
     debug_audio: bool,
@@ -325,6 +331,7 @@ impl Options {
         for flag in flags {
             match flag.as_str() {
                 "--no-original" => o.use_original = false,
+                "--skip-notice" => o.skip_notice = true,
                 "--mute" | "--mute=on" => o.mute = true,
                 "--mute=off" => o.mute = false,
                 "--debug-audio" => o.debug_audio = true,
@@ -336,6 +343,10 @@ impl Options {
             }
         }
         o
+    }
+
+    fn shows_notice(&self, headless: bool) -> bool {
+        !self.use_original && !self.skip_notice && !headless
     }
 }
 
@@ -363,6 +374,16 @@ mod tests {
             !Options::parse(args(&[]), true).use_original,
             "env var disables too"
         );
+    }
+
+    #[test]
+    fn the_notice_shows_without_the_original_unless_skipped_or_headless() {
+        let shows = |a: &[&str], env, headless| Options::parse(args(a), env).shows_notice(headless);
+        assert!(shows(&["--no-original"], false, false));
+        assert!(shows(&[], true, false), "the env var too");
+        assert!(!shows(&[], false, false), "reading the player's install");
+        assert!(!shows(&["--no-original", "--skip-notice"], false, false));
+        assert!(!shows(&["--no-original"], false, true), "captures");
     }
 
     #[test]

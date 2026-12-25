@@ -42,6 +42,8 @@ pub enum Page {
     NameSave,
     /// Who made the game and its free assets (`CREDITS`).
     Credits,
+    /// Over the main menu at launch without the original's files: own the game (`NOTICE`).
+    Notice,
 }
 
 impl Page {
@@ -95,6 +97,8 @@ pub enum Action {
     ToggleMuteAll,
     Leave,
     Quit,
+    /// The original's shop page (`SHOP_URL`), in the browser.
+    OpenShop,
     /// The listed save at this index.
     Load(usize),
     QuickLoad,
@@ -177,6 +181,19 @@ pub const CREDITS: [&str; 9] = [
     "Full list: assets/CREDITS.md",
 ];
 
+/// Where the notice sends to buy the original.
+pub const SHOP_URL: &str = "https://www.gog.com/en/game/populous";
+
+/// The notice's paragraphs, over its link and Continue.
+pub const NOTICE: [&str; 3] = [
+    "This game is a port of the Populous engine. You should own the original game to play it.",
+    "A fan project, not affiliated with or endorsed by Bullfrog or Electronic Arts, who own Populous. None of the \
+     original's files are included.",
+    "You can buy the original here:",
+];
+/// The notice's entry selected when it opens: Continue, not the link.
+pub const NOTICE_FOCUS: usize = 1;
+
 /// The most saves a page lists at once, newest first; "Older saves..." and "Newer saves..." turn to the others.
 pub const SAVES_SHOWN: usize = 12;
 
@@ -200,6 +217,7 @@ pub fn title(page: Page) -> &'static str {
         Page::ConfirmDelete(_) => "Delete this save?",
         Page::NameSave => "Name the save",
         Page::Credits => "Credits",
+        Page::Notice => "Before you play",
     }
 }
 
@@ -374,6 +392,10 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             .chain([back])
             .collect(),
         Page::NameSave => vec![line("Save", Action::SaveTyped), back],
+        Page::Notice => vec![
+            line(SHOP_URL, Action::OpenShop),
+            line("Continue", Action::Back),
+        ],
         Page::Credits => CREDITS
             .iter()
             .map(|&text| line(text, Action::Inert))

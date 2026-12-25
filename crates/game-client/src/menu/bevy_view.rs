@@ -4,7 +4,7 @@
 //! tabs underlined, the level page's levels as cards [ours: free of the original's look].
 
 use super::nav::MenuNav;
-use super::pages::{Action, Page, Shown, device_note, label, title};
+use super::pages::{Action, NOTICE, Page, Shown, device_note, label, title};
 use super::{AppState, DIM, HIGHLIGHT, ITEM, MenuSystems, TEXT};
 use crate::audio::{AudioOut, DeviceMuted};
 use crate::audio_mix::Mixer;
@@ -344,6 +344,9 @@ fn rebuild_items(
                     TextColor(HIGHLIGHT),
                 ));
             }
+            if page == Page::Notice {
+                spawn_notice(l);
+            }
             if page == Page::NameSave {
                 spawn_name_field(l, &map.0.name);
             }
@@ -359,8 +362,8 @@ fn spawn_entries(
     entries: &[(String, Action)],
     shown: &Shown,
 ) {
-    let (width, font) = if page.lists_saves() {
-        (560, 16.0)
+    let (width, font) = if page.lists_saves() || page == Page::Notice {
+        (560, if page == Page::Notice { 20.0 } else { 16.0 })
     } else {
         (260, 20.0)
     };
@@ -455,15 +458,20 @@ fn spawn_entry(
             BackgroundGradient::default(),
             BorderColor::all(look.frame),
         ))
-        .with_child((
-            ItemText(i),
-            Text::new(label((text, *action), shown)),
-            TextFont {
-                font_size: FontSize::Px(font),
-                ..default()
-            },
-            TextColor(look.text),
-        ));
+        .with_children(|b| {
+            let mut text = b.spawn((
+                ItemText(i),
+                Text::new(label((text, *action), shown)),
+                TextFont {
+                    font_size: FontSize::Px(font),
+                    ..default()
+                },
+                TextColor(look.text),
+            ));
+            if *action == Action::OpenShop {
+                text.insert(Underline);
+            }
+        });
 }
 
 /// How an entry looks: its text, fill, frame and whether a gold bar lies under it.
@@ -538,6 +546,25 @@ fn spawn_name_field(list: &mut ChildSpawnerCommands, level: &str) {
         BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
         BorderColor::all(HIGHLIGHT),
     ));
+}
+
+fn spawn_notice(list: &mut ChildSpawnerCommands) {
+    for text in NOTICE {
+        list.spawn((
+            Text::new(text),
+            TextLayout::justify(Justify::Center),
+            TextFont {
+                font_size: FontSize::Px(18.0),
+                ..default()
+            },
+            TextColor(TEXT),
+            Node {
+                max_width: px(620),
+                margin: UiRect::bottom(px(12)),
+                ..default()
+            },
+        ));
+    }
 }
 
 /// The shortcuts page's table: what each does and its keys, in two pairs of columns.

@@ -3,7 +3,7 @@
 //! original keeps a mouse mode apart from the keyboard focus]. Each page remembers its selection between visits.
 
 use super::Start;
-use super::pages::{Action, Context, Page, SAVES_SHOWN, entries};
+use super::pages::{Action, Context, NOTICE_FOCUS, Page, SAVES_SHOWN, entries};
 use crate::audio_mix::{Level, Slot};
 use std::collections::BTreeMap;
 
@@ -31,6 +31,7 @@ pub enum Outcome {
     /// Leave the game for the main menu.
     Leave,
     Quit,
+    OpenShop,
     Load(usize),
     QuickLoad,
     Overwrite(usize),
@@ -78,6 +79,13 @@ impl Default for MenuNav {
 impl MenuNav {
     pub fn at(page: Page) -> Self {
         MenuNav::with_stack(vec![page])
+    }
+
+    /// The main menu under its notice.
+    pub fn with_notice() -> Self {
+        let mut nav = MenuNav::with_stack(vec![Page::Main, Page::Notice]);
+        nav.set_focus(NOTICE_FOCUS);
+        nav
     }
 
     /// Pages open, root first.
@@ -234,6 +242,7 @@ impl MenuNav {
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
             Action::Leave => Some(Outcome::Leave),
             Action::Quit => Some(Outcome::Quit),
+            Action::OpenShop => Some(Outcome::OpenShop),
             Action::Load(i) => Some(Outcome::Load(i)),
             Action::QuickLoad => Some(Outcome::QuickLoad),
             Action::Overwrite(i) => Some(Outcome::Overwrite(i)),
@@ -327,6 +336,19 @@ mod tests {
     }
 
     use NavInput::*;
+
+    #[test]
+    fn the_notice_is_dismissed_onto_the_main_menu_its_link_stays_on_it() {
+        for dismiss in [Activate, Back] {
+            let mut nav = MenuNav::with_notice();
+            assert_eq!(nav.page(), Page::Notice);
+            assert_eq!(nav.input(dismiss), None, "never the browser");
+            assert_eq!((nav.page(), nav.depth()), (Page::Main, 1));
+        }
+        let mut nav = MenuNav::with_notice();
+        assert_eq!(nav.input(Click(0)), Some(Outcome::OpenShop));
+        assert_eq!(nav.page(), Page::Notice);
+    }
 
     #[test]
     fn up_down_wrap_and_a_page_remembers_its_focus() {

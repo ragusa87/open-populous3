@@ -164,7 +164,7 @@ impl Metrics for FrontEnd {
 /// Whether a page is drawn in the original look: all but the typed save name and the shortcuts list, which keep ours
 /// [ours: no text field and no key list in the original's widgets].
 pub fn drawn_original(page: Page) -> bool {
-    !matches!(page, Page::NameSave | Page::Shortcuts)
+    !matches!(page, Page::NameSave | Page::Shortcuts | Page::Notice)
 }
 
 fn list_page(page: Page) -> bool {

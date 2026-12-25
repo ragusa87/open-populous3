@@ -101,7 +101,8 @@ Beginning` above is just what a typical English install calls it.
 **Skipping it entirely:** pass `--no-original`, or set `POP3_NO_ORIGINAL=1`, and no original file is
 read at all: maps and the ground theme are generated deterministically, and objects (buildings,
 trees, reincarnation site stones) fall back to their open/generated equivalents.
-`just run-generated` does this for you. PgUp/PgDn then changes the generation seed instead of the
+`just run-generated` does this for you. The main menu then opens on a notice to own the original game, with a link to
+buy it; `--skip-notice` leaves it out (headless captures never show it). PgUp/PgDn then changes the generation seed instead of the
 level. Preview the generated building kit with `POP3_START=sandbox-buildings just run-generated`.
 See the [missing-asset inventory](docs/specs/assets.md) and
 [building generator / Blender workflow](assets/3d/buildings/README.md) for what's open-source today.

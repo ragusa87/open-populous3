@@ -519,6 +519,10 @@ logo, and the texts fade in once each time the pause menu opens (`original_draw:
 full after 0.512 s, then held; idle entries at two thirds of it, titles a third, the rest all of it; rev/menus.md
 "Front-end menus" [exe]). Idle texts there take the label font [ours: the original draws its pause menus with the
 game's own font banks, which one not traced].
+With `--no-original` (not when an install is merely not found) the main menu opens under a notice [ours]
+(`Page::Notice`, `pages::NOTICE`): own the original, a link to buy it (`pages::SHOP_URL`, opened in the browser by
+`open_url`), who owns Populous. Continue, selected at first, or Esc closes it; it is back at the next launch. Not shown
+headless nor with `--skip-notice`; `MENU=notice` for a shot.
 Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
 stars seeded the same each run and the version line in a corner (`original_draw::VERSION`: the version, AGPL-3.0
 and that we are not affiliated with Bullfrog or EA; the original look draws it bottom left, where the original's

@@ -76,7 +76,7 @@ sprites *args:
 
 # Windowed game inside a headless mutter (nothing on the desktop), piloted with tools/pilot.py on --control's TCP address (127.0.0.1:7777); always --no-original
 pilot *args:
-    env -u WAYLAND_DISPLAY -u DISPLAY dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x720 --wayland-display pop3-pilot -- cargo run -q -p game-client -- --mute --no-original --control {{args}}
+    env -u WAYLAND_DISPLAY -u DISPLAY dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x720 --wayland-display pop3-pilot -- cargo run -q -p game-client -- --mute --no-original --skip-notice --control {{args}}
 
 # Windowed run logging cursor confinement (focus, enter/leave, edge pushes)
 cursor-debug *args:

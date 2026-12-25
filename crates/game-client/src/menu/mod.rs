@@ -99,7 +99,10 @@ pub fn start_from_env(start: Option<&str>, screenshot: bool) -> Option<Start> {
     }
 }
 
-pub struct MenuPlugin;
+pub struct MenuPlugin {
+    /// The main menu opens under its notice (`Page::Notice`).
+    pub notice: bool,
+}
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
@@ -117,7 +120,11 @@ impl Plugin for MenuPlugin {
         app.insert_resource(SaveToLoad(saved))
             .insert_state(AppState::Loading)
             .insert_resource(crate::boot::LoadTarget::Boot { then: start })
-            .init_resource::<MenuNav>()
+            .insert_resource(if self.notice {
+                MenuNav::with_notice()
+            } else {
+                MenuNav::default()
+            })
             .init_resource::<NewGameBuild>()
             .configure_sets(Update, MenuSystems.run_if(crate::movie::no_movie))
             .configure_sets(
@@ -442,6 +449,7 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "name" => (vec![Paused, SaveGame, NameSave], true),
         "levels" => (vec![Main, Levels], false),
         "credits" => (vec![Main, Credits], false),
+        "notice" => (vec![Main, Notice], false),
         "tutorial" => (vec![Main, ConfirmTutorial], false),
         _ => return None,
     })
@@ -592,6 +600,11 @@ fn apply(
         Some(Outcome::Leave) => leave_to_menu(game, nav, state),
         Some(Outcome::Quit) => {
             out.exit.write(AppExit::Success);
+        }
+        Some(Outcome::OpenShop) => {
+            if let Err(e) = crate::open_url::open(pages::SHOP_URL) {
+                nav.note = Some(format!("Cannot open the browser: {e}"));
+            }
         }
         None => {}
     }
