@@ -49,6 +49,11 @@ impl Tick {
     pub fn since(self, earlier: Tick) -> i32 {
         self.0.wrapping_sub(earlier.0) as i32
     }
+
+    /// The moment `ticks` after this one.
+    pub fn plus(self, ticks: Ticks) -> Tick {
+        Tick(self.0.wrapping_add(ticks.0))
+    }
 }
 
 impl Ticks {

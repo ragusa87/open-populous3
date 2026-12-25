@@ -50,6 +50,25 @@ pub enum Role {
     Shoving { left: Countdown, speed: i32 },
     /// The target, thrown: waiting again once still.
     Shoved,
+    /// The target, carried straight out of a building to `to` (`carry_point`): waiting again once there.
+    Carried { to: (u16, u16) },
+}
+
+/// Someone carried out of a building moves this far a turn, for this many turns, straight along the door line
+/// ("Attacking a building", "Measured with blind occupants" [measured]: ~130 a turn for 17-19 turns, ~4.7 cells).
+pub const CARRY_SPEED: i32 = 130;
+pub const CARRY_TICKS: i32 = 18;
+
+/// Where someone carried out of a building from `from` ends up: `CARRY_SPEED` × `CARRY_TICKS` from there, along the
+/// way from the building's middle `middle` out to its door `door`.
+pub fn carry_point(from: (u16, u16), middle: (u16, u16), door: (u16, u16)) -> (u16, u16) {
+    let (dx, dz) = (torus_delta(middle.0, door.0), torus_delta(middle.1, door.1));
+    let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
+    let reach = CARRY_SPEED * CARRY_TICKS;
+    (
+        from.0.wrapping_add((dx * reach / d) as u16),
+        from.1.wrapping_add((dz * reach / d) as u16),
+    )
 }
 
 /// How a challenge began.
@@ -274,6 +293,12 @@ impl GameMap {
             {
                 continue;
             }
+            let carried = t
+                .action
+                .breaking_into()
+                .and_then(|b| self.building(b))
+                .map(|b| (b.id, carry_point((t.x, t.z), b.middle(), b.door())));
+            let sides = (a.owner, t.owner);
             let base = a.speed;
             let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
             let to = (t.x, t.z);
@@ -281,13 +306,26 @@ impl GameMap {
             self.coordinators
                 .challenges
                 .insert(id, Challenge::new(self.units[i].id, target));
+            self.alert_battle(
+                crate::message::MessageKind::BattleAlert,
+                to,
+                sides.0,
+                sides.1,
+            );
             self.units[i].join(Action::Challenge {
                 challenge: id,
                 role: Role::Charging { to, speed },
             });
+            let role = match carried {
+                Some((building, to)) => {
+                    self.units[j].resume_after_fight(crate::unit::Target::Building(building));
+                    Role::Carried { to }
+                }
+                None => Role::Waiting,
+            };
             self.units[j].join(Action::Challenge {
                 challenge: id,
-                role: Role::Waiting,
+                role,
             });
         }
     }
@@ -468,10 +506,11 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at },
+            on: None,
         });
         map.run(crate::unit::CAST_RELEASE);
         assert_eq!(
-            map.fireballs.len(),
+            map.spell_shots.len(),
             1,
             "her jump not cut short: the shot flew"
         );
@@ -480,11 +519,22 @@ mod tests {
             |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Casting { .. });
         assert_eq!(until(&mut map, 200, casting), None, "not cast again");
         let reborn = crate::unit::REINCARNATION.get();
-        until(&mut map, 400 + reborn, |m| {
-            matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })
-        })
-        .expect("in a melee");
-        let fireballs = map.fireballs.len();
+        let in_melee = |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Melee { .. });
+        if until(&mut map, 400, in_melee).is_none() {
+            until(&mut map, reborn + crate::unit::PANIC_TICKS.get(), |m| {
+                m.unit(shaman).unwrap().is_alive() && m.unit(w).unwrap().action == Action::Idle
+            })
+            .expect("reborn, and her rebirth's panic over");
+            map.apply(&Command::OrderUnit {
+                player: TribeId::Red,
+                unit: w,
+                order: Order::Attack {
+                    target: Target::Unit(shaman),
+                },
+            });
+            until(&mut map, 400, in_melee).expect("in a melee");
+        }
+        let fireballs = map.spell_shots.len();
         let near = map
             .unit(shaman)
             .map(|u| (u.x, u.z.wrapping_add(2 * 512)))
@@ -492,9 +542,14 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at: near },
+            on: None,
         });
         map.run(crate::unit::CAST_RELEASE);
-        assert_eq!(map.fireballs.len(), fireballs + 1, "blasts in a melee too");
+        assert_eq!(
+            map.spell_shots.len(),
+            fireballs + 1,
+            "blasts in a melee too"
+        );
     }
 
     #[test]

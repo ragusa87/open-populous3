@@ -16,7 +16,7 @@ use crate::units::{GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::command::Command;
-use game_core::message::{Dialog, MessageId, MessageZoom};
+use game_core::message::{Dialog, Message, MessageId};
 use stack::Stack;
 
 pub struct MessagesPlugin;
@@ -57,23 +57,63 @@ struct Falling {
     behind: f32,
     /// The dialog shown and since when it grows (seconds, `Time`), once its icon landed.
     growing: Option<(Dialog, f32)>,
+    /// The dialog just closed and since when it shrinks back into its icon.
+    shrinking: Option<(Dialog, f32)>,
+}
+
+impl Falling {
+    /// The dialog on screen, still shrinking or not.
+    fn drawn(&self) -> Option<Dialog> {
+        self.growing.or(self.shrinking).map(|(d, _)| d)
+    }
 }
 
 /// Where the camera was before a message zoomed it, for `return_on_ok`.
 #[derive(Resource, Default)]
 struct ReturnPoint(Option<(MessageId, Vec2)>);
 
+/// Whether a battle alert just made is about a place already in sight, within 8 cells of the camera's look point
+/// `focus`: it never shows, deleted before its icon falls (rev/ui.md "Alerts, group numbers and tower coverage").
+fn in_sight(m: &game_core::message::Message, focus: Vec2) -> bool {
+    use game_core::message::MessageKind as K;
+    let battle = matches!(m.kind, K::BattleAlert | K::PreachAlert | K::FireboltAlert);
+    battle
+        && m.zoom.is_some_and(|z| {
+            let at =
+                Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
+            crate::camera::torus_delta(focus, at).length() < 8.0
+        })
+}
+
 fn fall(
     time: Res<Time>,
     map: Res<CurrentMap>,
+    rig: Res<CameraRig>,
+    mut schedule: ResMut<GameSchedule>,
     mut falling: ResMut<Falling>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
+    let seen: Vec<MessageId> = map
+        .0
+        .messages
+        .list()
+        .iter()
+        .filter(|m| falling.stack.get(m.id).is_none() && in_sight(m, rig.focus))
+        .map(|m| m.id)
+        .collect();
+    for &message in &seen {
+        schedule.0.issue(Command::DeleteMessage {
+            player: PLAYER,
+            message,
+            by_hand: false,
+        });
+    }
     let list: Vec<(MessageId, u32)> = map
         .0
         .messages
         .list()
         .iter()
+        .filter(|m| !seen.contains(&m.id))
         .map(|m| (m.id, m.kind.bounce()))
         .collect();
     if !falling.stack.sync(&list).is_empty() {
@@ -103,16 +143,69 @@ fn fall(
         Some(Dialog::Plain(_)) => true,
         None => false,
     };
+    falling.shrinking = falling
+        .shrinking
+        .filter(|(_, since)| time.elapsed_secs() - since < view::GROW_SECS);
     match (open, falling.growing) {
-        (None, _) => falling.growing = None,
+        (None, was) => {
+            if let Some((d @ Dialog::Message(_), _)) = was {
+                falling.shrinking = Some((d, time.elapsed_secs()));
+            }
+            falling.growing = None;
+        }
         (Some(d), Some((was, _))) if d == was => {}
         (Some(d), _) if ready => falling.growing = Some((d, time.elapsed_secs())),
         _ => {}
     }
 }
 
-/// Left click: opens its text (OK if it is the open one), with a zoom for `lmb_zooms`. Right click: looks at its
-/// place (and opens it for `rmb_opens`); Shift + right click deletes it.
+/// What a click on a message's icon does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct IconAction {
+    open: bool,
+    close: bool,
+    delete: bool,
+    zoom: bool,
+}
+
+/// Left click: opens its text (OK if it is the open one), with a zoom for `lmb_zooms`; one with no text (an alert)
+/// looks at its place instead [ours]. Right click: looks at its place (and opens it for `rmb_opens`); Shift + right
+/// click deletes it.
+fn icon_action(m: &Message, open: Option<Dialog>, left: bool, shift: bool) -> IconAction {
+    let zoom = m.zoom.is_some();
+    if left {
+        if open == Some(Dialog::Message(m.id)) {
+            IconAction {
+                close: true,
+                ..default()
+            }
+        } else if open.is_some() {
+            IconAction::default()
+        } else if m.text.is_none() {
+            IconAction { zoom, ..default() }
+        } else {
+            IconAction {
+                open: true,
+                zoom: zoom && m.lmb_zooms,
+                ..default()
+            }
+        }
+    } else if shift {
+        IconAction {
+            delete: true,
+            ..default()
+        }
+    } else if open.is_none() {
+        IconAction {
+            open: m.rmb_opens,
+            zoom,
+            ..default()
+        }
+    } else {
+        IconAction::default()
+    }
+}
+
 fn icon_clicks(
     mouse: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -137,46 +230,34 @@ fn icon_clicks(
         return;
     };
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let open = map.0.messages.dialog();
+    let action = icon_action(m, map.0.messages.dialog(), left, shift);
     sounds.write(PlaySound::flat(SoundCue::Click));
-    let mut zoom = |rig: &mut CameraRig, z: MessageZoom| {
+    if action.close {
+        schedule.0.issue(Command::CloseMessage {
+            player: PLAYER,
+            delete: false,
+        });
+    }
+    if action.delete {
+        schedule.0.issue(Command::DeleteMessage {
+            player: PLAYER,
+            message: m.id,
+            by_hand: true,
+        });
+    }
+    if action.open {
+        schedule.0.issue(Command::OpenMessage {
+            player: PLAYER,
+            message: m.id,
+        });
+    }
+    if action.zoom
+        && let Some(z) = m.zoom
+    {
         back.0 = Some((m.id, rig.focus));
         rig.fly_to(
             Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32,
         );
-    };
-    if left {
-        if open == Some(Dialog::Message(m.id)) {
-            schedule.0.issue(Command::CloseMessage {
-                player: PLAYER,
-                delete: false,
-            });
-        } else if open.is_none() {
-            schedule.0.issue(Command::OpenMessage {
-                player: PLAYER,
-                message: m.id,
-            });
-            if m.lmb_zooms
-                && let Some(z) = m.zoom
-            {
-                zoom(&mut rig, z);
-            }
-        }
-    } else if shift {
-        schedule.0.issue(Command::DeleteMessage {
-            player: PLAYER,
-            message: m.id,
-        });
-    } else if open.is_none() {
-        if let Some(z) = m.zoom {
-            zoom(&mut rig, z);
-        }
-        if m.rmb_opens {
-            schedule.0.issue(Command::OpenMessage {
-                player: PLAYER,
-                message: m.id,
-            });
-        }
     }
 }
 
@@ -260,4 +341,73 @@ fn close(
         player: PLAYER,
         delete,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_core::message::{MessageText, MessageZoom};
+
+    fn battle_alert() -> game_core::message::Messages {
+        let mut messages = game_core::message::Messages::default();
+        messages.add(
+            game_core::message::MessageKind::BattleAlert,
+            None,
+            game_core::time::Tick::ZERO,
+        );
+        messages.last_mut().unwrap().zoom = Some(MessageZoom {
+            at: (512, 512),
+            angle: 0,
+        });
+        messages
+    }
+
+    #[test]
+    fn a_left_click_on_an_alert_looks_at_its_place() {
+        let mut messages = battle_alert();
+        let m = &*messages.last_mut().unwrap();
+        let look = IconAction {
+            zoom: true,
+            ..default()
+        };
+        assert_eq!(icon_action(m, None, true, false), look);
+        assert_eq!(icon_action(m, None, false, false), look);
+        assert!(icon_action(m, None, false, true).delete);
+        assert_eq!(
+            icon_action(m, Some(Dialog::Plain(MessageText::Tip(1))), true, false),
+            IconAction::default(),
+            "not while a dialog is open"
+        );
+    }
+
+    #[test]
+    fn a_left_click_on_a_text_opens_it() {
+        let mut messages = battle_alert();
+        let m = messages.last_mut().unwrap();
+        m.text = Some(MessageText::Script(1));
+        let a = icon_action(m, None, true, false);
+        assert!(a.open && !a.zoom);
+        m.lmb_zooms = true;
+        assert!(icon_action(m, None, true, false).zoom);
+        assert!(icon_action(m, Some(Dialog::Message(m.id)), true, false).close);
+    }
+
+    #[test]
+    fn a_fight_in_sight_is_not_told() {
+        use game_core::message::MessageKind;
+        let mut messages = game_core::message::Messages::default();
+        let at = |x: u16| {
+            Some(MessageZoom {
+                at: (x * 512, 0),
+                angle: 0,
+            })
+        };
+        messages.add(MessageKind::BattleAlert, None, game_core::time::Tick::ZERO);
+        let m = messages.last_mut().unwrap();
+        m.zoom = at(5);
+        assert!(in_sight(m, Vec2::new(126.0, 1.0)), "across the map's edge");
+        assert!(!in_sight(m, Vec2::new(20.0, 1.0)));
+        m.kind = MessageKind::WorshipAlert;
+        assert!(!in_sight(m, Vec2::new(5.0, 0.0)), "only battles");
+    }
 }

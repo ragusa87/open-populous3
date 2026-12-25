@@ -12,7 +12,6 @@ use crate::building::{BuildingKind, Reward};
 use crate::command::Command;
 use crate::mana::Mana;
 use crate::map::GameMap;
-use crate::spell_book::{Availability, SpellBook, SpellKind};
 use crate::terrain::DirtyRect;
 use crate::totem::{TRIBES, TotemId};
 use crate::tribes::{Owner, TribeId};
@@ -283,11 +282,11 @@ impl GameMap {
             };
             let totem = &mut self.totems[k];
             let mut rose = false;
-            if let Some(rise) = totem.rising.as_mut() {
-                if rise.tick() {
-                    totem.rising = None;
-                    rose = true;
-                }
+            if let Some(rise) = totem.rising.as_mut()
+                && rise.tick()
+            {
+                totem.rising = None;
+                rose = true;
             }
             if totem.given > 0 || totem.removed {
                 totem.since_given = totem.since_given.saturating_add(1);
@@ -298,6 +297,8 @@ impl GameMap {
                     totem.queue.push(id);
                 }
             }
+            self.alert_worship(k);
+            let totem = &mut self.totems[k];
             let mut full = Vec::new();
             if let Some(mut firing) = totem.firing {
                 if firing.left.tick() {
@@ -375,10 +376,10 @@ impl GameMap {
                 continue;
             }
             let (cx, cz) = u.cell();
-            if let Some(tribe) = u.owner.tribe().filter(|_| near(cx, c.0) && near(cz, c.1)) {
-                if tribe.as_usize() < TRIBES {
-                    counts[tribe.as_usize()] += 1;
-                }
+            if let Some(tribe) = u.owner.tribe().filter(|_| near(cx, c.0) && near(cz, c.1))
+                && tribe.as_usize() < TRIBES
+            {
+                counts[tribe.as_usize()] += 1;
             }
         }
         crate::trigger::driver(&counts)
@@ -408,7 +409,7 @@ impl GameMap {
             else {
                 continue;
             };
-            self.wear(id, limit / divisor, None);
+            self.wear(id, limit / divisor);
         }
     }
 
@@ -636,7 +637,7 @@ impl GameMap {
             }
             Reward::OneShot(kind) => {
                 if let Some(book) = self.tribe_state.get_mut(i).map(|t| &mut t.spells) {
-                    one_more_shot(book, kind);
+                    book.one_more_shot(kind);
                 }
             }
             Reward::OneShotBuilding(kind) => {
@@ -734,21 +735,6 @@ impl GameMap {
     }
 }
 
-/// One more cast of `kind` in `book`, unless it is known already.
-pub fn one_more_shot(book: &mut SpellBook, kind: SpellKind) {
-    let shots = match book
-        .slots
-        .iter()
-        .find(|s| s.kind == kind)
-        .map(|s| s.availability)
-    {
-        Some(Availability::Known | Availability::Unlimited) => return,
-        Some(Availability::Provided { shots }) => shots.saturating_add(1),
-        _ => 1,
-    };
-    book.set(kind, Availability::Provided { shots });
-}
-
 impl GameMap {
     /// A totem's teleport (worship.md "Gifts"): the tribe's shaman leaves any vehicle and is at `to` at once; no cast
     /// jump an order could cancel.
@@ -774,6 +760,7 @@ fn near(x: u16, z: u16, to: (u16, u16)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spell_book::{Availability, SpellBook, SpellKind};
     use crate::tribes::Owner;
     use crate::vault::{CLOSE_TICKS, OPEN_TICKS, VaultPhase};
 
@@ -1660,8 +1647,8 @@ mod tests {
     #[test]
     fn a_one_shot_adds_a_cast_unless_known() {
         let mut book = SpellBook::new();
-        one_more_shot(&mut book, SpellKind::Swarm);
-        one_more_shot(&mut book, SpellKind::Swarm);
+        book.one_more_shot(SpellKind::Swarm);
+        book.one_more_shot(SpellKind::Swarm);
         assert_eq!(
             book.slots
                 .iter()
@@ -1671,7 +1658,7 @@ mod tests {
             Availability::Provided { shots: 2 }
         );
         book.set(SpellKind::Blast, Availability::Known);
-        one_more_shot(&mut book, SpellKind::Blast);
+        book.one_more_shot(SpellKind::Blast);
         assert_eq!(
             book.slots
                 .iter()

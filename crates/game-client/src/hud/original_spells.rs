@@ -103,7 +103,7 @@ pub fn tile_shows(slot: &SpellSlot, pressed: bool) -> TileShows {
         Availability::Hidden => return TileShows::Empty,
         Availability::Discoverable => return TileShows::Unknown,
         Availability::Provided { shots } => (shots, shots, false),
-        Availability::Known => (slot.charges, 0, true),
+        Availability::Known => (slot.charges, slot.gifted, true),
         Availability::Unlimited => (room, 0, true),
     };
     if charges == 0 && !learned {

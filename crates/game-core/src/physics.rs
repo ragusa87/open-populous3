@@ -123,6 +123,40 @@ pub fn blown_ground_turn(
     (pos, if settled { Velocity::ZERO } else { v }, settled)
 }
 
+/// How far a step into a building is taken back at a time, world units.
+const BOUNCE_BACK: i32 = 8;
+
+/// Someone blown from `from` into a building's cell at `to` with horizontal velocity `v` bounces off its side
+/// (rev/fire.md "Lightning, from cast to corpse", the collision): stepped back against the velocity until out, then
+/// turned round on x if that crossed a cell column, else on z. A building stops anyone however high (no height test).
+/// `None` when nothing is in the way, or they were in the building to begin with.
+pub fn bounce(
+    from: (u16, u16),
+    to: (u16, u16),
+    v: (i16, i16),
+    walled: impl Fn((i32, i32)) -> bool,
+) -> Option<((u16, u16), (i16, i16))> {
+    let cell = |(x, z): (u16, u16)| ((x / 512) as i32, (z / 512) as i32);
+    if !walled(cell(to)) || walled(cell(from)) || v == (0, 0) {
+        return None;
+    }
+    let back = |k: i32| {
+        let axis = |a: u16, s: i16| a.wrapping_sub((s.signum() as i32 * BOUNCE_BACK * k) as u16);
+        (axis(to.0, v.0), axis(to.1, v.1))
+    };
+    let most = 2 * VERTICAL_SPEED_CAP as i32 / BOUNCE_BACK;
+    let free = (1..most)
+        .map(back)
+        .find(|&p| !walled(cell(p)))
+        .unwrap_or(from);
+    let v = if cell(free).0 != cell(to).0 {
+        (-v.0, v.1)
+    } else {
+        (v.0, -v.1)
+    };
+    Some((free, v))
+}
+
 /// Friction `d` on each horizontal axis: under it, 0; else `d` less, never past 0.
 fn slide_friction(v: Velocity, d: i16) -> Velocity {
     let slow = |s: i16| if s.abs() < d { 0 } else { s - s.signum() * d };
@@ -227,6 +261,31 @@ mod tests {
 
     fn flat(_: (u16, u16)) -> i32 {
         100
+    }
+
+    #[test]
+    fn a_building_turns_back_whoever_is_blown_into_its_side() {
+        let walled = |c: (i32, i32)| c == (5, 5);
+        let at = |x: u16, z: u16| (x, z);
+        assert_eq!(
+            bounce(at(2500, 2700), at(2580, 2700), (80, 0), walled),
+            Some(((2556, 2700), (-80, 0))),
+            "off its west side"
+        );
+        assert_eq!(
+            bounce(at(2700, 3100), at(2710, 3060), (10, -40), walled),
+            Some(((2694, 3076), (10, 40))),
+            "off its south side"
+        );
+        assert_eq!(
+            bounce(at(2500, 2700), at(2540, 2700), (40, 0), walled),
+            None
+        );
+        assert_eq!(
+            bounce(at(2600, 2700), at(2640, 2700), (40, 0), walled),
+            None,
+            "already in it: out it goes"
+        );
     }
 
     #[test]

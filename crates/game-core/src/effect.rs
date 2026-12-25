@@ -35,6 +35,10 @@ pub enum EffectKind {
     Smoke,
     /// Only seen (`ground_fire`).
     GroundFire,
+    /// Only seen (`fire::building_fire`): one of a burning building's fires, its flame `size` (32 a spell fire's).
+    BuildingFire {
+        size: u8,
+    },
     /// Only seen (`blast::explosion_effect`): Blast's own impact burst.
     Explosion,
     /// Only seen (`splash`): where someone went into the sea; gone at once on land.
@@ -118,6 +122,13 @@ pub enum TerrainChange {
         radius: i32,
         by: i32,
     },
+    /// Earthquake's sink: the raise brush on the half of its disc `way` picks (`earthquake::in_sunk_half`).
+    Sink {
+        at: Cell,
+        radius: i32,
+        by: i32,
+        way: u8,
+    },
     /// One turn of a flatten (`flatten::apply`).
     Flatten {
         at: (u16, u16),
@@ -184,13 +195,17 @@ impl Effect {
                 &world.terrain,
                 &world.tribes,
             ),
-            EffectKind::PanickingBlast(ref mut blast) => blast.turn(
-                (self.x, self.z),
-                self.owner,
-                &world.units,
-                &world.vehicles,
-                &world.tribes,
-            ),
+            EffectKind::PanickingBlast(ref mut blast) => {
+                let mut events = blast.wear((self.x, self.z), self.owner, &world.buildings);
+                events.extend(blast.turn(
+                    (self.x, self.z),
+                    self.owner,
+                    &world.units,
+                    &world.vehicles,
+                    &world.tribes,
+                ));
+                events
+            }
             EffectKind::LandBridge(ref mut bridge) => bridge.turn(),
             EffectKind::Lightning(ref mut strike) => {
                 strike.turn((self.x, self.z), self.owner, world)
@@ -198,10 +213,10 @@ impl Effect {
             EffectKind::Flatten(ref mut flatten) => flatten.turn(),
             EffectKind::Erode(ref mut erode) => erode.turn(world.terrain.size() as i32, rng),
             EffectKind::Convert(ref mut convert) => {
-                let (events, converted) = convert.turn((self.x, self.z), self.owner, world);
+                let (events, life) = convert.turn((self.x, self.z), self.owner, world);
                 self.left.tick();
-                if converted {
-                    self.left = Countdown::new(crate::convert::LIFE);
+                if let Some(life) = life {
+                    self.left = Countdown::new(life);
                 }
                 return events;
             }
@@ -239,6 +254,7 @@ impl Effect {
             }
             EffectKind::Smoke
             | EffectKind::GroundFire
+            | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion
             | EffectKind::Firebrand { .. }
             | EffectKind::Swamp(_)
@@ -268,6 +284,7 @@ impl Effect {
             | EffectKind::Lightning(_)
             | EffectKind::Smoke
             | EffectKind::GroundFire
+            | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion
             | EffectKind::Splash
             | EffectKind::Firebrand { .. }
@@ -404,6 +421,7 @@ pub(crate) mod tests {
                         amount: 1,
                         kind: DamageKind::Blast,
                         from: Some(owner),
+                        by: None,
                     });
                 }
             }
@@ -513,6 +531,7 @@ pub(crate) mod tests {
                 amount: 50,
                 kind: DamageKind::Blast,
                 from: Some(Owner::Tribe(TribeId::Red)),
+                by: None,
             },
             WorldEvent::Push {
                 unit: Id::from_raw(9999),

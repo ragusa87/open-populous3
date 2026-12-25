@@ -78,23 +78,24 @@ impl Convert {
         self.age
     }
 
-    /// One turn at `at`, cast by `owner`: its events, and whether it converted someone (its life starts over).
+    /// One turn at `at`, cast by `owner`: its events, and the life left to it once it found someone: whole again for
+    /// the one converted, none when the caster's tribe has given up (`GIVE_UP_AND_SULK`).
     pub fn turn(
         &mut self,
         at: (u16, u16),
         owner: Owner,
         world: &GameMap,
-    ) -> (Vec<WorldEvent>, bool) {
+    ) -> (Vec<WorldEvent>, Option<Ticks>) {
         self.age += 1;
         if !self.next.tick() {
-            return (Vec::new(), false);
+            return (Vec::new(), None);
         }
         self.next = Countdown::new(CHECK_EVERY);
         let Some(tribe) = owner.tribe() else {
-            return (Vec::new(), false);
+            return (Vec::new(), None);
         };
         if world.housing(tribe).population >= MAX_POPULATION {
-            return (Vec::new(), false);
+            return (Vec::new(), None);
         }
         let found = scan(at, self.reach, &world.units, &world.terrain);
         let mut events: Vec<WorldEvent> = found
@@ -106,13 +107,16 @@ impl Convert {
                 Some(WorldEvent::StepInland { unit, to })
             })
             .collect();
-        let converted = found.nearest.is_some();
+        if found.nearest.is_some() && world.ai_give_up_and_sulk(tribe) {
+            return (events, Some(Ticks::ZERO));
+        }
+        let life = found.nearest.map(|_| LIFE);
         events.extend(
             found
                 .nearest
                 .map(|unit| WorldEvent::ChangeOwner { unit, tribe }),
         );
-        (events, converted)
+        (events, life)
     }
 }
 
@@ -225,6 +229,10 @@ mod tests {
         let next = map
             .spawn(Owner::Wild, UnitKind::Wildman, cells_off(-2, 2))
             .id;
+        for w in [near, next] {
+            // They stand still.
+            map.unit_mut(w).unwrap().stroll_until = crate::time::Tick::from_wire(1000);
+        }
         map.run(Ticks::new(1));
         assert_eq!(map.unit(near).unwrap().owner, Owner::Wild, "not yet");
         map.tick();

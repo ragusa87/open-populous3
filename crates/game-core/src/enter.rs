@@ -20,8 +20,7 @@ pub const ENTER_MARGIN: i32 = 128;
 pub const DOOR_PULL: Every = Every::new(16);
 /// Idle turns a brave must be past to be pulled in (same section: more than 16).
 pub const DOOR_PULL_IDLE: u16 = 16;
-/// The pull's centre: one cell out from the door along the hut's facing (same section; ours measured from our door
-/// point, `Building::door`, [guess] that it stands where the original's does).
+/// The pull's centre: one cell out from the door along the hut's facing (same section).
 const DOOR_PULL_OUT: i32 = 512;
 /// The cells scanned round that centre, in order (same section).
 pub const DOOR_PULL_CELLS: [(i32, i32); 9] = [
@@ -49,8 +48,11 @@ pub const JOIN_CELLS_COMPUTER: i64 = 48;
 /// Whether a brave idle for `idle` turns looks for a plan to join this turn: at `JOIN_IDLE`, then every
 /// `JOIN_RETRY`.
 pub fn joins_now(idle: u32) -> bool {
-    idle >= JOIN_IDLE && (idle - JOIN_IDLE) % JOIN_RETRY == 0
+    idle >= JOIN_IDLE && (idle - JOIN_IDLE).is_multiple_of(JOIN_RETRY)
 }
+
+/// How far out an open cell is looked for around a walled-in door (cells) `[ours]`.
+const WALLED_IN_REACH: i32 = 12;
 
 impl GameMap {
     /// The player's built building with room for people (`BuildingKind::capacity`) whose footprint,
@@ -127,9 +129,15 @@ impl GameMap {
         self.units[i].go_enter(building, door);
     }
 
-    /// Unit `i` is at the door of the building `building`: in it goes if there is room, else it stays
-    /// at the door, idle.
+    /// Unit `i` is at the door of the building `building`: it puts down the wood it carries there, a pile a piece
+    /// (rev/buildings.md "Who builds the next size", "Where the load goes" [exe]); in it goes if there is room, else
+    /// it stays at the door, idle.
     pub(crate) fn come_in(&mut self, i: usize, building: BuildingId) {
+        let u = &mut self.units[i];
+        let at = (u.x, u.z);
+        for _ in 0..std::mem::take(&mut u.carrying) {
+            self.wood.push(crate::wood::WoodPiece::new(at.0, at.1));
+        }
         let Some(b) = self.building(building).cloned() else {
             return;
         };
@@ -138,6 +146,10 @@ impl GameMap {
         }
         if self.people_inside(building) >= b.kind.capacity() as usize {
             if crate::training::trains(b.kind).is_some() {
+                let unit = self.units[i].id;
+                if let Some(k) = self.building_index(building) {
+                    self.buildings[k].admitted.retain(|&u| u != unit);
+                }
                 self.join_queue(i, building);
                 return;
             }
@@ -246,11 +258,8 @@ impl GameMap {
             if !self.hut_with_room(k) {
                 continue;
             }
-            let f = b.kind.footprint();
-            let (px, pz) = b.local_point((
-                f.offset.0,
-                f.offset.1 - f.half.1 - crate::building::DOOR_GAP - DOOR_PULL_OUT,
-            ));
+            let (dx, dz) = b.local_door();
+            let (px, pz) = b.local_point((dx, dz - DOOR_PULL_OUT));
             let centre = (crate::unit::cell_of(px), crate::unit::cell_of(pz));
             let (id, door) = (b.id, b.door());
             let pulled = DOOR_PULL_CELLS.iter().find_map(|(dx, dz)| {
@@ -270,6 +279,50 @@ impl GameMap {
             if let Some(i) = pulled {
                 self.units[i].go_enter(id, door);
             }
+        }
+    }
+
+    /// Those ordered away from a building whose door another one has walled shut (a level's layout, two plans placed
+    /// before either had a door) are put down on the nearest open cell outside and walk on from there `[ours]`.
+    /// Every turn: a walk that finds no way soon trades its target for the nearest place in reach.
+    pub(crate) fn free_the_walled_in(&mut self) {
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            let (Some(inside), None, true) = (u.inside, u.work, u.is_alive()) else {
+                continue;
+            };
+            let (Action::Walking { to } | Action::Stranded { to }) = u.action else {
+                continue;
+            };
+            let door = (
+                crate::unit::cell_of(inside.door.0),
+                crate::unit::cell_of(inside.door.1),
+            );
+            let shut = |c| self.walls.at(c).is_some_and(|b| b != inside.building);
+            if !shut(door) {
+                continue;
+            }
+            let size = self.terrain.size() as i32;
+            let r = WALLED_IN_REACH;
+            let out = (-r..=r)
+                .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
+                .map(|(dx, dz)| {
+                    let cell = (
+                        (door.0 + dx).rem_euclid(size),
+                        (door.1 + dz).rem_euclid(size),
+                    );
+                    (dx * dx + dz * dz, cell)
+                })
+                .filter(|&(_, c)| {
+                    self.walls.at(c).is_none() && !crate::unit::is_sea(&self.terrain, c)
+                })
+                .min();
+            let Some((_, cell)) = out else { continue };
+            let middle = |c: i32| (c * 512 + 256) as u16;
+            let u = &mut self.units[i];
+            u.inside = None;
+            (u.x, u.z) = (middle(cell.0), middle(cell.1));
+            u.start(Order::MoveTo { x: to.0, z: to.1 });
         }
     }
 
@@ -759,6 +812,8 @@ mod tests {
             0,
         );
         let id = map.add_building(site);
+        map.wood
+            .push(crate::wood::WoodPiece::new(24 * 512, 23 * 512));
         let brave = map
             .spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512))
             .id;

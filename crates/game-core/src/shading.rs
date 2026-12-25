@@ -49,8 +49,8 @@ const COMPASS: [(i32, i32); 8] = [
 ];
 
 /// The original's own general slope measure (rev/combat.md "Building ashes" "Drawn"): `clamp((max -
-/// min) / 8, 1, 127)` over the cell and its 8 immediate neighbours, 0 only when all 9 share the same height
-/// (terrain-textures.md "bigfade"). Lava and ashes override this for their own cells before it is ever computed
+/// min) / 8, 1, 127)` over the cell and its 8 immediate neighbours, 0 only when the highest of the 9 is 0, the sea
+/// (rev/terrain.md "Terrain land colour: the bigfade row and brightness"): flat land above it is 1. Lava and ashes override this for their own cells before it is ever computed
 /// (`GameMap::recompute_shading`'s priority resolution): the original's own recompute "skips flagged cells"
 /// (rev/combat.md "Building ashes" "Drawn").
 fn general_slope_blend(terrain: &Heightmap, x: i32, z: i32) -> u8 {
@@ -58,7 +58,7 @@ fn general_slope_blend(terrain: &Heightmap, x: i32, z: i32) -> u8 {
         .chain(COMPASS)
         .map(|(dx, dz)| terrain.get(x + dx, z + dz));
     let (min, max) = heights.fold((u16::MAX, 0u16), |(min, max), h| (min.min(h), max.max(h)));
-    if max == min {
+    if max == 0 {
         0
     } else {
         (((max - min) / 8) as u8).clamp(1, 127)
@@ -207,16 +207,26 @@ mod tests {
     }
 
     #[test]
-    fn a_perfectly_flat_map_has_zero_blend_and_flat_downhill_everywhere() {
+    fn flat_land_has_blend_one_and_flat_downhill_everywhere() {
         let terrain = flat(8, 500);
         let mut shading = CellShading::new(8, SunParams::default());
         recompute_all(&mut shading, &terrain);
         for z in 0..8 {
             for x in 0..8 {
-                assert_eq!(shading.blend(x, z), 0, "({x},{z})");
+                assert_eq!(shading.blend(x, z), 1, "({x},{z})");
                 assert_eq!(shading.downhill_dir(x, z), 0, "({x},{z})");
             }
         }
+    }
+
+    #[test]
+    fn only_the_sea_has_blend_zero() {
+        let mut terrain = flat(8, 0);
+        terrain.set(6, 6, 16);
+        let mut shading = CellShading::new(8, SunParams::default());
+        recompute_all(&mut shading, &terrain);
+        assert_eq!(shading.blend(1, 1), 0, "open sea");
+        assert_eq!(shading.blend(5, 5), 2, "by a raised point: (16 - 0) / 8");
     }
 
     #[test]

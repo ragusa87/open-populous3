@@ -50,14 +50,17 @@ pub const PREGATHER_EVERY: crate::time::Every = crate::time::Every::new(128);
 pub const PREGATHER_CELLS: i32 = 16;
 
 /// Where a tree `(dx, dz)` whole cells from a hut's door cell comes in the hut's wood search (rev/buildings.md "Who
-/// builds the next size"): by ring outward (ring r: distance in `[r, r + 1)`, the last `PREGATHER_CELLS`), then
-/// clockwise from straight out of the door, the door side being the hut's local -z turned `quarter_turns`
-/// [guess: the ring iterator's directional mode is not traced cell by cell]. None past the last ring.
-pub fn wood_search_rank(dx: i32, dz: i32, quarter_turns: u8) -> Option<(i32, (u8, i64))> {
+/// builds the next size" [exe]): by ring outward (ring r: distance in `[r, r + 1)`, the last `PREGATHER_CELLS`),
+/// then round from `back`, the side from the door towards the hut, in the +z -> +x -> -z -> -x sense whatever the
+/// facing (`data/MWSEARCH.DAT`'s order). None past the last ring.
+pub fn wood_search_rank(dx: i32, dz: i32, back: (i32, i32)) -> Option<(i32, i64)> {
     let d2 = dx * dx + dz * dz;
     let ring = (0..=PREGATHER_CELLS).find(|r| d2 < (r + 1) * (r + 1))?;
-    let (lx, lz) = crate::terrain::to_local((dx, dz), quarter_turns);
-    Some((ring, crate::blast::clockwise_from_z(-lx, -lz)))
+    let round = |(x, z): (i32, i32)| {
+        let (quadrant, part) = crate::blast::clockwise_from_z(x, z);
+        quadrant as i64 * 1_000_000 + part
+    };
+    Some((ring, (round((dx, dz)) - round(back)).rem_euclid(4_000_000)))
 }
 
 /// Whether a hut at `grow` of `target` sends a brave for wood at turn `now`: from three quarters, every 128 turns.
@@ -120,7 +123,9 @@ impl GameMap {
             let spot = slots::free_spots_near(&self.ground(), slots::spot_of(door), &taken, 1)
                 .first()
                 .copied();
+            let now = self.now;
             let born = self.spawn(owner, UnitKind::Brave, door);
+            born.bred = Some((now, door));
             if let Some(spot) = spot {
                 let (x, z) = slots::spot_centre(spot);
                 born.start(Order::MoveTo { x, z });
@@ -170,22 +175,27 @@ impl GameMap {
         b.cost = cost;
         b.used = 1;
         b.grow = 0;
+        self.fit_entry(i);
         self.growth_builders(id);
     }
 
-    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out to cut a load at the first tree
-    /// with wood in the hut's search order (`wood_search_rank`, round its door's cell; for a tribe with fog, on
-    /// explored cells only), then comes back in with it (the load goes to the next size's site when it builds it
-    /// [guess: where the original's goes is not traced]); with no such tree, the hut is flagged "no wood nearby".
+    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out for a load at the first tree
+    /// with wood or piece on the ground in the hut's search order (`wood_search_rank`, round its door's cell; for a
+    /// tribe with fog, on explored cells only), then comes back in, leaving the load as a pile by the door
+    /// (`GameMap::come_in`); with none, the hut is flagged "no wood nearby".
     fn pregather(&mut self, id: crate::building::BuildingId) {
         let Some(b) = self.building_index(id) else {
             return;
         };
-        let (site, door, turns, owner) = (
+        let (site, door, centre, owner) = (
             (self.buildings[b].x, self.buildings[b].z),
             self.buildings[b].door(),
-            self.buildings[b].facing / 2,
+            self.buildings[b].centre(),
             self.buildings[b].owner.tribe(),
+        );
+        let back = (
+            crate::unit::torus_delta(door.0, centre.0),
+            crate::unit::torus_delta(door.1, centre.1),
         );
         self.buildings[b].no_wood_nearby = false;
         let Some(k) = (0..self.units.len()).find(|&k| {
@@ -202,21 +212,33 @@ impl GameMap {
             (crate::unit::cell_of(w) - crate::unit::cell_of(v) + size / 2).rem_euclid(size)
                 - size / 2
         };
-        let tree = self
+        let pieces = self
+            .wood
+            .iter()
+            .map(|w| (w.x, w.z))
+            .filter(|&p| {
+                !self.behind_walls(p) && self.units.iter().all(|u| u.fetching() != Some(p))
+            })
+            .map(|at| (at, Order::PickUp { at }));
+        let source = self
             .trees
             .iter()
             .filter(|t| t.wood() > 0)
-            .filter(|t| {
-                let cell = (crate::unit::cell_of(t.x), crate::unit::cell_of(t.z));
+            .map(|t| {
+                let tree = (t.x, t.z);
+                (tree, Order::CutTree { tree })
+            })
+            .chain(pieces)
+            .filter(|&((x, z), _)| {
+                let cell = (crate::unit::cell_of(x), crate::unit::cell_of(z));
                 owner.is_none_or(|o| !self.fogged(o, cell))
             })
-            .filter_map(|t| {
-                wood_search_rank(cells(door.0, t.x), cells(door.1, t.z), turns)
-                    .map(|rank| (rank, (t.x, t.z)))
+            .filter_map(|((x, z), order)| {
+                wood_search_rank(cells(door.0, x), cells(door.1, z), back).map(|rank| (rank, order))
             })
             .min_by_key(|&(rank, _)| rank)
-            .map(|(_, at)| at);
-        let Some(tree) = tree else {
+            .map(|(_, order)| order);
+        let Some(source) = source else {
             self.buildings[b].no_wood_nearby = true;
             return;
         };
@@ -225,7 +247,7 @@ impl GameMap {
         (u.x, u.z) = door;
         u.action = crate::unit::Action::Idle;
         u.clear_queue();
-        self.start_order(k, Order::CutTree { tree });
+        self.start_order(k, source);
         self.units[k].enqueue(Order::Enter { site });
     }
 
@@ -597,36 +619,77 @@ mod tests {
         let back = (0..2000).any(|_| {
             map.tick();
             let u = map.unit(brave).unwrap();
-            u.carrying == 1 && u.inside.is_some_and(|x| x.building == hut)
+            u.inside.is_some_and(|x| x.building == hut)
         });
-        assert!(back, "in again with its load");
+        assert!(back, "in again");
+        assert_eq!(
+            map.unit(brave).unwrap().carrying,
+            0,
+            "its load left outside"
+        );
+        let door = map.building(hut).unwrap().door();
+        assert!(
+            map.wood
+                .iter()
+                .any(|w| crate::map::torus_dist2((w.x, w.z), door) < 256 * 256),
+            "a pile by the door"
+        );
     }
 
     #[test]
-    fn the_wood_search_goes_ring_by_ring_from_the_door_then_clockwise_from_straight_out() {
-        assert_eq!(wood_search_rank(0, 0, 0).unwrap().0, 0);
-        assert_eq!(wood_search_rank(16, 0, 0).unwrap().0, 16);
+    fn a_pregathering_brave_takes_a_piece_lying_nearer_than_any_tree() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        house_people(&mut map, hut, 1);
+        let door = map.building(hut).unwrap().door();
+        map.trees.push(crate::tree::Tree::new((30, 21), 0, 4));
+        map.wood
+            .push(crate::wood::WoodPiece::new(door.0 + 1024, door.1));
+        map.pregather(hut);
+        let picked = (0..2000).any(|_| {
+            map.tick();
+            map.units.iter().any(|u| u.carrying == 1)
+        });
+        assert!(picked, "the piece taken");
+        let back = (0..2000).any(|_| {
+            map.tick();
+            map.units
+                .iter()
+                .any(|u| u.inside.is_some_and(|x| x.building == hut))
+        });
+        assert!(back, "in again");
+        assert_eq!(map.wood.len(), 1, "left by the door");
+    }
+
+    #[test]
+    fn the_wood_search_goes_ring_by_ring_then_round_from_behind_the_door() {
+        let back = (0, 1);
+        assert_eq!(wood_search_rank(0, 0, back).unwrap().0, 0);
+        assert_eq!(wood_search_rank(16, 0, back).unwrap().0, 16);
         assert_eq!(
-            wood_search_rank(12, 12, 0).unwrap().0,
+            wood_search_rank(12, 12, back).unwrap().0,
             16,
             "16.97 cells: ring 16"
         );
-        assert_eq!(wood_search_rank(17, 0, 0), None);
+        assert_eq!(wood_search_rank(17, 0, back), None);
         assert!(
-            wood_search_rank(0, 3, 0) > wood_search_rank(2, -2, 0),
+            wood_search_rank(0, 3, back) > wood_search_rank(2, -2, back),
             "a nearer ring first"
         );
-        let out = wood_search_rank(0, -2, 0);
-        assert!(out < wood_search_rank(-2, 0, 0) && out < wood_search_rank(2, 0, 0));
-        assert!(
-            out < wood_search_rank(0, 2, 0),
-            "straight out of the door first"
+        let order = |back| {
+            let mut ring: Vec<(i32, i32)> = vec![(0, 2), (2, 0), (0, -2), (-2, 0)];
+            ring.sort_by_key(|&(x, z)| wood_search_rank(x, z, back));
+            ring
+        };
+        assert_eq!(
+            order((0, 1)),
+            [(0, 2), (2, 0), (0, -2), (-2, 0)],
+            "door at -z: from +z, round +z -> +x -> -z -> -x"
         );
-        let turned = |dx, dz| wood_search_rank(dx, dz, 1);
-        let (lx, lz) = crate::terrain::to_world((0, -2), 1);
-        assert!(
-            turned(lx, lz) < turned(-lx, -lz),
-            "the door side turns with the hut"
+        assert_eq!(
+            order((1, 0)),
+            [(2, 0), (0, -2), (-2, 0), (0, 2)],
+            "door at -x: from +x, the same sense"
         );
     }
 

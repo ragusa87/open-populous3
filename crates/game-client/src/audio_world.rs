@@ -190,6 +190,42 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
     cues
 }
 
+/// Someone new on the map: a brave of the player's (`0x28`, a hut's birth: its only way to come up unseen before, bar
+/// Ghost Army's copies), an Angel of Death of anyone's (`0xD8`).
+pub fn arrival_cue(before: Option<Seen>, now: Seen, unit: &Unit) -> Option<SoundCue> {
+    if before.is_some() || unit.statuses.ghost || !unit.is_alive() {
+        return None;
+    }
+    match now.kind {
+        UnitKind::Brave if own(unit.owner) => Some(SoundCue::Birth),
+        UnitKind::AngelOfDeath => Some(SoundCue::AngelVoice),
+        _ => None,
+    }
+}
+
+/// What `player` hears of a shaman dying or coming back, flat: its own back (`0x6B`) or dead (`0xD1`), another
+/// tribe's killed by it (`0xD0`).
+pub fn soul_cue(
+    before: Option<Seen>,
+    now: Seen,
+    unit: &Unit,
+    player: game_core::tribes::TribeId,
+) -> Option<SoundCue> {
+    if now.kind != UnitKind::Shaman || unit.statuses.ghost {
+        return None;
+    }
+    let own = unit.owner == Owner::Tribe(player);
+    let was_dying = before?.phase == Phase::Dying;
+    match (was_dying, now.phase == Phase::Dying) {
+        (true, false) if own => Some(SoundCue::ShamanBack),
+        (false, true) if own => Some(SoundCue::BadSwirl),
+        (false, true) if unit.last_attacker() == Some(Owner::Tribe(player)) => {
+            Some(SoundCue::SoulSwirl)
+        }
+        _ => None,
+    }
+}
+
 /// The sounds of a fighter's move ending (rev/combat.md "Fight", "Pre-fight"; sound.md "Sound id table"):
 /// a challenge's shove or a melee's knocking or clean blow punches (`0x0D`); a trading blow punches too (`0x0E`), a
 /// warrior's clashes swords on a warrior (`0x27`), else flashes its sword (`0x2B`) with a grunt on the one struck
@@ -229,14 +265,14 @@ pub fn turn_cue(unit: &Unit, now: Tick, draw: u64) -> Option<SoundCue> {
     let beat = (now.to_wire().wrapping_add(unit.id.raw())).is_multiple_of(WORK_EVERY);
     match unit.action {
         Action::OnFire { .. } => Some(SoundCue::OnFire),
-        Action::Grazing { drink, .. } => Some(match (drink, draw % 2 == 0) {
+        Action::Grazing { drink, .. } => Some(match (drink, draw.is_multiple_of(2)) {
             (false, true) => SoundCue::Eat,
             (false, false) => SoundCue::WildEat,
             (true, true) => SoundCue::Drink,
             (true, false) => SoundCue::WildDrink,
         }),
         Action::Idle if unit.kind == UnitKind::Wildman => {
-            (draw % MUTTER_ODDS == 0).then_some(SoundCue::Mutter)
+            draw.is_multiple_of(MUTTER_ODDS).then_some(SoundCue::Mutter)
         }
         Action::Chopping { .. } | Action::Hacking { .. } if beat => Some(SoundCue::Chop),
         Action::PickingUpWood { .. } if beat => Some(SoundCue::ChopPickUp),
@@ -256,7 +292,9 @@ pub fn effect_cues(kind: &EffectKind) -> Vec<SoundCue> {
     use SoundCue::*;
     match kind {
         EffectKind::Splash => vec![Splash],
-        EffectKind::Explosion | EffectKind::PanickingBlast(_) => vec![BlastImpact],
+        EffectKind::Explosion => vec![BlastImpact],
+        EffectKind::PanickingBlast(b) if b.wet => vec![FireballFalls, FireballSplash],
+        EffectKind::PanickingBlast(_) => vec![FireballFalls, BlastImpact],
         EffectKind::SimpleBlast(_) => vec![Whoosh],
         EffectKind::Lightning(_) => vec![Thunder],
         EffectKind::GhostArmy(_) => vec![GhostArmyCast],
@@ -430,9 +468,19 @@ fn unit_sounds(
     }
     let mut seen_now = BTreeMap::new();
     let mut invisible_said = false;
+    let known = !watch.seen.is_empty();
     for unit in &map.units {
         let at = cells(unit.x, unit.z);
         let now = seen(unit);
+        let before = watch.seen.get(&unit.id);
+        if known {
+            sounds.write_batch(
+                arrival_cue(before.copied(), now, unit).map(|cue| PlaySound::at(cue, at)),
+            );
+            sounds.write_batch(
+                soul_cue(before.copied(), now, unit, crate::units::PLAYER).map(PlaySound::flat),
+            );
+        }
         if let Some(before) = watch.seen.get(&unit.id) {
             let struck = before.strike.and_then(|(_, on)| map.unit(on));
             for (cue, on_struck) in move_end_cues(before, &now, struck.map(|u| u.kind)) {
@@ -456,14 +504,15 @@ fn unit_sounds(
             sounds.write(PlaySound::at(cue, at));
         }
         seen_now.insert(unit.id, now);
-        if ticked && unit.inside.is_none() {
-            if let Some(cue) = turn_cue(
+        if ticked
+            && unit.inside.is_none()
+            && let Some(cue) = turn_cue(
                 unit,
                 map.now,
                 roll(unit.id.raw() as u64, map.now.to_wire() as u64),
-            ) {
-                sounds.write(PlaySound::at(cue, at).owned_by(SoundOwner(unit.id.raw() as u64)));
-            }
+            )
+        {
+            sounds.write(PlaySound::at(cue, at).owned_by(SoundOwner(unit.id.raw() as u64)));
         }
     }
     watch.seen = seen_now;
@@ -526,7 +575,38 @@ struct ShotWatch {
     shots: BTreeSet<(u8, u32)>,
 }
 
-/// A shot launched whooshes (`0xA1`): Blast's fireball, a firewarrior's bolt.
+/// A shot launched whooshes (`0xA1`): Blast's fireball, a firewarrior's bolt; a volcano's fireball bursts out
+/// (`0xBC`).
+/// What a statue angel's effect sounds like the turn it is at `stage`, `turns` in: rock going under every 4 turns all
+/// along, a blast as the angel starts to rise (rev/angel-of-death.md "The statue angel and its squadron (effect 91)").
+fn statue_cues(stage: game_core::statue_angel::Stage, turns: u32) -> Vec<SoundCue> {
+    use game_core::statue_angel::{RISE_TURNS, Stage};
+    let mut cues = Vec::new();
+    if turns.is_multiple_of(4) {
+        cues.push(SoundCue::RockSink);
+    }
+    if stage == (Stage::Rise { left: RISE_TURNS }) {
+        cues.push(SoundCue::BlastImpact);
+    }
+    cues
+}
+
+fn statue_sounds(
+    map: Res<CurrentMap>,
+    mut turn: Local<Turn>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    if turn.advance(&map.0).0 {
+        for s in &map.0.statue_angels {
+            sounds.write_batch(
+                statue_cues(s.stage, s.turns)
+                    .into_iter()
+                    .map(|cue| PlaySound::at(cue, cells(s.at.0, s.at.1))),
+            );
+        }
+    }
+}
+
 fn shot_sounds(
     map: Res<CurrentMap>,
     mut watch: Local<ShotWatch>,
@@ -537,22 +617,33 @@ fn shot_sounds(
     if watch.turn.advance(map).1 {
         watch.shots.clear();
     }
+    const VOLCANO: u8 = 2;
     let shots: Vec<((u8, u32), Vec2)> = map
-        .fireballs
+        .spell_shots
         .iter()
+        .filter(|(_, s)| matches!(s.spell, game_core::spell::Spell::Blast { .. }))
         .map(|(id, f)| ((0, id.raw()), cells(f.at.0, f.at.1)))
         .chain(
             map.bolts
                 .iter()
                 .map(|(id, b)| ((1, id.raw()), cells(b.at.0, b.at.1))),
         )
+        .chain(
+            map.volcano_fireballs
+                .iter()
+                .map(|(id, b)| ((VOLCANO, id.raw()), cells(b.at.0, b.at.1))),
+        )
         .collect();
+    let cue = |kind: u8| match kind {
+        VOLCANO => SoundCue::VolcanoThrow,
+        _ => SoundCue::Whoosh,
+    };
     if !first {
         sounds.write_batch(
             shots
                 .iter()
                 .filter(|(k, _)| !watch.shots.contains(k))
-                .map(|(_, at)| PlaySound::at(SoundCue::Whoosh, *at)),
+                .map(|(k, at)| PlaySound::at(cue(k.0), *at)),
         );
     }
     watch.shots = shots.into_iter().map(|(k, _)| k).collect();
@@ -580,7 +671,7 @@ fn vehicle_sounds(
     let now: BTreeMap<VehicleId, (VehicleKind, VehicleState, Vec2)> = map
         .vehicles
         .iter()
-        .map(|(id, v): (VehicleId, &Vehicle)| (id, (v.kind, v.state.clone(), cells(v.x, v.z))))
+        .map(|(id, v): (VehicleId, &Vehicle)| (id, (v.kind, v.state, cells(v.x, v.z))))
         .collect();
     for (id, (kind, before, at)) in &watch.seen {
         let state = now.get(id).map(|(_, s, _)| s);
@@ -610,10 +701,38 @@ fn vehicle_sounds(
 struct BuildingWatch {
     turn: Turn,
     stages: BTreeMap<BuildingId, Stage>,
+    /// Each building's wood used.
+    used: BTreeMap<BuildingId, u32>,
+    branches: BTreeSet<u32>,
     loops: Kept,
 }
 
-/// A building's fire crackling for its first turns, and the bell when one is finished.
+/// How near a building its whirlwind's or earthquake's centre is when it is what took the wood, cells `[ours]`: the
+/// simulation does not say.
+const STORM_REACH: f32 = 12.0;
+
+/// The sound of a standing building at `at` losing wood, not to its own fire: cracking under a whirlwind or an
+/// earthquake (`0x12`), else creaking with wear (`0x34`).
+pub fn wood_lost_cue(map: &GameMap, at: Vec2) -> SoundCue {
+    let size = map.terrain.size() as f32;
+    let near = |p: Vec2| {
+        let d = (p - at).abs();
+        d.min(Vec2::splat(size) - d).max_element() <= STORM_REACH
+    };
+    let storm = map.effects.iter().any(|(_, e)| match &e.kind {
+        EffectKind::Whirlwind(w) => w.active() && near(cells(w.pos().0, w.pos().1)),
+        EffectKind::Earthquake(_) => near(cells(e.x, e.z)),
+        _ => false,
+    });
+    if storm {
+        SoundCue::WoodCrack
+    } else {
+        SoundCue::BuildingCreak
+    }
+}
+
+/// A building's fire crackling for its first turns, the bell when one is finished, wood cracking or creaking off one,
+/// and half the branches a whirlwind tears off snapping (`0xD4`).
 fn building_sounds(
     map: Res<CurrentMap>,
     mut watch: Local<BuildingWatch>,
@@ -625,7 +744,23 @@ fn building_sounds(
     let watch = &mut *watch;
     if watch.turn.advance(map).1 {
         watch.stages.clear();
+        watch.used.clear();
+        watch.branches.clear();
     }
+    let branches: BTreeSet<u32> = map
+        .debris
+        .iter()
+        .filter(|(_, d)| d.kind == game_core::whirlwind::DebrisKind::Branch)
+        .inspect(|(id, d)| {
+            let snaps = roll(id.raw() as u64, 0xD4).is_multiple_of(2);
+            if snaps && !watch.branches.contains(&id.raw()) {
+                sounds.write(PlaySound::at(SoundCue::BranchSnap, cells(d.x, d.z)));
+            }
+        })
+        .map(|(id, _)| id.raw())
+        .collect();
+    watch.branches = branches;
+    let mut used = BTreeMap::new();
     let mut loops = Vec::new();
     let mut stages = BTreeMap::new();
     for b in &map.buildings {
@@ -648,9 +783,17 @@ fn building_sounds(
                 1.0,
             ));
         }
+        let lost = watch
+            .used
+            .get(&b.id)
+            .is_some_and(|&was| (b.used as u32) < was);
+        if lost && b.burning.is_none() {
+            sounds.write(PlaySound::at(wood_lost_cue(map, at), at));
+        }
+        used.insert(b.id, b.used as u32);
         stages.insert(b.id, stage);
     }
-    watch.stages = stages;
+    (watch.stages, watch.used) = (stages, used);
     watch.loops.update(loops, &mut plays, &mut stops);
 }
 
@@ -797,6 +940,7 @@ impl Plugin for AudioWorldPlugin {
             (
                 unit_sounds,
                 effect_sounds,
+                statue_sounds,
                 shot_sounds,
                 vehicle_sounds,
                 building_sounds,
@@ -813,6 +957,56 @@ impl Plugin for AudioWorldPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_statue_grinds_every_4_turns_and_bangs_as_its_angel_rises() {
+        use game_core::statue_angel::{RISE_TURNS, Stage};
+        let breaking = Stage::Shatter { left: 9 };
+        assert_eq!(statue_cues(breaking, 8), vec![SoundCue::RockSink]);
+        assert!(statue_cues(breaking, 9).is_empty());
+        let up = Stage::Rise { left: RISE_TURNS };
+        assert_eq!(statue_cues(up, 101), vec![SoundCue::BlastImpact]);
+        assert!(statue_cues(Stage::Rise { left: 3 }, 101).is_empty());
+    }
+
+    #[test]
+    fn a_birth_sounds_for_the_players_braves_only_and_a_shamans_soul_by_whose_it_is() {
+        let person = |owner, kind| Unit::new(Id::from_raw(1), owner, kind, (0, 0));
+        let mine = person(crate::units::PLAYER, UnitKind::Brave);
+        let theirs = person(game_core::tribes::TribeId::Red, UnitKind::Brave);
+        assert_eq!(arrival_cue(None, seen(&mine), &mine), Some(SoundCue::Birth));
+        assert_eq!(arrival_cue(None, seen(&theirs), &theirs), None);
+        assert_eq!(arrival_cue(Some(seen(&mine)), seen(&mine), &mine), None);
+        let her = person(crate::units::PLAYER, UnitKind::Shaman);
+        let alive = seen(&her);
+        let dead = Seen {
+            phase: Phase::Dying,
+            ..alive
+        };
+        let cue = |a, b, u: &Unit| soul_cue(Some(a), b, u, crate::units::PLAYER);
+        assert_eq!(cue(alive, dead, &her), Some(SoundCue::BadSwirl));
+        assert_eq!(cue(dead, alive, &her), Some(SoundCue::ShamanBack));
+        let rival = person(game_core::tribes::TribeId::Red, UnitKind::Shaman);
+        assert_eq!(cue(alive, dead, &rival), None, "not the player's kill");
+    }
+
+    #[test]
+    fn wood_cracks_off_a_building_by_an_earthquake_and_creaks_off_with_wear() {
+        let mut map = GameMap::sandbox_buildings();
+        assert_eq!(
+            wood_lost_cue(&map, Vec2::splat(50.0)),
+            SoundCue::BuildingCreak
+        );
+        map.add_effect(game_core::earthquake::effect(
+            game_core::tribes::TribeId::Red,
+            (52 * 512, 50 * 512),
+        ));
+        assert_eq!(wood_lost_cue(&map, Vec2::splat(50.0)), SoundCue::WoodCrack);
+        assert_eq!(
+            wood_lost_cue(&map, Vec2::splat(90.0)),
+            SoundCue::BuildingCreak
+        );
+    }
 
     #[test]
     fn only_the_player_s_camp_fires_loop_their_sound() {

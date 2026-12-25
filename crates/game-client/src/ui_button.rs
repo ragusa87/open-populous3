@@ -33,11 +33,18 @@ pub fn next(
     }
 }
 
+/// Works out every button's `Interaction`.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ButtonSystems;
+
 pub struct UiButtonPlugin;
 
 impl Plugin for UiButtonPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreUpdate, update.after(PickingSystems::Last));
+        app.add_systems(
+            PreUpdate,
+            update.in_set(ButtonSystems).after(PickingSystems::Last),
+        );
     }
 }
 

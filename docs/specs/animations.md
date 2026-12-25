@@ -66,7 +66,7 @@ exist on 5, 6, 8-19, 25, 37-40, 48-52 (17 only has the firewarrior's and the spy
 | 25 | 7 | fighting: kick: fight move 4, the blow without a return (exe) |
 | 38 | 8 | dying: the body falls down onto its back, last frame lying (checked in the game; used) |
 | 39 | 1 | lying dead |
-| 40 | 5 | the body lying, its spirit rising: drowning in the water, and after the death fall (`Pose::Spirit`, used) |
+| 40 | 5 | the body lying, its spirit rising, after a death by drowning (`Pose::Spirit`, used) |
 | 48 | 8 | brave hiding its eyes: a taunt, one of 48-50 played at random by a person waiting to be attacked [exe] |
 | 49 | 9 | waving an arm: a taunt (as 48) |
 | 50 | 7 | crouching, then punching: a taunt (as 48), not a fight move |
@@ -78,11 +78,11 @@ exist on 5, 6, 8-19, 25, 37-40, 48-52 (17 only has the firewarrior's and the spy
 | 92 | 17 | spy idle: juggling (never played by the exe: no code selects it, rev/people.md "Bored poses") |
 | 97 | 4 | brave carbonized (struck by lightning); 98 (4) shaman carbonized (probably unused) |
 
-### Stranded (arms up)
-A unit that cannot reach its target stands with both arms up. The client holds frame 1 of anim 12
-(`catalog::ARMS_UP_FRAME`, `PersonAnim::ArmsUp`): standing, both arms straight up, drawn for every outfit, tribe and
-direction (the side views 2 and 6 overlap both arms into one). Anim 12 is the braves' flattening jump: the real
-stranded anim is still to find. Ruled out: 48 (hiding the eyes), 49 (waving an arm), 89 (itching).
+### Stranded, drowning
+A unit that cannot reach its target just stands (carrying its wood if it has some); someone drowning runs in place as
+in a panic (52), the shaman and wildmen walking (rev/spell-art.md "Poses, invisibility, cursors and spell art" [exe]).
+Our cheer of a won match (`Pose::Stranded`, arms up) holds frame 1 of anim 12 (`catalog::ARMS_UP_FRAME`,
+`PersonAnim::ArmsUp`), the braves' flattening jump, drawn for every outfit, tribe and direction.
 
 Old shaman body (anims 26-46, blue headdress, staff, tribe layers on the gear): unused by the game, which draws
 the shamans with 53-96. 26 (5) standing, 27 (8) walk, 28 (24) casting a spell (purple magic), 29 (4) punch, 30 (4)
@@ -90,7 +90,7 @@ flying in a tornado, 32 (14) another spell, 33-36 and 41 staff gestures (fightin
 falling down (death), 44 (1) lying dead, 45 dying (burning, spirit rising), 46 (4) tumbling.
 Wildmen (no layers): 0 (4) walk, 1 (1) stand, 2 (3) eating fruit at a tree, 3 (1) drinking water (still), 4 (3)
 drinking water (animated),
-31 (4) tumbling in the air, arms spread (checked in the game; also drawn for drowning),
+31 (4) tumbling in the air, arms spread (checked in the game),
 47 (4) falling down a slope (checked in the game; also drawn for dying, no death anim known: the wildman's death
 is confirmed to use the warrior/preacher death-anim group, not a wildman-specific one, rev/people.md
 "Wildmen"; which anim that resolves to is not found).
@@ -104,7 +104,7 @@ Shamans: 4 consecutive animations per action, one per tribe (blue, red, yellow, 
 | 61 | flying horizontally, arms spread (blown by a whirlwind); drawn tumbling in the air | 4 |
 | 65 | cast (jumps, lightning in the hands) | 12 |
 | 69 | kick: fight move 4 (exe) | 5 |
-| 73 | tumbling; drawn tumbling on the ground and drowning | 4 |
+| 73 | tumbling; drawn tumbling on the ground | 4 |
 | 77 | walk | 8 |
 | 85 | knocked down | 8 |
 | 81 | moving the magic wand | 1 |

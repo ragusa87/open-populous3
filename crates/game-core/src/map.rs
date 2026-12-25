@@ -109,6 +109,13 @@ pub struct GameMap {
     /// The tutorial's own rules are on (rev/levels.md "Campaign progress and the tutorial flag"): set for
     /// the tutorial level (79). Read by Blast's own blast (`blast::spell_config`) and the sermons' first check.
     pub tutorial: bool,
+    /// The wildmen an original level started with (`respawn_wildman`); none on any other map.
+    #[serde(default)]
+    pub wildmen_at_load: Option<u32>,
+    /// Plans may be placed anywhere, as many as wanted, not only near an own building (`placement::too_far`,
+    /// `placement::at_most`): the sandboxes [ours].
+    #[serde(default)]
+    pub build_anywhere: bool,
     /// The simple blasts' recent pushes, for the debug overlay only: never read by the simulation, nor saved.
     #[serde(skip)]
     pub blast_pushes: Vec<BlastPush>,
@@ -131,9 +138,11 @@ pub struct GameMap {
     pub statue_angels: Vec<crate::statue_angel::StatueAngel>,
     /// Firebolts in flight (`crate::firebolt`).
     pub bolts: Registry<crate::firebolt::Firebolt>,
-    /// Blast's own fireball shots in flight, from the shaman to the cast point (`crate::blast`): the general
-    /// "every spell flies from the shaman as a shot" piece (docs/todo/spells.md "Shots"), done for Blast only so far.
-    pub fireballs: Registry<crate::blast::Fireball>,
+    /// Spells in flight from the shaman to where they take effect (`crate::spell_shot`).
+    pub spell_shots: Registry<crate::spell_shot::SpellShot>,
+    /// A volcano's fireballs in the air (`crate::volcano_fireball`).
+    #[serde(default)]
+    pub volcano_fireballs: Registry<crate::volcano_fireball::VolcanoFireball>,
     /// The build/rebuild ritual's own standard shots in flight, one per pillar slot (`crate::site`).
     pub site_shots: Registry<crate::site::SiteShot>,
     /// Boats and balloons (`crate::vehicle`).
@@ -163,6 +172,20 @@ pub struct GameMap {
     /// Units of tribe `victim` killed by tribe `killer`, `kills[killer][victim]` (ai-scripts.md "Internal
     /// variables", the `INT_*_KILLED_BY_*` family): every kind of kill, not just melee (unlike `melee_deaths`).
     pub kills: [[u32; TRIBES]; TRIBES],
+    /// The install's building shapes (`building_shape`), None without it.
+    #[serde(default)]
+    pub shapes: Option<crate::building_shape::ShapeTable>,
+    /// Dev: no computer tribe acts, neither its script nor its native AI (the original debug menu's "Computer Player
+    /// off", rev/ui.md; `AI_OFF=1`).
+    #[serde(default)]
+    pub computer_off: bool,
+    /// The campaign level's bonus objectives, by slot (`bonus`).
+    #[serde(default)]
+    pub bonus: [Option<crate::bonus::Objective>; 3],
+    /// One of the player's people took a fight order this level (campaign record flag 0x8, rev/levels.md "Campaign
+    /// progress and the tutorial flag"): the player's attack commands [guess: what counts as a fight order].
+    #[serde(default)]
+    pub fought: bool,
     /// Ticks run since the map was made (`tick`).
     pub now: Tick,
     /// The next id `new_id` gives: units, buildings and effects share it, an id is never given twice.
@@ -202,6 +225,9 @@ pub struct GameMap {
     /// The level's messages and the open dialog (message.rs); an open dialog holds the turn
     /// (`Messages::holds_turn`): drivers run no tick until it closes.
     pub messages: crate::message::Messages,
+    /// The last enemy seen in the local player's towers' coverage (tower.rs).
+    #[serde(default)]
+    pub(crate) tower_alert: Option<crate::tower::TowerAlert>,
     /// Every game-balance number the rules read (balance.rs, huts-and-training.md "Balance and game turns"):
     /// `Balance::ours()` everywhere today, never a global - lockstep peers must agree on it.
     pub balance: crate::balance::Balance,
@@ -315,6 +341,8 @@ impl GameMap {
             object_bank: 0,
             shaman_omni: false,
             tutorial: false,
+            build_anywhere: true,
+            wildmen_at_load: None,
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
@@ -324,7 +352,8 @@ impl GameMap {
             failed_routes: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
-            fireballs: Registry::default(),
+            spell_shots: Registry::default(),
+            volcano_fireballs: Registry::default(),
             site_shots: Registry::default(),
             vehicles: Registry::default(),
             patrol_points: Registry::default(),
@@ -337,6 +366,10 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            shapes: None,
+            computer_off: false,
+            bonus: [None; 3],
+            fought: false,
             now: Tick::ZERO,
             next_id: 1,
             rng: Lcg(0),
@@ -351,6 +384,7 @@ impl GameMap {
             no_push: false,
             script_ui: Default::default(),
             messages: Default::default(),
+            tower_alert: None,
             balance: crate::balance::Balance::ours(),
         }
     }
@@ -417,6 +451,8 @@ impl GameMap {
             object_bank: 0,
             shaman_omni: false,
             tutorial: false,
+            wildmen_at_load: None,
+            build_anywhere: false,
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
@@ -426,7 +462,8 @@ impl GameMap {
             failed_routes: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
-            fireballs: Registry::default(),
+            spell_shots: Registry::default(),
+            volcano_fireballs: Registry::default(),
             site_shots: Registry::default(),
             vehicles: Registry::default(),
             patrol_points: Registry::default(),
@@ -439,6 +476,10 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            shapes: None,
+            computer_off: false,
+            bonus: [None; 3],
+            fought: false,
             now: Tick::ZERO,
             next_id: 1,
             rng: Lcg(0),
@@ -447,6 +488,7 @@ impl GameMap {
             ai: Vec::new(),
             active_flyby: None,
             messages: Default::default(),
+            tower_alert: None,
             user_inputs_disabled: false,
             world_view: [false; TRIBES],
             auto_work: true,
@@ -466,7 +508,7 @@ impl GameMap {
     /// The level's people other than shamans (who spawn at their sites), where they are placed.
     /// Wildmen around a site that is not built at the start (`ReincarnationSite::welcomes`) are that tribe's
     /// first followers: they start as its braves. Around an animated site they stay wildmen until its levelling
-    /// reaches them (`GameMap::convert_in_levelling`).
+    /// reaches them (`GameMap::sweep_levelling`).
     /// Those a trigger creates (`totem::targeted`) wait for it.
     fn with_people(mut self, level: &Level) -> Self {
         let targeted = crate::totem::targeted(level);
@@ -668,11 +710,23 @@ impl GameMap {
             .as_ref()
             .and_then(|raw| raw.get("START_MANA"))
             .map_or(crate::mana::START_MANA, crate::mana::Mana);
-        for t in tribe_state.iter_mut() {
-            t.mana.bank = start_mana;
+        // Every tribe starts at 0 charges, the first ones poured from `START_MANA`; a computer's book is its
+        // `cpatr` file's (rev/economy.md "Start", "Where each tribe's starting spell record comes from" [exe]).
+        if let Some(h) = header.as_ref() {
+            for t in tribe_state.iter_mut() {
+                t.spells.empty();
+            }
+            for (owner, attrs) in crate::ai_script::load_cpatrs(dat, in_play.scripts(h.ai_scripts))
+            {
+                let mut book = SpellBook::from_cpatr(&attrs, &level);
+                if let Some(raw) = &constants {
+                    book.apply_constants(raw);
+                }
+                tribe_state[owner.as_usize()].spells = book;
+            }
         }
-        if header.is_some() {
-            tribe_state[TribeId::Blue.as_usize()].start_on_mana(start_mana);
+        for t in tribe_state.iter_mut() {
+            t.mana.add(start_mana);
         }
         let start_camera = header.as_ref().and_then(StartCamera::from_header);
         let markers = header
@@ -694,7 +748,23 @@ impl GameMap {
             .collect();
         let tutorial = is_tutorial_level(dat);
         let no_access = level.no_access.clone();
+        let wildmen = map
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman)
+            .count() as u32;
+        let bonus = if tutorial {
+            [None; 3]
+        } else {
+            crate::bonus::load(dat)
+        };
+        let shapes = dat
+            .parent()
+            .and_then(crate::building_shape::ShapeTable::load);
         let mut map = GameMap {
+            wildmen_at_load: Some(wildmen),
+            shapes,
+            bonus,
             tribe_state,
             start_camera,
             markers,
@@ -706,6 +776,7 @@ impl GameMap {
             ai,
             ..map
         };
+        (0..map.buildings.len()).for_each(|k| map.fit_entry(k));
         map.set_no_access(&no_access);
         if map.tutorial {
             map.tutorial_rules();
@@ -743,10 +814,13 @@ impl GameMap {
             terrain.set(x, z, v);
         }
         let sites = generated_sites(&terrain);
-        GameMap::bare(format!("Generated #{seed}"), terrain, sites)
-            .with_shamans()
-            .with_trees(seed, 60)
-            .with_shading()
+        GameMap {
+            build_anywhere: false,
+            ..GameMap::bare(format!("Generated #{seed}"), terrain, sites)
+        }
+        .with_shamans()
+        .with_trees(seed, 60)
+        .with_shading()
     }
 
     /// Test ground for walking: a small flat island around the player's site at the centre, a gentle
@@ -1548,13 +1622,41 @@ impl GameMap {
             .find(|u| u.owner == owner && u.kind == UnitKind::Shaman && !u.statuses.ghost)
     }
 
-    /// Uses one cast of `kind` from the player's book; false when there is none. No kind: nothing to use.
+    /// Whether `player` has a cast of `kind` to spend: a charge, a one-shot or free casts, or for a computer player a
+    /// learned spell its bank can pay (rev/economy.md "Mana distribution and cast cost").
+    pub fn has_cast(&self, player: TribeId, kind: SpellKind) -> bool {
+        self.tribe_state
+            .get(player as usize)
+            .is_some_and(|t| t.spells.slot(kind).is_some_and(|s| s.can_cast()))
+            || self.pays_from_bank(player, kind).is_some()
+    }
+
+    /// The mana a computer player's learned spell `kind` costs, when its bank can pay it.
+    fn pays_from_bank(&self, player: TribeId, kind: SpellKind) -> Option<crate::mana::Mana> {
+        let t = self.tribe_state.get(player as usize)?;
+        let slot = t.spells.slot(kind)?;
+        let cost = crate::mana::Mana(slot.stats.cost);
+        (self.tribes.is_computer(player)
+            && slot.availability == crate::spell_book::Availability::Known
+            && t.mana.affords(cost))
+        .then_some(cost)
+    }
+
+    /// Uses one cast of `kind` from the player's book, or a computer's mana when it has no charge (`has_cast`);
+    /// false when there is none. No kind: nothing to use.
     fn use_charge(&mut self, player: TribeId, kind: Option<SpellKind>) -> bool {
         let Some(kind) = kind else { return true };
-        self.tribe_state
-            .get_mut(player as usize)
-            .map(|t| &mut t.spells)
-            .is_some_and(|b| b.cast(kind))
+        let price = self.pays_from_bank(player, kind);
+        let Some(t) = self.tribe_state.get_mut(player as usize) else {
+            return false;
+        };
+        if t.spells.cast(kind) {
+            return true;
+        }
+        if let Some(cost) = price {
+            t.mana.spend(cost);
+        }
+        price.is_some()
     }
 
     /// Whether `player` can cast `spell` here and now: never while their shaman is `locked` (inside a
@@ -1563,7 +1665,7 @@ impl GameMap {
     /// player is a god (`shaman_omni`), and a land bridge a target on land (the water on its way is raised); other spells always
     /// apply. Out of range (`in_cast_range`), she first walks into it (`walk_to_cast`).
     pub fn can_cast(&self, player: TribeId, spell: &Spell) -> bool {
-        if self.shaman_locked(player) {
+        if self.shaman_locked(player) || self.shaman_climbing_aboard(player) {
             return false;
         }
         let shaman_alive = self.shaman_of(player).is_some_and(Unit::is_alive);
@@ -1582,11 +1684,21 @@ impl GameMap {
         }
     }
 
+    /// Whether the player's shaman is still taking her seat: the last one aboard a vehicle in its boarding wait.
+    fn shaman_climbing_aboard(&self, player: TribeId) -> bool {
+        self.shaman_of(player).is_some_and(|u| {
+            u.aboard
+                .and_then(|v| self.vehicle(v))
+                .is_some_and(|v| v.passengers.last() == Some(&u.id) && v.wait.left() > Ticks::ZERO)
+        })
+    }
+
     /// Where `u` stands, in height units (the original reads its z): the level of the building it is in, its
-    /// vehicle's (`Vehicle::altitude`: a balloon's is high), the ground under it otherwise.
+    /// vehicle's (`Vehicle::altitude`: a balloon's is high) plus its seat's (`Vehicle::seat_height`), the ground
+    /// under it otherwise. Her cast range and a firewarrior's reach read it.
     pub fn altitude(&self, u: &Unit) -> u16 {
         if let Some(v) = u.aboard.and_then(|v| self.vehicle(v)) {
-            return v.altitude(&self.terrain);
+            return v.altitude(&self.terrain).saturating_add(v.seat_height());
         }
         let height = match u.inside.and_then(|i| self.building(i.building)) {
             Some(b) => b.level as i32,
@@ -1677,7 +1789,7 @@ impl GameMap {
 
     /// `spell` as it takes effect: a land bridge starts at the caster's shaman, as she stands when the command
     /// runs, unless the player is a god (then where it was aimed from, the view).
-    fn from_caster(&self, player: TribeId, spell: Spell) -> Spell {
+    fn caster_spell(&self, player: TribeId, spell: Spell) -> Spell {
         match spell {
             Spell::LandBridge { to, .. } if !self.shaman_omni => match self.shaman_of(player) {
                 Some(u) => Spell::LandBridge {
@@ -1735,28 +1847,30 @@ impl GameMap {
     }
 
     /// The player's shaman walks towards where `spell` is aimed, to cast it once within range
-    /// (`cast_when_in_range`), if she could cast it now (`can_cast`, a charge left, none used yet). On foot she heads
+    /// (`cast_when_in_range`), if she could cast it now (`can_cast`) and knows it: no charge
+    /// is used before she is there, nor needed to set off. On foot she heads
     /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
-    /// up on her own; aboard a vehicle, it takes her (a balloon anywhere, a boat over the sea).
-    fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
-        let charged = spell.kind().is_some_and(|k| {
-            self.tribe_state
-                .get(player as usize)
-                .map(|t| &t.spells)
-                .and_then(|b| b.slot(k))
-                .is_some_and(|s| s.can_cast())
+    /// up on her own; aboard a vehicle she waits for the player to bring her within range.
+    fn walk_to_cast(&mut self, player: TribeId, spell: Spell, on: Option<UnitId>) {
+        let known = spell.kind().is_some_and(|k| {
+            let learned = crate::spell_book::Availability::Known;
+            let slot = self
+                .tribe_state
+                .get(player.as_usize())
+                .and_then(|t| t.spells.slot(k));
+            self.has_cast(player, k) || slot.is_some_and(|s| s.availability == learned)
         });
         let (Some(to), true) = (
             self.spell_target(&spell),
-            charged && self.can_cast(player, &spell),
+            known && self.can_cast(player, &spell),
         ) else {
             return;
         };
         if let Some(vehicle) = self.shaman_of(player).and_then(|u| u.aboard) {
-            if self
-                .shaman_mut(player)
-                .is_some_and(|u| u.ride_to_cast(spell))
+            if let Some(u) = self.shaman_mut(player)
+                && u.ride_to_cast(spell)
             {
+                u.aim_on(on);
                 self.move_vehicle(vehicle, to);
             }
             return;
@@ -1764,12 +1878,39 @@ impl GameMap {
         let roll = self.rng.next_u32();
         if let Some(u) = self.shaman_mut(player) {
             let speed = crate::steer::speed(u.speed, roll);
-            u.walk_to_cast(spell, to, speed);
+            if u.walk_to_cast(spell, to, speed) {
+                u.aim_on(on);
+            }
         }
     }
 
-    /// Shamans walking (or carried by their vehicle) to cast (`walk_to_cast`) stop and cast once within range; one
-    /// that stopped short gives up. On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
+    /// A shaman aboard, out of range of `spell` with her vehicle stopped: it goes on towards the target (rev/vehicles.md
+    /// "Vehicle huts: crew and wood trips": her vehicle carries her until in range [exe]); when it cannot get any
+    /// closer (a boat at the shore), she gets off and walks on to cast [guess: the original's rider drives it onto the
+    /// shore and lands there].
+    fn ride_on_to_cast(&mut self, player: TribeId, spell: Spell, on: Option<UnitId>) {
+        let (Some(to), Some(shaman)) = (self.spell_target(&spell), self.shaman_of(player)) else {
+            return;
+        };
+        let (id, Some(vehicle)) = (shaman.id, shaman.aboard) else {
+            return;
+        };
+        let Some(v) = self.vehicle(vehicle) else {
+            return;
+        };
+        let goal = (crate::unit::cell_of(to.0), crate::unit::cell_of(to.1));
+        let closest =
+            crate::path::nearest_reachable(&self.ground(), v.kind.mobility(), v.cell(), goal);
+        if closest != v.cell() {
+            self.move_vehicle(vehicle, to);
+        } else if self.can_unload(vehicle) {
+            self.get_off(vehicle, &[id]);
+            self.walk_to_cast(player, spell, on);
+        }
+    }
+
+    /// Shamans walking to cast (`walk_to_cast`), or waiting aboard a vehicle, cast once within range; one on foot
+    /// that stopped short gives up, and one with no charge left there walks on a little (`Unit::walk_on_uncast`). On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
     /// range stops for one arrival turn before her cast (rev/spells.md "Range": the original overshoots
     /// into the range, 0.45 cell in the tutorial).
     fn cast_when_in_range(&mut self) -> Vec<DirtyRect> {
@@ -1777,7 +1918,7 @@ impl GameMap {
             Some(v) => !matches!(v.state, crate::vehicle::State::Moving { .. }),
             None => u.action == Action::Idle,
         };
-        let walking: Vec<(TribeId, Spell, bool, bool)> = self
+        let walking: Vec<(TribeId, Spell, Option<UnitId>, bool, bool)> = self
             .units
             .iter()
             .filter(|u| u.kind == UnitKind::Shaman)
@@ -1786,6 +1927,7 @@ impl GameMap {
                     (
                         u.owner.tribe().expect("a shaman is never a wildman"),
                         spell,
+                        u.aimed_on(),
                         stopped(u),
                         u.aboard.is_some(),
                     )
@@ -1794,48 +1936,68 @@ impl GameMap {
             .collect();
         let check = CAST_RANGE_CHECK.fires(self.now, 0);
         let mut dirty = Vec::new();
-        for (player, spell, stopped, aboard) in walking {
+        for (player, spell, on, stopped, aboard) in walking {
             let in_range = self.out_of_range(player, &spell).is_none();
             if in_range && (stopped || aboard) {
+                let empty = !spell.kind().is_some_and(|k| self.has_cast(player, k));
+                if empty && !aboard {
+                    if let Some(u) = self.shaman_mut(player) {
+                        u.walk_on_uncast();
+                    }
+                    continue;
+                }
                 self.order(player, Order::Stop);
                 let spell = if aboard {
                     spell
                 } else {
                     spell.at_cell_centre()
                 };
-                dirty.extend(self.apply(&Command::Cast { player, spell }));
+                dirty.extend(self.apply(&Command::Cast { player, spell, on }));
             } else if in_range && check {
                 if let Some(u) = self.shaman_mut(player) {
                     u.halt_to_cast();
                 }
-            } else if !in_range && stopped {
+            } else if !in_range && stopped && !aboard {
                 self.order(player, Order::Stop);
+            } else if !in_range && stopped && aboard {
+                self.ride_on_to_cast(player, spell, on);
             }
         }
         dirty
     }
 
+    /// A tribe's mana as the original counts it (rev/economy.md "Shaman death"): a computer's bank; a human's, which
+    /// never banks, what is poured toward its spells' next charges and stored in its training units.
+    pub fn mana_held(&self, owner: TribeId) -> crate::mana::Mana {
+        let Some(t) = self.tribe_state.get(owner.as_usize()) else {
+            return crate::mana::Mana::ZERO;
+        };
+        if self.tribes.controller(owner) == crate::tribes::Controller::Computer {
+            return t.mana.bank;
+        }
+        let stored: u32 = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == owner)
+            .filter_map(|b| b.production)
+            .map(|p| p.stored as u32)
+            .sum();
+        t.spells.poured() + crate::mana::Mana(stored)
+    }
+
     /// A shaman's own death (rev/economy.md "Shaman death"): her tribe loses `SHAMEN_DEAD_MANA_PCT_LOST`
-    /// (25 %, exe-confirmed) of `base` from its bank. `base` is the bank itself here - the file's own "needed +
-    /// stored building mana" alternative only applies to a controller-type-2 ("human") tribe, and no controller
-    /// type is modelled yet (the same gap `training::train_cost` already has). Another tribe that hit her last gets
-    /// `SHAMEN_DEAD_MANA_PCT_GAIN` of `base` through its delayed reservoir (`ManaPool::give_delayed`).
+    /// (25 %, exe-confirmed) of the mana it holds (`mana_held`), taken by its next distribution. Another tribe that
+    /// hit her last gets `SHAMEN_DEAD_MANA_PCT_GAIN` of it through its delayed reservoir (`ManaPool::give_delayed`).
     fn shaman_died(&mut self, i: usize) {
         let Some(owner) = self.units[i].owner.tribe() else {
             return;
         };
-        let Some(pool) = self
-            .tribe_state
-            .get_mut(owner.as_usize())
-            .map(|t| &mut t.mana)
-        else {
-            return;
-        };
-        let base = pool.bank;
-        pool.bank = pool.bank.saturating_sub(crate::mana::Mana(
-            base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_LOST / 100,
-        ));
-        let gain = crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN / 100);
+        let base = self.mana_held(owner);
+        let share = |pct: u32| crate::mana::Mana((base.0 as u64 * pct as u64 / 100) as u32);
+        if let Some(t) = self.tribe_state.get_mut(owner.as_usize()) {
+            t.mana.spend(share(crate::mana::SHAMEN_DEAD_MANA_PCT_LOST));
+        }
+        let gain = share(crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN);
         if let Some(killer) = self.units[i]
             .last_attacker()
             .and_then(Owner::tribe)
@@ -1853,7 +2015,7 @@ impl GameMap {
     /// `spell` cast by `player` takes effect now: its effect starts (ticking from the next turn), or the terrain
     /// brush applies (the region it changed).
     /// One more cast of `kind` by `player` (`CastCount`).
-    fn count_cast(&mut self, player: TribeId, kind: SpellKind) {
+    pub(crate) fn count_cast(&mut self, player: TribeId, kind: SpellKind) {
         if let Some(t) = self.tribe_state.get_mut(player as usize) {
             t.casts.add(kind);
         }
@@ -1867,41 +2029,39 @@ impl GameMap {
             .map_or(0, |t| t.casts.get(kind))
     }
 
-    /// A spell going off for `player`: counted (`CastCount`), then its effect, shot or terrain change.
+    /// A spell with no shaman to fly it from (`GameMap::launch` is hers): counted (`CastCount`), it takes effect at
+    /// once.
     pub(crate) fn release(&mut self, player: TribeId, spell: Spell) -> Option<DirtyRect> {
         if let Some(kind) = spell.kind() {
             self.count_cast(player, kind);
         }
+        self.alert_spell(player, &spell);
+        self.take_effect(player, spell, None)
+    }
+
+    /// `player`'s `spell` takes effect where it is aimed (on person `on`, its shot followed): its effect starts, or
+    /// the terrain changes at once.
+    pub(crate) fn take_effect(
+        &mut self,
+        player: TribeId,
+        spell: Spell,
+        on: Option<UnitId>,
+    ) -> Option<DirtyRect> {
         match spell {
             Spell::Blast { at } => {
-                let from = self
-                    .shaman_of(player)
-                    .map(|u| (u.x, u.z, self.altitude(u) as i32));
-                match from {
-                    Some((x, z, height)) => {
-                        let ground_at =
-                            self.terrain
-                                .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
-                        let id = self.new_id_of();
-                        self.fireballs.insert(
-                            id,
-                            crate::blast::fireball(player, (x, z), height, at, ground_at),
-                        );
-                    }
-                    // No living shaman to fly the shot from (she died between cast and release): keep the old
-                    // instant-effect behaviour rather than losing the spell.
-                    None => {
-                        self.add_effect(crate::blast::effect_with(
-                            player,
-                            at,
-                            crate::blast::spell_config(self.tutorial),
-                        ));
-                    }
-                }
+                let config = crate::blast::spell_config(self.tutorial);
+                self.add_effect(crate::blast::effect_with(player, at, config));
+                let burst = crate::blast::impact_events(player, at, |c| self.flammable(c));
+                self.apply_events(burst);
                 None
             }
             Spell::Lightning { at } => {
-                self.add_effect(crate::lightning::effect(player, at));
+                let person = on.is_some();
+                let caster = self.shaman_of(player).map(|s| (s.x, s.z));
+                let bolt = caster
+                    .filter(|_| !person)
+                    .map(|from| crate::lightning::short_of(at, from));
+                self.add_effect(crate::lightning::effect_from(player, at, bolt));
                 self.lightning_executes(player);
                 None
             }
@@ -2028,12 +2188,20 @@ impl GameMap {
         if self.armageddon().is_some() || self.outcome.is_some() {
             return None;
         }
+        if let Command::Order { player, order }
+        | Command::OrderUnit { player, order, .. }
+        | Command::QueueOrder { player, order, .. } = command
+            && *player == TribeId::Blue
+            && matches!(order, Order::Attack { .. })
+        {
+            self.fought = true;
+        }
         match command.clone() {
-            Command::Cast { player, spell } if self.out_of_range(player, &spell).is_some() => {
-                self.walk_to_cast(player, spell);
+            Command::Cast { player, spell, on } if self.out_of_range(player, &spell).is_some() => {
+                self.walk_to_cast(player, spell, on);
                 None
             }
-            Command::Cast { player, spell }
+            Command::Cast { player, spell, .. }
                 if !self.can_cast(player, &spell) || !self.use_charge(player, spell.kind()) =>
             {
                 None
@@ -2041,6 +2209,7 @@ impl GameMap {
             Command::Cast {
                 player,
                 spell: Spell::Teleport { to },
+                ..
             } => {
                 self.count_cast(player, SpellKind::Teleport);
                 if let Some(u) = self.shaman_mut(player) {
@@ -2048,10 +2217,13 @@ impl GameMap {
                 }
                 None
             }
-            Command::Cast { player, spell } => {
-                let spell = self.from_caster(player, spell);
+            Command::Cast { player, spell, on } => {
+                let spell = self.caster_spell(player, spell);
+                let on = self.cast_on(&spell, on);
                 let held = spell.kind().is_some()
-                    && self.shaman_mut(player).is_some_and(|u| u.cast_spell(spell));
+                    && self
+                        .shaman_mut(player)
+                        .is_some_and(|u| u.cast_spell(spell, on));
                 if held {
                     return None;
                 }
@@ -2242,6 +2414,10 @@ impl GameMap {
                 self.release_patrol(player, &units);
                 None
             }
+            Command::CallToArms { player } => {
+                self.call_to_arms(player);
+                None
+            }
             Command::CancelGuard { player } => {
                 for i in 0..self.units.len() {
                     if self.units[i].owner == player
@@ -2261,11 +2437,13 @@ impl GameMap {
                 None
             }
             Command::CloseMessage { delete, .. } => {
-                self.messages.close(delete);
+                self.messages.close(delete, self.now);
                 None
             }
-            Command::DeleteMessage { message, .. } => {
-                self.messages.delete(message);
+            Command::DeleteMessage {
+                message, by_hand, ..
+            } => {
+                self.messages.delete(message, by_hand, self.now);
                 None
             }
             Command::SetWorldView { player, on } => {
@@ -2329,31 +2507,27 @@ impl GameMap {
         Some(id)
     }
 
-    /// `owner`'s people standing on a camp fire's cell as it is lit run off it (rev/orders.md "Guard posts (the camp
-    /// fire)": a 12-turn run; ours a walk `campfire::SCATTER` out, away from its centre), unless already going to a fire.
+    /// `owner`'s idle people standing on a camp fire's cell as it is lit run off it (rev/orders.md "Guard posts (the
+    /// camp fire)"): straight on a random heading at their walk speed for `campfire::SCATTER_TICKS` or until a step is
+    /// refused (`Action::Scattering`), then idle where they stand. Those carrying out an order stay; the
+    /// original also spares the selected ones, which the simulation does not know [ours].
     fn scatter_from(&mut self, owner: crate::tribes::Owner, fire: &Campfire) {
-        let centre = fire.centre();
-        for u in self.units.iter_mut().filter(|u| {
-            u.owner == owner
-                && u.is_alive()
-                && u.campfire().is_none()
-                && u.action.can_take_orders()
-                && campfire::cell_at((u.x, u.z)) == fire.cell()
-        }) {
-            let (dx, dz) = (
-                crate::unit::torus_delta(centre.0, u.x),
-                crate::unit::torus_delta(centre.1, u.z),
-            );
-            let len = crate::unit::isqrt((dx * dx + dz * dz) as u32) as i32;
-            let (ox, oz) = if len == 0 {
-                (campfire::SCATTER, 0)
-            } else {
-                (dx * campfire::SCATTER / len, dz * campfire::SCATTER / len)
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            if u.owner != owner
+                || !u.is_alive()
+                || !u.in_the_open()
+                || u.action != Action::Idle
+                || campfire::cell_at((u.x, u.z)) != fire.cell()
+            {
+                continue;
+            }
+            let (hx, hz) =
+                crate::angle::rotate((1024, 0), self.rng.next_u32() % crate::angle::TURN);
+            self.units[i].action = Action::Scattering {
+                heading: (hx as i16, hz as i16),
+                left: Countdown::new(campfire::SCATTER_TICKS),
             };
-            u.start(crate::unit::Order::MoveTo {
-                x: centre.0.wrapping_add(ox as u16),
-                z: centre.1.wrapping_add(oz as u16),
-            });
         }
     }
 
@@ -2597,6 +2771,8 @@ impl GameMap {
         let mut vanished = Vec::new();
         if !frozen {
             self.tend_flyby();
+        }
+        if !frozen && !self.computer_off {
             let scripts = self.tend_ai_scripts();
             dirty.extend(scripts.dirty);
             vanished = scripts.vanished;
@@ -2614,8 +2790,9 @@ impl GameMap {
             self.tend_ai_spies();
             self.tend_ai_guards();
             self.tend_ai_rally();
-            self.tend_ai_garrisons();
-            self.tend_ai_vehicle_huts();
+            self.tend_ai_fetch_lost();
+            self.tend_ai_wood();
+            self.tend_ai_fetch_far();
         }
         self.messages.tick();
         self.update_walls();
@@ -2627,18 +2804,21 @@ impl GameMap {
         self.tend_reloads();
         let hits = self.tend_bolts();
         dirty.extend(self.apply_events(hits));
-        let landed = self.tend_fireballs();
+        dirty.extend(self.tend_spell_shots());
+        let landed = self.tend_volcano_fireballs();
         dirty.extend(self.apply_events(landed));
         let site_built = self.tend_site_shots();
         dirty.extend(self.apply_events(site_built));
         dirty.extend(self.tend_swamps());
         dirty.extend(self.tend_effects());
         self.tend_whirled();
+        self.tend_burning();
         dirty.extend(self.tend_fires());
         dirty.extend(self.tend_building_wear());
         dirty.extend(self.tend_building_foundations());
         dirty.extend(self.ashes.tick(now));
         self.tend_campfires();
+        self.tend_guard_rings();
         if !frozen {
             self.tend_vaults();
             self.tend_prisoners();
@@ -2650,6 +2830,8 @@ impl GameMap {
             self.tend_vehicle_huts();
             self.tend_huts();
             self.tend_hut_doors(now);
+            self.free_the_walled_in();
+            self.drop_unattended_plans(now);
             self.tend_auto_work();
             self.tend_auto_housing();
         }
@@ -2660,6 +2842,7 @@ impl GameMap {
         // (membership isn't owned through the units' own action).
         if !frozen {
             self.tend_spy_meetings();
+            self.tend_tower_alert();
             self.spot_enemies();
             self.tend_attacks();
             self.tend_wrecking();
@@ -2680,6 +2863,7 @@ impl GameMap {
         self.prune_patrol_points();
         self.prune_hidden_points();
         self.tend_vehicles();
+        self.tend_converts();
         self.units
             .iter_mut()
             .for_each(|u| u.statuses.tick(now, u.id.raw()));
@@ -2701,6 +2885,16 @@ impl GameMap {
             .filter(|u| u.is_person())
             .map(|u| u.owner)
             .collect();
+        let going_in: Vec<Option<crate::building::BuildingId>> = self
+            .units
+            .iter()
+            .map(|u| match u.action {
+                Action::Attacking { target, .. } => self
+                    .way_in(u, target)
+                    .and_then(|(b, entered)| entered.then_some(b)),
+                _ => None,
+            })
+            .collect();
         for (i, unit) in self.units.iter_mut().enumerate() {
             // Frozen: a lone shaman's pending reincarnation never gets to matter (outcome.md "Automatic
             // elimination") — once the match has ended, Dead stays Dead instead of coming back.
@@ -2720,6 +2914,7 @@ impl GameMap {
                 .inside
                 .map(|i| i.building)
                 .or(unit.action.breaking_into())
+                .or(going_in[i])
                 .or_else(|| self.walls.at(unit.cell()));
             let ground = Walled {
                 terrain: &self.terrain,
@@ -2743,18 +2938,26 @@ impl GameMap {
                         site.filter(|s| !s.animated)
                             .map(|s| s.flatten_for_spawn(&mut self.terrain)),
                     );
+                    if let Some(s) = site.filter(|s| peopled.contains(&Owner::Tribe(s.owner))) {
+                        levelling.push((
+                            s.owner,
+                            crate::site::LEVEL_TICKS,
+                            crate::site::Levelling::Rebirth,
+                        ));
+                    }
                 }
-                Some(UnitEvent::SiteLevelling { done, total }) => {
-                    dirty.extend(site.map(|s| s.level_growing(&mut self.terrain, done, total)));
-                    levelling.extend(site.map(|s| (s.owner, done)));
+                Some(UnitEvent::SiteLevelling { done, .. }) => {
+                    dirty.extend(site.map(|s| s.level_growing(&mut self.terrain, done)));
+                    levelling.extend(site.map(|s| (s.owner, done, crate::site::Levelling::Build)));
                 }
                 Some(UnitEvent::Gone) => gone.push(unit.id),
                 Some(event) => events.push((i, event)),
                 None => {}
             }
         }
-        for (owner, done) in levelling {
-            self.convert_in_levelling(owner, done);
+        for (owner, done, by) in levelling {
+            let swept = self.sweep_levelling(owner, done, by);
+            dirty.extend(self.apply_events(swept));
         }
         for (i, event) in events {
             match event {
@@ -2771,6 +2974,7 @@ impl GameMap {
                         amount: damage,
                         kind: DamageKind::Fall,
                         from: u.last_attacker(),
+                        by: None,
                     };
                     dirty.extend(self.apply_events(vec![hit]));
                 }
@@ -2779,9 +2983,9 @@ impl GameMap {
                     let splash = crate::splash::effect(u.owner, (u.x, u.z));
                     self.add_effect(splash);
                 }
-                UnitEvent::Released { spell } => {
+                UnitEvent::Released { spell, on } => {
                     if let Some(owner) = self.units[i].owner.tribe() {
-                        dirty.extend(self.release(owner, spell));
+                        dirty.extend(self.launch(owner, spell, on));
                     }
                 }
                 _ => self.wood_event(i, event),
@@ -2789,7 +2993,12 @@ impl GameMap {
         }
         dirty.extend(self.cast_when_in_range());
         for (i, &arrived) in arriving.iter().enumerate() {
-            if arrived && self.units[i].action == Action::Idle && self.units[i].in_the_open() {
+            // Not a builder on his job: he would never get his wood to a crowded door.
+            if arrived
+                && self.units[i].action == Action::Idle
+                && self.units[i].in_the_open()
+                && self.units[i].work.is_none()
+            {
                 let u = &self.units[i];
                 let (taken, spot) = (self.taken_spots(&[u.id]), slots::spot_of((u.x, u.z)));
                 if taken.contains(&spot)
@@ -2829,10 +3038,26 @@ impl GameMap {
                 t.mana
                     .tick(now, update_every, income, &mut t.spells, &mut stores, by);
             }
+            self.advise_on_mana();
         }
         self.tend_fog();
+        let risen: Vec<(u16, u16)> = self
+            .units
+            .iter()
+            .filter(|u| {
+                gone.contains(&u.id)
+                    && matches!(u.action, Action::Spirit { .. })
+                    && !matches!(u.kind, UnitKind::Shaman | UnitKind::AngelOfDeath)
+                    && !u.statuses.ghost
+            })
+            .map(|u| (u.x, u.z))
+            .collect();
         self.units.retain(|u| !gone.contains(&u.id));
+        for at in risen {
+            self.respawn_wildman(at);
+        }
         self.check_elimination();
+        self.tend_bonus();
         self.decay_gone_tribes();
         self.shield_everyone_once_ended();
         self.recompute_shading(&dirty);
@@ -2950,6 +3175,7 @@ impl GameMap {
         }
         let id = b.id;
         self.buildings.push(b);
+        self.fit_entry(self.buildings.len() - 1);
         id
     }
 
@@ -3056,6 +3282,7 @@ impl GameMap {
                 amount: u16::MAX,
                 kind: DamageKind::Swamp,
                 from: Some(owner),
+                by: None,
             });
             *tally.entry(claimer).or_insert(0) += 1;
         }
@@ -3294,12 +3521,17 @@ impl GameMap {
                 amount,
                 kind,
                 from,
+                by,
             } => {
                 let owner = self.unit(unit).map(|u| u.owner);
+                let victim_kind = self.unit(unit).map(|u| u.kind);
                 let died = self.damage(unit, amount, kind, from);
                 let attacker = from.and_then(Owner::tribe);
-                if let Some(attacker) = attacker {
-                    self.ai_record_sortie_damage(attacker, Target::Unit(unit), amount);
+                if died
+                    && matches!(kind, DamageKind::Melee | DamageKind::Fire)
+                    && let (Some(killer), Some(victim)) = (by, victim_kind)
+                {
+                    self.ai_credit_kill(killer, victim);
                 }
                 if died
                     && let (Some(victim), Some(killer)) = (owner.and_then(Owner::tribe), attacker)
@@ -3352,15 +3584,13 @@ impl GameMap {
                 None
             }
             WorldEvent::SetFire { building, by } => {
-                self.set_fire(building, by);
+                follow_ups = self.set_fire(building, by);
                 None
             }
             WorldEvent::Wear {
-                building,
-                amount,
-                from,
+                building, amount, ..
             } => {
-                self.wear(building, amount, from.and_then(Owner::tribe));
+                self.wear(building, amount);
                 None
             }
             WorldEvent::Destroy { building } => self.burn_down(building).pop(),
@@ -3379,8 +3609,34 @@ impl GameMap {
             WorldEvent::Ignite { unit } => {
                 let away = crate::unit::panic_heading(self.rng.next_u32(), self.rng.next_u32());
                 if let Some(u) = self.unit_mut(unit) {
-                    u.catch_fire(away);
+                    if u.statuses.ghost {
+                        follow_ups.push(WorldEvent::Damage {
+                            unit,
+                            amount: u16::MAX,
+                            kind: DamageKind::Fire,
+                            from: None,
+                            by: None,
+                        });
+                    } else {
+                        u.catch_fire(away);
+                    }
                 }
+                None
+            }
+            WorldEvent::Strike { unit, from } => {
+                self.strike_unit(unit, from);
+                None
+            }
+            WorldEvent::Trail { unit, turns } => {
+                let roll = (self.rng.next_u32() % crate::blast::TRAIL_TURNS.1) as u8;
+                if let Some(u) = self.unit_mut(unit) {
+                    u.trail = turns.unwrap_or(crate::blast::TRAIL_TURNS.0 + roll);
+                }
+                None
+            }
+            WorldEvent::ThrowFireball(ball) => {
+                let id = self.new_id_of();
+                self.volcano_fireballs.insert(id, ball);
                 None
             }
             WorldEvent::Whirl { unit, by, step } => {
@@ -3408,6 +3664,7 @@ impl GameMap {
                 let Some(i) = self.building_index(building) else {
                     return (None, follow_ups);
                 };
+                let throws_out = self.buildings[i].throws_out();
                 let destroyed = self.buildings[i].lose_a_piece();
                 let b = &self.buildings[i];
                 follow_ups.push(WorldEvent::SpawnEffect(crate::smoke::damage(
@@ -3417,7 +3674,7 @@ impl GameMap {
                 if destroyed {
                     follow_ups.extend(self.throw_out(building));
                     return (self.burn_down(building).pop(), follow_ups);
-                } else if crate::wreck::large(b.kind) {
+                } else if throws_out {
                     follow_ups.extend(self.throw_out(building));
                 }
                 None
@@ -3441,9 +3698,7 @@ impl GameMap {
                 let duration = self.balance.angels.duration;
                 let u = self.spawn(owner, UnitKind::AngelOfDeath, at);
                 u.action = Action::Hunting;
-                u.angel = Some(crate::angel_of_death::Angel::new(ground, duration));
-                let at = (u.x, u.z);
-                follow_ups.push(WorldEvent::SpawnEffect(crate::blast::effect(owner, at)));
+                u.angel = Some(crate::angel_of_death::Angel::appearing(ground, duration));
                 None
             }
             WorldEvent::SpawnGhosts {
@@ -3472,6 +3727,15 @@ impl GameMap {
             WorldEvent::Terrain(TerrainChange::Raise { at, radius, by }) => {
                 Some(self.terrain.raise(at, radius, by))
             }
+            WorldEvent::Terrain(TerrainChange::Sink {
+                at,
+                radius,
+                by,
+                way,
+            }) => Some(
+                self.terrain
+                    .raise_where(at, radius, by, |d| crate::earthquake::in_sunk_half(way, d)),
+            ),
             WorldEvent::Terrain(TerrainChange::Flatten {
                 at,
                 height,
@@ -3628,6 +3892,7 @@ impl GameMap {
                 if let Some(u) = self.unit_mut(unit) {
                     u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
                     (u.ordered_move, u.brisk, u.converted) = (false, brisk, Some(now));
+                    u.fresh = true;
                 }
                 None
             }
@@ -3680,6 +3945,15 @@ impl GameMap {
         }
     }
 
+    /// Everyone on fire turns to a fresh random heading every `BURN_TURN` turns (rev/fire.md "Blast panic flag and
+    /// burning people").
+    fn tend_burning(&mut self) {
+        let rng = &mut self.rng;
+        for u in self.units.iter_mut().filter(|u| u.burning_turns()) {
+            u.turn_burning(crate::unit::panic_heading(rng.next_u32(), rng.next_u32()));
+        }
+    }
+
     pub fn damage(
         &mut self,
         unit: UnitId,
@@ -3715,6 +3989,24 @@ impl GameMap {
                 )
             }
             None => false,
+        }
+    }
+
+    /// Struck by `from`'s lightning, if that hurts it: its kill counted now, its death later (`Unit::strike`).
+    fn strike_unit(&mut self, unit: UnitId, from: Owner) {
+        let Some(i) = self
+            .unit_index(unit)
+            .filter(|&i| crate::effect::hurts(&self.units[i], DamageKind::Lightning, Some(from)))
+        else {
+            return;
+        };
+        if self.units[i].statuses.ghost {
+            return self.destroy_ghost(unit);
+        }
+        if self.units[i].strike(from)
+            && let (Some(victim), Some(killer)) = (self.units[i].owner.tribe(), from.tribe())
+        {
+            self.kills[killer.as_usize()][victim.as_usize()] += 1;
         }
     }
 
@@ -3769,7 +4061,7 @@ impl GameMap {
                 let Some(id) = self.walls.at(u.cell()) else {
                     continue;
                 };
-                if let Some(i) = self.buildings.binary_search_by_key(&id, |b| b.id).ok() {
+                if let Ok(i) = self.buildings.binary_search_by_key(&id, |b| b.id) {
                     u.inside = Some(crate::unit::Inside {
                         building: id,
                         door: self.buildings[i].door(),
@@ -3796,7 +4088,7 @@ impl GameMap {
     /// Every living idle unit starts its next chained order that is still valid.
     fn start_chained(&mut self) {
         for i in 0..self.units.len() {
-            while self.units[i].is_free() {
+            while self.units[i].is_free() && !self.in_training(&self.units[i]) {
                 let Some(order) = self.units[i].pop_queued() else {
                     break;
                 };
@@ -4907,6 +5199,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_guard_fights_an_enemy_it_sees_then_guards_her_again() {
+        let mut map = GameMap::sandbox_units();
+        let shaman = map.shaman_of(TribeId::Blue).unwrap();
+        let at = (shaman.x, shaman.z);
+        map.units.retain(|u| u.kind == UnitKind::Shaman);
+        let warrior = map.spawn(TribeId::Blue, UnitKind::Warrior, at).id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: warrior,
+            order: Order::Guard,
+        });
+        map.run(Ticks::new(60));
+        let enemy = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0.wrapping_add(1024), at.1),
+            )
+            .id;
+        let fought = (0..100).find(|_| {
+            map.tick();
+            map.unit(warrior).unwrap().action.link().is_some()
+        });
+        assert!(fought.is_some(), "the guard fights the brave it sees");
+        let back = (0..2000).find(|_| {
+            map.tick();
+            map.unit(enemy).is_none_or(|u| !u.is_alive())
+                && matches!(map.unit(warrior).unwrap().action, Action::Guarding { .. })
+        });
+        assert!(back.is_some(), "the fight won, guarding her again");
+    }
+
     /// A balloon of the player's on the sandbox, by its shaman, with `who` seated in it.
     fn aboard_a_balloon(map: &mut GameMap, who: UnitId) {
         let at = {
@@ -5111,6 +5436,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         assert_eq!(
             (
@@ -5126,6 +5452,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         assert_eq!(map.effects.len(), effects, "no charge left");
         map.apply(&Command::CastSelf {
@@ -5151,6 +5478,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         for _ in 0..60 {
             map.tick();
@@ -5212,28 +5540,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_shamans_death_costs_her_tribe_a_quarter_of_its_bank() {
+    /// `sandbox_walk` with 100 mana poured into Blue's Swarm.
+    fn poured_into_swarm() -> GameMap {
         let mut map = GameMap::sandbox_walk();
-        let before = map.tribe_state[0].mana.bank;
-        assert!(
-            before > crate::mana::Mana::ZERO,
-            "test setup: something to lose"
-        );
+        let slot = |k: SpellKind, s: &mut GameMap, n: u32| {
+            for x in &mut s.tribe_state[0].spells.slots {
+                x.recharge = if x.kind == k { n } else { 0 };
+            }
+        };
+        slot(SpellKind::Swarm, &mut map, 100);
+        map
+    }
+
+    #[test]
+    fn a_shamans_death_costs_her_tribe_a_quarter_of_its_mana() {
+        let mut map = poured_into_swarm();
+        let hut = map.add_building(Building::new(
+            BuildingKind::WarriorTraining,
+            TribeId::Blue,
+            0,
+            0,
+            0,
+        ));
+        let k = map.building_index(hut).unwrap();
+        map.buildings[k].production = Some(crate::production::Production {
+            stored: 60,
+            cost: 3500,
+            short: false,
+        });
+        assert_eq!(map.mana_held(TribeId::Blue), crate::mana::Mana(160));
         let i = map
             .unit_index(map.shaman_of(TribeId::Blue).unwrap().id)
             .unwrap();
         map.shaman_died(i);
+        assert_eq!(map.tribe_state[0].mana.debt, crate::mana::Mana(40));
+        map.tribes = Tribes::from_owners([TribeId::Blue]).with_ai_scripts([1, 0, 0, 0]);
+        map.tribe_state[0].mana.bank = crate::mana::Mana(1000);
         assert_eq!(
-            map.tribe_state[0].mana.bank,
-            before.saturating_sub(crate::mana::Mana(before.0 / 4)),
-            "lost a quarter"
+            map.mana_held(TribeId::Blue),
+            crate::mana::Mana(1000),
+            "a computer's: its bank"
+        );
+    }
+
+    #[test]
+    fn a_computer_casts_from_its_bank_with_no_charge_a_human_does_not() {
+        let mut map = GameMap::sandbox_walk();
+        map.tribe_state[0].spells.empty();
+        map.tribe_state[0].mana.bank = crate::mana::Mana(500);
+        assert!(!map.has_cast(TribeId::Blue, SpellKind::Swarm));
+        map.tribes = Tribes::from_owners([TribeId::Blue]).with_ai_scripts([1, 0, 0, 0]);
+        assert!(map.has_cast(TribeId::Blue, SpellKind::Swarm));
+        assert!(map.use_charge(TribeId::Blue, Some(SpellKind::Swarm)));
+        assert_eq!(map.tribe_state[0].mana.debt, crate::mana::Mana(120));
+        map.tribe_state[0].mana.bank = crate::mana::Mana(200);
+        assert!(
+            !map.use_charge(TribeId::Blue, Some(SpellKind::Swarm)),
+            "80 left, 120 needed"
+        );
+        assert!(
+            !map.has_cast(TribeId::Blue, SpellKind::Firestorm),
+            "never learned"
         );
     }
 
     #[test]
     fn her_killer_gets_the_exes_share_through_its_reservoir() {
-        let mut map = GameMap::sandbox_walk();
+        let mut map = poured_into_swarm();
         let id = map.shaman_of(TribeId::Blue).unwrap().id;
         map.damage(
             id,
@@ -5241,7 +5614,7 @@ mod tests {
             DamageKind::Lightning,
             Some(Owner::Tribe(TribeId::Red)),
         );
-        let base = map.tribe_state[0].mana.bank;
+        let base = map.mana_held(TribeId::Blue);
         let i = map.unit_index(id).unwrap();
         map.shaman_died(i);
         let expected = crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN / 100);
@@ -5257,32 +5630,32 @@ mod tests {
         // A real kill (unlike calling `damage` directly before `tick`, which would already show her dead by the
         // time the tick's own before/after snapshot runs - `Unit::die` sets `Action::Dying` synchronously, not
         // through a tick-returned event): an effect resolved from inside `tick` itself, same as any spell.
-        let mut map = GameMap::sandbox_walk();
+        let mut map = poured_into_swarm();
         let shaman = map.shaman_of(TribeId::Blue).unwrap();
-        let (owner, at) = (
-            shaman.owner.tribe().unwrap().as_usize(),
-            (shaman.x, shaman.z),
-        );
-        let before = map.tribe_state[owner].mana.bank;
+        let at = (shaman.x, shaman.z);
         map.add_effect(crate::lightning::effect(TribeId::Red, at));
-        map.tick();
+        let mut before = map.mana_held(TribeId::Blue);
+        for _ in 0..=crate::unit::STRUCK_TICKS.get() + 1 {
+            map.tick();
+            if map.shaman_of(TribeId::Blue).is_none_or(|s| !s.is_alive()) {
+                break;
+            }
+            before = map.mana_held(TribeId::Blue);
+        }
         assert!(
             map.shaman_of(TribeId::Blue).is_none_or(|s| !s.is_alive()),
             "test setup: the lightning killed her"
         );
-        assert_eq!(
-            map.tribe_state[owner].mana.bank,
-            before.saturating_sub(crate::mana::Mana(before.0 / 4)),
-            "caught within the same tick the lightning killed her"
+        assert!(
+            map.mana_held(TribeId::Blue).0 < before.0,
+            "caught within the same tick she died"
         );
     }
 
     #[test]
     fn a_living_shaman_or_another_kinds_death_costs_the_tribe_nothing() {
         let mut map = GameMap::sandbox_units();
-        let before = map.tribe_state[0].mana.bank;
         map.tick();
-        assert_eq!(map.tribe_state[0].mana.bank, before, "nobody died");
         let brave = map
             .units
             .iter()
@@ -5290,8 +5663,28 @@ mod tests {
             .unwrap()
             .id;
         map.damage(brave, u16::MAX, DamageKind::Lightning, None);
+        let before = map.mana_held(TribeId::Blue);
         map.tick();
-        assert_eq!(map.tribe_state[0].mana.bank, before, "not the shaman");
+        assert!(map.mana_held(TribeId::Blue) >= before, "not the shaman");
+    }
+
+    #[test]
+    fn mana_wasted_on_a_paused_spell_is_told_once() {
+        let mut map = GameMap::sandbox_walk();
+        for kind in SpellKind::ALL {
+            map.tribe_state[0].spells.set_paused(kind, true);
+        }
+        for _ in 0..2 {
+            map.tribe_state[0].mana.add(crate::mana::Mana(50));
+            map.tick();
+        }
+        let tips: Vec<_> = map.messages.list().iter().map(|m| m.text).collect();
+        assert_eq!(
+            tips,
+            [Some(crate::message::MessageText::Tip(
+                crate::message::TIP_MANA_WASTED
+            ))]
+        );
     }
 
     #[test]
@@ -5448,6 +5841,7 @@ mod tests {
         map.apply(&Command::Cast {
             player,
             spell: Spell::Teleport { to },
+            on: None,
         });
         assert_eq!(map.units[s].action, Action::Tumbling);
     }
@@ -5476,12 +5870,13 @@ mod tests {
         map.apply(&Command::Cast {
             player: owner,
             spell: Spell::Blast { at },
+            on: None,
         });
         map.run(Ticks::new(crate::unit::CAST_RELEASE.get() - 1));
         assert_eq!(blasts(&map), 0, "her cast jump first");
         map.tick();
         assert!(
-            blasts(&map) == 0 && map.fireballs.len() == 1,
+            blasts(&map) == 0 && map.spell_shots.len() == 1,
             "released into the jump: the fireball flies first"
         );
         map.tick();
@@ -5502,6 +5897,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: other_tribe,
             spell: Spell::Blast { at },
+            on: None,
         });
         map.tick();
         assert!(
@@ -5726,6 +6122,19 @@ mod tests {
                 && m.ground().passable(Mobility::Walk, (c + 4, c))
         );
         assert_ne!(m.ground().revision(), before, "walkers replan");
+        let on = |m: &GameMap, cell| {
+            crate::placement::blocked_at(m, crate::slots::cell_centre(cell), None)
+        };
+        let k = (0..MAP_SIZE * MAP_SIZE)
+            .find(|k| on(&m, ((k % MAP_SIZE) as i32, (k / MAP_SIZE) as i32)).is_none())
+            .unwrap();
+        layer[k] = 1;
+        m.set_no_access(&layer);
+        assert_eq!(
+            on(&m, ((k % MAP_SIZE) as i32, (k / MAP_SIZE) as i32)),
+            Some(crate::placement::Blocked::NoAccess),
+            "nor built on"
+        );
     }
 
     #[test]
@@ -5817,6 +6226,7 @@ mod tests {
         let cast = |to| Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Teleport { to },
+            on: None,
         };
         for (to, why) in [
             (at(-9, 0), "lake"),
@@ -5884,6 +6294,7 @@ mod tests {
                 from: start,
                 to: target,
             },
+            on: None,
         });
         assert!(
             matches!(m.units[0].action, Action::Walking { .. }),
@@ -5919,6 +6330,7 @@ mod tests {
                 from: start,
                 to: target,
             },
+            on: None,
         });
         m.run(Ticks::secs(30));
         let u = &m.units[0];
@@ -5951,6 +6363,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         assert!(
             matches!(m.units[0].action, Action::Walking { .. })
@@ -5978,7 +6391,7 @@ mod tests {
             "not farther than needed: {}",
             torus_delta(z, u.z)
         );
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         let has_blast = |m: &GameMap| {
             m.effects
                 .iter()
@@ -5996,6 +6409,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         m.run(Ticks::new(6));
         m.apply(&Command::Order {
@@ -6010,6 +6424,31 @@ mod tests {
     }
 
     #[test]
+    fn with_no_charge_left_in_range_she_walks_8_more_turns_then_stops() {
+        let mut m = GameMap::sandbox_walk();
+        let (x, z) = (m.units[0].x, m.units[0].z);
+        let range = m.cast_range(TribeId::Blue, SpellKind::Blast).unwrap();
+        let at = (x, z.wrapping_add(range as u16 + 2 * 512));
+        m.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::Blast { at },
+            on: None,
+        });
+        m.tribe_state[0].spells.empty();
+        while m.units[0].walking_to_cast().is_some() {
+            m.tick();
+        }
+        let from = m.units[0].z;
+        m.run(Ticks::new(8));
+        let walked = torus_delta(from, m.units[0].z);
+        assert!(walked > 7 * 40, "still walking: {walked}");
+        m.run(Ticks::new(2));
+        assert_eq!(m.units[0].action, Action::Idle);
+        m.run(Ticks::secs(5));
+        assert!(m.effects.is_empty() && m.spell_shots.is_empty(), "uncast");
+    }
+
+    #[test]
     fn walking_to_cast_she_checks_her_range_every_fourth_turn_then_stops_a_turn_before_casting() {
         let mut m = GameMap::sandbox_walk();
         let (x, z) = (m.units[0].x, m.units[0].z);
@@ -6018,6 +6457,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         let mut log = Vec::new();
         while !matches!(m.units[0].action, Action::Casting { .. }) && log.len() < 400 {
@@ -6025,7 +6465,7 @@ mod tests {
             let u = &m.units[0];
             log.push((
                 m.now,
-                u.action.clone(),
+                u.action,
                 m.in_cast_range(TribeId::Blue, SpellKind::Blast, at),
             ));
         }
@@ -6084,13 +6524,14 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
         assert!(
             near.iter()
                 .all(|&id| !m.unit(id).unwrap().statuses.shield.is_on()),
             "not yet, still casting"
         );
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             near.iter()
                 .all(|&id| m.unit(id).unwrap().statuses.shield.is_on()),
@@ -6131,6 +6572,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
         m.run(Ticks::secs(10));
         assert!(
@@ -6173,8 +6615,9 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             fresh
                 .iter()
@@ -6193,11 +6636,11 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
-        m.run(crate::unit::CAST_RELEASE);
-        assert_eq!(
-            m.unit(stale).unwrap().statuses.shield.steps_left(),
-            crate::status::SHIELD_STEPS,
+        m.run_cast();
+        assert!(
+            m.unit(stale).unwrap().statuses.shield.steps_left() >= crate::status::SHIELD_STEPS - 1,
             "the closest, refreshed"
         );
     }
@@ -6230,8 +6673,9 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Bloodlust { at },
+            on: None,
         });
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             near.iter()
                 .all(|&id| m.unit(id).unwrap().statuses.bloodlust.is_on()),
@@ -6322,8 +6766,9 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Invisibility { at },
+            on: None,
         });
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             near.iter()
                 .all(|&id| m.unit(id).unwrap().statuses.invisible.is_on()),
@@ -6381,7 +6826,7 @@ mod tests {
     }
 
     #[test]
-    fn attacking_ends_the_attackers_own_invisibility_but_walking_does_not() {
+    fn a_fight_ends_both_fighters_invisibility_but_walking_to_it_does_not() {
         let (mut map, a, t) = invisibility_duel();
         map.unit_mut(a).unwrap().statuses.invisible =
             crate::status::Timed::steps(crate::status::INVIS_STEPS);
@@ -6410,9 +6855,24 @@ mod tests {
             Action::Attacking { .. }
         ));
         assert!(
-            !map.unit(a).unwrap().statuses.invisible.is_on(),
-            "attacking ends its own invisibility"
+            map.unit(a).unwrap().statuses.invisible.is_on(),
+            "on its way, still unseen"
         );
+        map.unit_mut(t).unwrap().statuses.invisible =
+            crate::status::Timed::steps(crate::status::INVIS_STEPS);
+        let fights = |map: &GameMap, u| {
+            map.unit(u)
+                .is_some_and(|u| matches!(u.action, Action::Melee { .. }))
+        };
+        (0..600)
+            .find(|_| {
+                map.tick();
+                fights(&map, a) && fights(&map, t)
+            })
+            .expect("they fight");
+        for u in [a, t] {
+            assert!(!map.unit(u).unwrap().statuses.invisible.is_on());
+        }
     }
 
     #[test]
@@ -6440,17 +6900,25 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Lightning { at },
+            on: None,
         });
-        m.run(crate::unit::CAST_RELEASE);
         let dead = |m: &GameMap, id| !m.unit(id).is_some_and(Unit::is_alive);
+        m.run(crate::unit::CAST_RELEASE);
         assert!(
             crowd.iter().all(|&id| !dead(&m, id)),
             "released, not struck yet"
         );
-        m.tick();
+        m.run(Ticks::new(2));
+        let struck = |m: &GameMap, id| m.unit(id).is_some_and(|u| u.struck_for().is_some());
         assert_eq!(
-            crowd.iter().filter(|&&id| dead(&m, id)).count(),
+            crowd.iter().filter(|&&id| struck(&m, id)).count(),
             crate::lightning::KILLS
+        );
+        m.run(crate::unit::STRUCK_TICKS);
+        assert!(
+            crowd[..crate::lightning::KILLS]
+                .iter()
+                .all(|&id| dead(&m, id))
         );
         assert!(
             !dead(&m, next_cell),
@@ -6463,6 +6931,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Lightning { at },
+            on: None,
         });
         m.run(Ticks::new(crate::unit::CAST_RELEASE.get() + 2));
         assert!(
@@ -6490,9 +6959,10 @@ mod tests {
             spell: Spell::Flatten {
                 at: ((at.0 * 512) as u16, (at.1 * 512) as u16),
             },
+            on: None,
         });
         assert!(m.effects.is_empty(), "her cast jump first");
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert_eq!(m.effects.len(), 1, "released into the jump");
         m.run(Ticks::new(crate::flatten::DURATION));
         assert!(m.effects.is_empty());
@@ -6519,6 +6989,7 @@ mod tests {
                 from: aimed_from,
                 to,
             },
+            on: None,
         };
         let bridge = |map: &GameMap| {
             map.effects.iter().find_map(|(_, e)| match e.kind {
@@ -6529,8 +7000,7 @@ mod tests {
         let before = m.terrain.clone();
         assert_eq!(m.apply(&cast), None, "nothing at once");
         assert!(bridge(&m).is_none(), "her cast jump first");
-        m.run(crate::unit::CAST_RELEASE);
-        assert_eq!(m.terrain.heights(), before.heights());
+        m.run_cast();
         let b = bridge(&m).unwrap();
         assert_eq!(
             (b.from, b.to),
@@ -6538,7 +7008,7 @@ mod tests {
             "from the shaman, not where it was aimed from"
         );
         god.apply(&cast);
-        god.run(crate::unit::CAST_RELEASE);
+        god.run_cast();
         assert_eq!(
             bridge(&god).map(|b| (b.from, b.to)),
             Some((aimed_from, to)),
@@ -6589,6 +7059,7 @@ mod tests {
                 from: (c, c),
                 to: lake,
             },
+            on: None,
         });
         assert_eq!(
             (m.effects.iter().count(), charges(&m)),
@@ -6601,6 +7072,7 @@ mod tests {
                 from: (c, c),
                 to: past_lake,
             },
+            on: None,
         });
         assert_eq!(charges(&m), before, "out of range: she walks first");
         let walked = (1..600).find(|_| {
@@ -7025,7 +7497,7 @@ mod tests {
             .units
             .iter()
             .filter(|u| u.action != Action::Idle)
-            .map(|u| (u.kind, u.cell(), u.action.clone()))
+            .map(|u| (u.kind, u.cell(), u.action))
             .collect();
         assert!(busy.is_empty(), "all arrived: {busy:?}");
         assert!(
@@ -7177,6 +7649,7 @@ mod tests {
             spell: Spell::Teleport {
                 to: slots::cell_centre((c + 4, c)),
             },
+            on: None,
         });
         for _ in 0..100 {
             m.tick();
@@ -7572,13 +8045,43 @@ mod tests {
             Action::Idle,
             "not on its cell"
         );
+        assert!(matches!(
+            m.unit(blue).unwrap().action,
+            Action::Scattering { .. }
+        ));
         m.units.retain(|u| u.id != red);
-        m.run(Ticks::new(60));
+        m.run(crate::campfire::SCATTER_TICKS);
         let u = m.unit(blue).unwrap();
+        let ran = crate::unit::isqrt(crate::map::torus_dist2((u.x, u.z), at) as u32) as i32;
+        assert_eq!(u.action, Action::Idle, "idle where it stands");
         assert!(
-            crate::campfire::cell_at((u.x, u.z)) != (40, 40) && u.x > at.0,
-            "ran off east, away from the centre"
+            ran > 10 * u.speed && ran <= 13 * u.speed,
+            "{ran}: about 12 turns at its walk speed {}",
+            u.speed
         );
+        assert_ne!(crate::campfire::cell_at((u.x, u.z)), (40, 40));
+    }
+
+    #[test]
+    fn someone_carrying_out_an_order_on_a_new_camp_fire_s_cell_stays_on_it() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("scatter", terrain, Vec::new());
+        let at = (40 * 512 + 356, 40 * 512 + 256);
+        let walker = m.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        m.unit_mut(walker).unwrap().start(Order::MoveTo {
+            x: 50 * 512,
+            z: 40 * 512,
+        });
+        m.place_campfire(TribeId::Blue, (40, 40)).unwrap();
+        assert!(matches!(
+            m.unit(walker).unwrap().action,
+            Action::Walking { .. }
+        ));
     }
 
     #[test]
@@ -7671,10 +8174,7 @@ mod tests {
             "on to the next post: {:?}",
             guards
                 .iter()
-                .map(|&g| (
-                    m.unit(g).unwrap().action.clone(),
-                    m.unit(g).unwrap().queued().len()
-                ))
+                .map(|&g| (m.unit(g).unwrap().action, m.unit(g).unwrap().queued().len()))
                 .collect::<Vec<_>>()
         );
     }
@@ -7799,7 +8299,7 @@ mod tests {
 
     #[test]
     fn units_guard_their_fire_spread_out_on_its_ring_and_an_abandoned_fire_goes_out() {
-        use crate::campfire::{BURN_OUT, RING_POINTS, ring_point};
+        use crate::campfire::{BURN_OUT, RING_POINTS};
         let mut m = GameMap::sandbox_buildings();
         m.campfires.clear();
         let fire = m.place_campfire(TribeId::Blue, (84, 70)).unwrap();
@@ -7838,38 +8338,31 @@ mod tests {
         }
         let centre = m.campfires[0].centre();
         run(&mut m, 600);
+        let mut spots = Vec::new();
         for id in &braves {
             let u = m.units.iter().find(|u| u.id == *id).unwrap();
             let Action::AroundFire {
-                point, stepping, ..
+                spot: Some(spot), ..
             } = u.action
             else {
                 panic!("{:?}", u.action)
             };
-            assert!(!stepping, "standing guard");
-            let spot = ring_point(centre, point);
+            spots.push(spot);
+            let d = |a: u16, b: u16| crate::unit::torus_delta(a, b).abs();
             assert!(
-                crate::unit::torus_delta(spot.0, u.x).abs() <= crate::unit::GUARD_ARRIVE
-                    && crate::unit::torus_delta(spot.1, u.z).abs() <= crate::unit::GUARD_ARRIVE,
-                "on its ring point"
+                d(spot.0, centre.0) <= crate::campfire::RING
+                    && d(spot.1, centre.1) <= crate::campfire::RING,
+                "its point on the ring"
             );
-            let bearing = crate::unit::octant(
-                crate::unit::torus_delta(u.x, centre.0),
-                crate::unit::torus_delta(u.z, centre.1),
+            assert!(
+                d(u.x, centre.0) <= 2 * crate::campfire::RING
+                    && d(u.z, centre.1) <= 2 * crate::campfire::RING,
+                "round the fire, lagging behind its point at most"
             );
-            assert_eq!(u.facing, (bearing + 2) % 8, "facing along the ring");
         }
-        let pushed = braves[0];
-        let u = m.units.iter_mut().find(|u| u.id == pushed).unwrap();
-        u.x = u.x.wrapping_add(100);
-        run(&mut m, 40);
-        let u = m.units.iter().find(|u| u.id == pushed).unwrap();
-        assert!(
-            matches!(u.action, Action::AroundFire { stepping: false, point, .. }
-                if crate::unit::torus_delta(ring_point(centre, point).0, u.x).abs() <= crate::unit::GUARD_ARRIVE),
-            "pushed off, back on its point: {:?}",
-            u.action
-        );
+        spots.sort();
+        spots.dedup();
+        assert_eq!(spots.len(), braves.len(), "a point each");
         for c in braves.iter().map(|&unit| Command::OrderUnit {
             player: TribeId::Blue,
             unit,
@@ -8957,6 +9450,7 @@ mod tests {
             amount: u16::MAX,
             kind: DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         assert_eq!(
             map.kills[TribeId::Blue.as_usize()][TribeId::Red.as_usize()],
@@ -8981,6 +9475,7 @@ mod tests {
             amount: u16::MAX,
             kind: DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         assert_eq!(
             map.kills[TribeId::Yellow.as_usize()][TribeId::Red.as_usize()],

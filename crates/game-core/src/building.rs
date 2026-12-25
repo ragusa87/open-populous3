@@ -223,9 +223,21 @@ pub enum Stage {
 
 /// How far (world units) past its door side wood is piled.
 pub const DOOR_GAP: i32 = 200;
+/// The same for the kinds whose door would then be in their own walls at some facing: their shapes' door points, 1024
+/// from the centre for a boat hut and a vault, 960 for a prison [files].
+const FAR_DOOR_GAP: i32 = 512;
+const PRISON_DOOR_GAP: i32 = 430;
 
 /// The levelled ground is never lower than this: a building placed on the shore stands on land.
 pub const MIN_GROUND: u16 = 64;
+
+/// Its door and the point a person walking in steps to, world offsets from its centre as it is turned: the install's
+/// shape's (`building_shape::ShapeTable::entry_of`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Entry {
+    pub door: (i32, i32),
+    pub walk_in: (i32, i32),
+}
 
 /// A building's stable id (`GameMap::new_id_of`).
 pub type BuildingId = Id<Building>;
@@ -260,6 +272,9 @@ pub struct Building {
     pub wear: u16,
     /// While it runs, nobody repairs it (`wreck::REPAIR_DELAY`).
     pub repair_delay: Option<crate::time::Countdown>,
+    /// When one of its people was last pulled out by an attacker (wreck.rs).
+    #[serde(default)]
+    pub pulled: Option<crate::time::Tick>,
     /// Its fire, while it burns (`crate::fire`).
     pub burning: Option<crate::time::Countdown>,
     /// The tribe that set it alight, kept past the fire itself (never cleared back to `None`),
@@ -276,15 +291,15 @@ pub struct Building {
     /// On its way out from its own foundation check (`crate::foundation`), not combat or fire -
     /// never both. No orders reach it, no wear, no construction, no further foundation check.
     pub collapse: Option<crate::foundation::Collapse>,
-    /// A plan's height points (cells, unwrapped as `ground_points`) jumped on so far: each needs a
-    /// jump, even when already level.
-    pub jumped: Vec<(i32, i32)>,
     /// A vault of knowledge's reward and phase; None for every other building.
     pub vault: Option<Vault>,
     /// What a training unit makes from stored mana (`crate::production`); None for the others.
     pub production: Option<crate::production::Production>,
     /// A training unit's queue, head first (`crate::training`).
     pub queue: Vec<crate::unit::UnitId>,
+    /// The rank each of the queue stands at, catching up with its place in it (`training::move_up`).
+    #[serde(default)]
+    pub queue_ranks: Vec<crate::training::Rank>,
     /// Its queue's spots by rank, as found on the ground of `spots_on` (`GameMap::queue_spots`): extended as the
     /// queue grows, found again when the ground changes.
     pub queue_spots: Vec<(u16, u16)>,
@@ -293,8 +308,8 @@ pub struct Building {
     pub admitted: Vec<crate::unit::UnitId>,
     /// Turns before a training unit lets the next of its queue in (`training::ADMIT_GAP`, `LEFT_GAP`).
     pub admit_gate: u8,
-    /// A vehicle hut's work on its next vehicle (`crate::vehicle::Launch`); None while none is under way.
-    pub launch: Option<crate::vehicle::Launch>,
+    /// Turns since a vehicle hut last sent one of its crew for wood, or since one settled in idle (vehicle.rs).
+    pub crew_wait: u16,
     /// A hut's own breeding progress (the tooltip's green bar), huts-and-training.md rule 5: towards a fresh
     /// brave at its door. Always 0 for every other kind.
     pub breed: u16,
@@ -304,6 +319,15 @@ pub struct Building {
     /// A hut's last pre-gathering found no tree (rev/buildings.md "Who builds the next size": "no wood nearby").
     #[serde(default)]
     pub no_wood_nearby: bool,
+    /// Checks in a row (`work::PLAN_CHECK`) that found nobody working on it, still a plan.
+    #[serde(default)]
+    pub unattended: u8,
+    /// The computer's checks of it in a row with fewer than 2 builders on it (`GameMap::ai_send_builders`).
+    #[serde(default)]
+    pub ai_short: u8,
+    /// Its shape's own door and walk-in points, None without the install (`GameMap::fit_entry`).
+    #[serde(default)]
+    pub entry: Option<Entry>,
 }
 
 /// What a vault of knowledge teaches the tribe praying at it, from the level.
@@ -403,24 +427,28 @@ impl Building {
             shaking: 0,
             wear: 0,
             repair_delay: None,
+            pulled: None,
             burning: None,
             ignited_by: None,
             stock: 0,
             level: 0,
             collapse: None,
-            jumped: Vec::new(),
             vault: (kind == BuildingKind::Vault)
                 .then(|| Vault::new(None, crate::vault::DEFAULT_PRAY_TIME)),
             production: None,
             queue: Vec::new(),
+            queue_ranks: Vec::new(),
             queue_spots: Vec::new(),
             spots_on: None,
             admitted: Vec::new(),
             admit_gate: 0,
-            launch: None,
+            crew_wait: 0,
             breed: 0,
             grow: 0,
             no_wood_nearby: false,
+            unattended: 0,
+            ai_short: 0,
+            entry: None,
         }
     }
 
@@ -430,6 +458,14 @@ impl Building {
             used: 0,
             flat: false,
             ..Building::new(kind, owner, x, z, facing)
+        }
+    }
+
+    /// Its build stage as the original counts it: 0 (nothing in) to 4 (finished), by the wood in it.
+    pub fn build_stage(&self) -> u8 {
+        match self.cost {
+            0 => 4,
+            of => (4 * self.used.min(of) as u16 / of as u16) as u8,
         }
     }
 
@@ -505,20 +541,57 @@ impl Building {
         (cx.wrapping_add(wx as u16), cz.wrapping_add(wz as u16))
     }
 
-    /// Just outside its door, the middle of its local -z side: where wood is piled.
-    pub fn door(&self) -> (u16, u16) {
+    /// Where its fires stand while it burns (rev/combat.md "Burning, flooding, attacks and moving ground": one per fire
+    /// point of its shape, 6 at most) [guess: the points, 6 round a large footprint, 2 across a small one].
+    pub fn fire_points(&self) -> Vec<(u16, u16)> {
+        const AT: [(i32, i32); 6] = [(-1, -1), (1, 1), (1, -1), (-1, 1), (0, 1), (0, -1)];
         let f = self.kind.footprint();
-        self.local_point((f.offset.0, f.offset.1 - f.half.1 - DOOR_GAP))
+        let n = if f.half.0.max(f.half.1) < 512 { 2 } else { 6 };
+        AT[..n]
+            .iter()
+            .map(|&(x, z)| {
+                self.local_point((
+                    f.offset.0 + x * f.half.0 * 3 / 4,
+                    f.offset.1 + z * f.half.1 * 3 / 4,
+                ))
+            })
+            .collect()
+    }
+
+    /// `door` in its own frame.
+    pub fn local_door(&self) -> (i32, i32) {
+        if let Some(entry) = self.entry {
+            return crate::terrain::to_local(entry.door, self.facing / 2);
+        }
+        let f = self.kind.footprint();
+        let gap = match self.kind {
+            BuildingKind::BoatHut | BuildingKind::Vault => FAR_DOOR_GAP,
+            BuildingKind::Prison => PRISON_DOOR_GAP,
+            _ => DOOR_GAP,
+        };
+        (f.offset.0, f.offset.1 - f.half.1 - gap)
+    }
+
+    /// Just outside its door, on its local -z side: its shape's door point, else the middle of that side.
+    pub fn door(&self) -> (u16, u16) {
+        self.local_point(self.local_door())
+    }
+
+    /// Its shape's walk-in point, else the middle of its footprint: where a person walking in by the door steps to
+    /// and where a spell aimed at it lands (rev/combat.md "Attacking a building", the walk-in point; rev/spells.md "A
+    /// hovered building").
+    pub fn middle(&self) -> (u16, u16) {
+        let local = self.entry.map_or(self.kind.footprint().offset, |e| {
+            crate::terrain::to_local(e.walk_in, self.facing / 2)
+        });
+        self.local_point(local)
     }
 
     /// Where the `k`-th piece of its pile lies, around the door (for drawing).
     pub fn pile_point(&self, k: u8) -> (u16, u16) {
-        let f = self.kind.footprint();
+        let door = self.local_door();
         let (col, row) = ((k % 3) as i32 - 1, (k / 3) as i32);
-        self.local_point((
-            f.offset.0 + col * 110,
-            f.offset.1 - f.half.1 - DOOR_GAP - row * 90,
-        ))
+        self.local_point((door.0 + col * 110, door.1 - row * 90))
     }
 
     /// Its centre in world units (`BuildingKind::centre_shift` off the stored corner, wrapping).
@@ -567,11 +640,56 @@ pub fn buildings_from_level(level: &Level) -> Vec<Building> {
         .collect()
 }
 
+use pop3_format::catalog;
+
+/// The original object drawing a building of `owner`, a villager hut in its `style` (`Building::style`), None if not
+/// identified (neutral buildings take the blue version).
+pub fn building_object(kind: BuildingKind, owner: Owner, style: u8) -> Option<usize> {
+    let tribe = owner
+        .tribe()
+        .unwrap_or(crate::tribes::TribeId::Blue)
+        .as_u8();
+    Some(match kind {
+        BuildingKind::Hut { size } => catalog::villager_hut(style, tribe, size),
+        BuildingKind::DrumTower => catalog::Building::DrumTower.object(tribe),
+        BuildingKind::Temple => catalog::Building::PrayerHut.object(tribe),
+        BuildingKind::SpyTraining => catalog::Building::SpyHut.object(tribe),
+        BuildingKind::WarriorTraining => catalog::Building::WarriorTraining.object(tribe),
+        BuildingKind::FirewarriorTraining => catalog::Building::FirewarriorTraining.object(tribe),
+        BuildingKind::BoatHut => catalog::Building::BoatHut.object(tribe),
+        BuildingKind::AirshipHut => catalog::Building::AirshipHut.object(tribe),
+        BuildingKind::Vault => catalog::KNOWLEDGE_PYRAMID,
+        BuildingKind::Prison => catalog::PRISON,
+        BuildingKind::Reconversion
+        | BuildingKind::WallPiece
+        | BuildingKind::Gate
+        | BuildingKind::GuardPost
+        | BuildingKind::Other(_) => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tribes::TribeId;
     use pop3_format::level::{DAT_SIZE, KIND_PERSON, KIND_SPELL};
+
+    #[test]
+    fn its_middle_is_on_it_and_its_door_is_not() {
+        for model in 1..=19 {
+            for facing in [0, 2, 4, 6] {
+                let b = Building::new(
+                    BuildingKind::from_model(model),
+                    TribeId::Red,
+                    40 * 512,
+                    40 * 512,
+                    facing,
+                );
+                assert!(b.covers(b.middle(), 0), "model {model} facing {facing}");
+                assert!(!b.covers(b.door(), 0), "model {model} facing {facing}");
+            }
+        }
+    }
 
     #[test]
     fn models_to_kinds_and_names() {

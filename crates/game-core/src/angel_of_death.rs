@@ -1,35 +1,32 @@
 //! The Angel of Death (rev/angel-of-death.md "Angel of Death mechanics", rev/spell-effects.md "Per spell" row 13, model 13). Cast like
 //! any other spell: an invisible meteor falls (`Cast`, `FALL_TICKS`) and, the instant it crosses the ground, starts
 //! a real terrain ripple (`Shockwave`, `apply_shockwave`); the turn after, the real creature
-//! (`unit::UnitKind::AngelOfDeath`, person state 28 in the original) appears in its own plain `blast::effect` (the
-//! same 140/98 push a building's own destruction and Lightning share) and runs entirely on its own from there
+//! (`unit::UnitKind::AngelOfDeath`, person state 28 in the original) appears and runs entirely on its own from there
 //! (`GameMap::tend_angels_of_death`), never through `Command`: nobody ever selects or orders it
 //! (`Action::can_take_orders`'s own exclusion list keeps it, and whoever it grabs, out of reach).
 //!
-//! It hunts a rival angel first, else the nearest eligible enemy anywhere on the map; waits `ENGAGE_WAIT` on a
-//! plain victim, swoops down onto it (`dive_step`, turning twice as fast), grabs it within `GRAB_REACH`
-//! (`GRAB_RANGE_HOUSED` inside a building, pulled out at its centre or its tower post, the building worn; a passenger
-//! taken off its vehicle) at double speed, climbs `CARRY_CLIMB` curving to one side (or hanging still, its way ahead blocked), throws it at countdown `RELEASE_AT` along its own facing, to die
-//! once down, and turns about. Every death of someone it grabbed is one of its kills; it ends after `AOD_DURATION`
-//! or `AOD_KILL_COUNT` kills (`balance::Angels`), or killed by a rival angel, and is removed outright. Firewarriors
-//! can shoot it (`attack::may_shoot`) for 25/256 of a bolt.
+//! It takes `APPEAR_TURNS` to rise, then hunts a rival angel first, else the nearest eligible enemy anywhere on the
+//! map; waits `ENGAGE_WAIT` on a plain victim, frightens whoever stands round it (`angel_panic`), swoops down onto it
+//! (`dive_step`, turning twice as fast), grabs it within `GRAB_REACH` (inside a building too, pulled out at its centre
+//! or its tower post, the building worn; a passenger taken off its vehicle), climbs `CARRY_CLIMB` curving to one side
+//! (or hanging still, its way ahead blocked), takes its life and throws it at countdown `RELEASE_AT` along its own
+//! facing, and turns about. Two angels meeting cost each other their whole lives (`angel_fight`).
+//!
+//! Its end (rev/angel-of-death.md "Angel of Death: end, kills, rivals, buildings and flight constants" [exe]): once
+//! `AOD_DURATION` is over or `AOD_KILL_COUNT` people are killed (`balance::Angels`), and it neither closes in nor
+//! carries anyone, it leaves over `RETIRE_TURNS` and is gone; at `CRITICAL_LIFE` it goes at once in a blast.
+//! Firewarriors can shoot it (`attack::may_shoot`) for 25/256 of a bolt.
 //!
 //! Not from the trace, tagged here rather than silently guessed at:
-//! - The rival-angel scan is map-wide (the trace says "nearby", with no radius); no roar (no audio yet).
-//! - The ramps (`ACCEL`, `TURN_RATE`, `CLIMB_RATE`), `CARRY_SPEED`, `CRUISE_HEIGHT`, the
-//!   throw's speed, and the slow-down far off course are `[ours]`.
+//! - The slow-down far off course chasing a rival is `[ours]`. The victim is held at the angel's own x/z, not at its
+//!   mesh's mouth point (the simulation has no mesh); only the drop under it, `HOLD_DROP`, is kept.
 //! - Its tilt (`Flight::pitch`/`bank`, drawn only) is traced but for the bank's rate back to level. The scripted
 //!   approach (which needs the local player's camera) doesn't exist here.
 //! - The dive aims at the victim's own standing height; a drum tower's platform (`TOWER_PLATFORM`) and the building
-//!   and tree tops it clears when not swooping (`BUILDING_TOP`/`TREE_TOP`) are ours. The carry's look-ahead skips
-//!   the original's untraced per-cell bitmap.
-//! - The angel-vs-angel exchange (`angel_fight`) is our own reading of "both sides always take damage, scaled by
-//!   the stronger side's own health, so the stronger snowballs": both lose a quarter of the winner's current
-//!   health each clash, the loser reeling `FIGHT_STAGGER` while the winner closes in again.
-//! - Housed victims are reached at the building's centre or the tower post, the building taking
-//!   `GRAB_BUILDING_WEAR` (user-described; the trace found no building path); its area panic reaches only people in
-//!   the open, so they stay inside to be grabbed. A dead angel vanishes (`destroy_ghost`) and drops its victim alive.
-//! - Whether it attacks buildings for their own sake, and the shadow shattering into debris as it appears: undone.
+//!   and tree tops it clears when not swooping (`BUILDING_TOP`/`TREE_TOP`) are ours: the simulation keeps no object
+//!   heights.
+//! - Housed victims are reached at the building's centre or the tower post; people inside are never frightened.
+//! - The shadow and the smoke as it appears, and the debris as it goes: undone.
 //! - Still no 2D unit sprite (`UnitKind::AngelOfDeath` is deliberately left out of `UnitKind::ALL`, so nothing in
 //!   the boot job or the generated-figure fallback ever tries to draw one): it is drawn instead as a real 3D
 //!   object-bank mesh, like a vehicle (`game-client`'s own `angel_of_death.rs`, rev/angel-of-death.md "Angel of
@@ -52,30 +49,40 @@ pub const RIPPLE_TICKS: usize = 9;
 pub const RIPPLE_AMPLITUDES: [i32; RIPPLE_TICKS] = [64, 56, 48, 40, 32, 24, 16, 8, 0];
 /// How long it carries a grabbed victim (28 turns, 2.3 s, exe-confirmed).
 pub const CARRY_TICKS: Ticks = Ticks::new(28);
-/// It grabs a victim in the open once both `|dx|` and `|dz|` are under `GRAB_REACH` (rev/angel-of-death.md "Angel of
-/// Death flight pose, wing beat and dive"); one inside a building within `GRAB_RANGE_HOUSED` of its `grab_point`
-/// (`[ours]`: the trace's wider tower standoff); a rival angel within `FIGHT_RANGE`, world units.
+/// It grabs a victim once both `|dx|` and `|dz|` are under `GRAB_REACH`; it hits a rival angel under `FIGHT_RANGE`,
+/// world units.
 pub const GRAB_REACH: i32 = 504;
-pub const GRAB_RANGE_HOUSED: i32 = 200;
 pub const FIGHT_RANGE: i32 = 312;
 /// What a grab jolts its victim's vehicle by, along the angel's heading, world units ("Vehicle passengers" [exe]).
 pub const GRAB_VEHICLE_PUSH: i32 = 40;
-/// `[ours]`: the wear a building takes when an angel pulls someone out of it (blast's own `BLAST_DAMAGE_BLDG`).
-pub const GRAB_BUILDING_WEAR: u16 = crate::blast::DAMAGE_BLDG;
-/// `[ours]`: its own cruising speed (`UnitKind::AngelOfDeath::speed`'s single source), world units/tick.
-pub const SPEED: i32 = 150;
-/// `[ours]`: how much its speed changes in a tick, and how far its heading turns ("ramp speed/heading", no numbers
-/// traced). Far off course (over a quarter turn) it slows to a quarter of its speed, so it turns tightly enough
-/// never to circle a target it is meant to reach.
-pub const ACCEL: i32 = 15;
-pub const TURN_RATE: i32 = 128;
-/// Its turn rate is doubled while it closes in on a victim (traced).
+/// Its roaming speed between victims (`UnitKind::AngelOfDeath::speed`'s single source), world units a turn
+/// (rev/angel-of-death.md flight constants, "Roaming speed").
+pub const SPEED: i32 = 160;
+/// Its speed closing in on someone in the open, and on someone at a drum tower's post, someone still on a door cell or
+/// a rival angel.
+pub const CLOSING_SPEED: i32 = 160;
+pub const CLOSING_SPEED_FAST: i32 = 200;
+/// How far its heading turns in a tick, 2048 a turn, and how many times that closing in on someone.
+pub const TURN_RATE: i32 = 56;
 pub const CLOSING_TURN_FACTOR: i32 = 2;
-/// `[ours]`: how high above the ground it cruises, how fast it eases back there, and the least it ever clears the
-/// ground by (traced: about 100), terrain height units.
+/// How high above the ground it cruises, and once it is leaving, each and up to `CRUISE_ROLL` - 1 more, rolled again
+/// every `CRUISE_AGAIN.0` turns and up to `CRUISE_AGAIN.1` - 1 more; how fast it gets there, terrain height units.
 pub const CRUISE_HEIGHT: i32 = 600;
-pub const CLIMB_RATE: i32 = 40;
+pub const RETIRE_HEIGHT: i32 = 500;
+pub const CRUISE_ROLL: u32 = 32;
+pub const CRUISE_AGAIN: (u32, u32) = (8, 16);
+pub const CLIMB_RATE: i32 = 16;
+pub const APPEAR_CLIMB: i32 = 8;
+pub const RETIRE_CLIMB: i32 = 12;
+/// How long it takes to appear, and to leave.
+pub const APPEAR_TURNS: u32 = 36;
+pub const RETIRE_TURNS: u32 = 16;
+/// Found below its floor, `MIN_CLEARANCE` over what stands under it (the bare ground, closing in or carrying), it rises
+/// `FLOOR_RISE` a tick.
 pub const MIN_CLEARANCE: i32 = 100;
+pub const FLOOR_RISE: i32 = 64;
+/// At this life or less it is done for: it goes in a blast.
+pub const CRITICAL_LIFE: u16 = 2;
 /// `[ours]`: how high a building's and a tree's tops stand over the ground, terrain height units — the floor it
 /// keeps `MIN_CLEARANCE` over when neither closing in nor carrying (traced: "the tallest building/tree top
 /// underneath"; the simulation keeps no object heights of its own).
@@ -83,13 +90,11 @@ pub const BUILDING_TOP: i32 = 400;
 pub const TREE_TOP: i32 = 300;
 /// Ticks between locking onto a plain victim and setting off (the trace's own "wait 2 ticks").
 pub const ENGAGE_WAIT: Ticks = Ticks::new(2);
-/// Its speed is doubled the instant it grabs, then eases down to `CARRY_SPEED` (half its own) while it climbs to
-/// `CARRY_CLIMB` over its height at the grab, `CARRY_CLIMB_RATE` a tick (rev/angel-of-death.md "Angel of Death
+/// Carrying, it goes at 30/32 of the speed it grabbed at, slowing to half that (`Angel::carry_speed`), while it climbs
+/// to `CARRY_CLIMB` over its height at the grab, `CARRY_CLIMB_RATE` a tick (rev/angel-of-death.md "Angel of Death
 /// flight pose, wing beat and dive" "Carry turn"). With `LOOK_AHEAD_CELLS` ahead clear it curves `CARRY_TURN` a
 /// tick to the side its victim's id parity picks, banked `CARRY_BANK`, whenever the way along the new heading is
 /// clear too; blocked at the grab, it slows to a standstill instead, level, until it turns about.
-pub const GRAB_SPEED_FACTOR: i32 = 2;
-pub const CARRY_SPEED: i32 = SPEED / 2;
 pub const CARRY_CLIMB: i32 = 800;
 pub const CARRY_CLIMB_RATE: i32 = 48;
 pub const CARRY_TURN: i32 = 22;
@@ -100,20 +105,21 @@ pub const LOOK_AHEAD_CELLS: i32 = 5;
 pub const TOWER_PLATFORM: i32 = 250;
 pub const BOAT_HUT_STANDING: i32 = 70;
 pub const AIRSHIP_HUT_STANDING: i32 = 116;
-/// The carry countdown it lets go at, and the one it turns about at (180 degrees).
+/// The carry countdown it lets go at, and the one it stops at, kicked back `KICK_BACK`, to turn about (180 degrees).
 pub const RELEASE_AT: u32 = 8;
 pub const TURN_ABOUT_AT: u32 = 7;
-/// Its victim is thrown towards a point `THROW_DISTANCE` along its own facing, at `THROW_SPEED` a tick (`[ours]`).
-pub const THROW_DISTANCE: i32 = 400;
-pub const THROW_SPEED: i32 = 40;
-/// Forces panic on any eligible enemy this close, every tick (rev/angel-of-death.md: "area panic... every tick").
-pub const PANIC_RADIUS_CELLS: i32 = 8;
-/// `[ours]`: knockback distance after an angel-vs-angel exchange, world units.
+pub const KICK_BACK: i32 = 256;
+/// Its victim's throw (rev/angel-of-death.md "Release"): `THROW_KICK` added to its velocity along the angel's facing,
+/// its vertical speed set to `THROW_UP`; the blown-person physics then clips it (`physics::HORIZONTAL_SPEED_CAP`).
+pub const THROW_KICK: i32 = 400;
+pub const THROW_UP: i32 = 138;
+/// How far under the angel its victim hangs (rev/angel-of-death.md state 40: the mouth point lowered by 46).
+pub const HOLD_DROP: i32 = 46;
+/// Those it frightens run off away from it, up to this much (2048 a turn) to either side.
+pub const PANIC_SPREAD: i32 = 455;
+/// How far a rival angel it hits is pushed along its heading, and up, world units.
 pub const FIGHT_KNOCKBACK: i32 = 800;
-/// How long the loser of a clash reels, neither moving nor striking (the trace's own "~11.5 s" stagger).
-pub const FIGHT_STAGGER: Ticks = Ticks::millis(11_500);
-/// `[ours]`: a quarter of the winner's own current health, each exchange.
-pub const FIGHT_DAMAGE_DIVISOR: u16 = 4;
+pub const FIGHT_UP: i32 = 138;
 
 /// An Angel of Death's own flight: never through the generic `Motion`/physics (no gravity, no touchdown — it
 /// never lands).
@@ -213,12 +219,28 @@ pub fn dive_step(height: i32, target: i32, dist: i32, speed: i32) -> i32 {
     height + dh.signum() * v.max(1).min(dh.abs())
 }
 
+/// Its speed a tick later, wanting `target`: 38/32 of it (at least 4 more) below that, 30/32 above.
+pub fn accelerate(speed: i32, target: i32) -> i32 {
+    if speed < target {
+        (speed * 38 / 32).max(speed + 4).min(target)
+    } else {
+        (speed * 30 / 32).max(target)
+    }
+}
+
 /// `value` brought towards `target` by at most `step`.
 pub fn ease(value: i32, target: i32, step: i32) -> i32 {
     value + (target - value).clamp(-step, step)
 }
 
 /// The angle of a unit's own `facing` octant (0 = +z, 2 = +x).
+/// The victim's velocity once thrown: `before` plus `THROW_KICK` along `heading`, `THROW_UP` upwards.
+pub fn throw_velocity(before: crate::motion::Velocity, heading: Angle) -> crate::motion::Velocity {
+    let (dx, dz) = angle::rotate((THROW_KICK, 0), heading.steps());
+    let add = |v: i16, d: i32| (v as i32 + d).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+    crate::motion::Velocity::new(add(before.x, dx), THROW_UP as i16, add(before.z, dz))
+}
+
 pub fn facing_angle(facing: u8) -> Angle {
     Angle::new(
         (crate::angle::TURN / 4).wrapping_sub(facing as u32 * crate::angle::TURN / 8)
@@ -246,6 +268,10 @@ pub fn carry_turn(victim: UnitId) -> i32 {
 pub enum Phase {
     #[default]
     Hunt,
+    /// Just come, `left` turns more: rising, before it hunts.
+    Appear { left: u32 },
+    /// Its time or its kills used up, `left` turns more: flying on, then gone.
+    Retire { left: u32 },
     /// Held over its statue, which sets its heading.
     Statue,
     /// Rising out of the statue, `speed` its last climb a turn.
@@ -322,6 +348,13 @@ pub struct Angel {
     pub carry_top: i32,
     /// Its way ahead was blocked when it grabbed: it stands still in the air until it turns about.
     pub carry_blocked: bool,
+    /// The speed it slows to while carrying.
+    pub carry_speed: i32,
+    /// The heading it turns about to at the end of a carry.
+    pub about: Angle,
+    /// The height over the ground it cruises at, and how long until it is rolled again.
+    pub cruise: i32,
+    pub cruise_again: Countdown,
     #[serde(default)]
     pub phase: Phase,
 }
@@ -338,8 +371,20 @@ impl Angel {
             left: Countdown::new(Ticks::new(duration.0)),
             carry_top: ground + CRUISE_HEIGHT,
             carry_blocked: false,
+            carry_speed: 0,
+            about: Angle::ZERO,
+            cruise: CRUISE_HEIGHT,
+            cruise_again: Countdown::new(Ticks::ZERO),
             phase: Phase::Hunt,
         }
+    }
+
+    /// One the spell brings: `MIN_CLEARANCE` over the ground, rising before it hunts.
+    pub fn appearing(ground: i32, duration: crate::balance::Turns) -> Angel {
+        let mut angel = Angel::new(ground, duration);
+        angel.flight.height = ground + MIN_CLEARANCE;
+        angel.phase = Phase::Appear { left: APPEAR_TURNS };
+        angel
     }
 }
 
@@ -362,8 +407,7 @@ pub fn cast(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
 
 impl Cast {
     /// One turn of the fall. On its last one the meteor crosses the ground and starts the shockwave; the turn after,
-    /// once the meteor is gone, the real angel appears (`create_aod`), bringing its own spawn blast with it
-    /// (`WorldEvent::SpawnAngelOfDeath`'s handler).
+    /// once the meteor is gone, the real angel appears (`WorldEvent::SpawnAngelOfDeath`'s handler).
     pub fn turn(&mut self, at: (u16, u16), owner: Owner) -> Vec<WorldEvent> {
         let events = match self.turn + 1 {
             t if t == FALL_TICKS.get() => vec![WorldEvent::SpawnEffect(shockwave(owner, at))],
@@ -469,64 +513,58 @@ impl GameMap {
         }
     }
 
-    /// Every Angel of Death, on its own: first its kills are counted and it ends if its time or kill count is up
-    /// (or it died); then, alive, it hunts (a rival angel first, else the nearest eligible enemy), closes in, grabs
-    /// or fights, and panics anyone eligible nearby — all independent of `Command`.
+    /// Every Angel of Death, on its own: first those done for go; then, alive, it hunts (a rival angel first, else the
+    /// nearest eligible enemy), closes in, grabs or fights - all independent of `Command`.
     pub(crate) fn tend_angels_of_death(&mut self) {
-        self.credit_angel_kills();
-        self.end_angels();
-        self.drop_orphaned_victims();
+        let mut events = self.end_angels();
+        events.extend(self.tend_angel_victims());
         let ids: Vec<UnitId> = self
             .units
             .iter()
             .filter(|u| u.kind == UnitKind::AngelOfDeath && u.is_alive())
             .map(|u| u.id)
             .collect();
-        let mut events = Vec::new();
         for id in ids {
             events.extend(self.tend_one_angel(id));
         }
         self.apply_events(events);
     }
 
-    /// Every dead unit an angel once grabbed counts as one kill of that angel, whatever it died of.
-    fn credit_angel_kills(&mut self) {
-        let mut credited = Vec::new();
-        for u in self.units.iter_mut().filter(|u| !u.is_alive()) {
-            credited.extend(u.take_seizer());
-        }
-        for angel in credited {
-            if let Some(a) = self.unit_mut(angel).and_then(|u| u.angel.as_mut()) {
-                a.kills = a.kills.saturating_add(1);
-            }
-        }
-    }
-
-    /// Ends every angel whose `AOD_DURATION` has run out, that has made its `AOD_KILL_COUNT` kills, or that died
-    /// (a lost fight): removed outright, like a ghost — no corpse, no spirit, it has no body on the ground (`[ours]`:
-    /// how the original's own "death-path effect" plays is not traced).
-    fn end_angels(&mut self) {
+    /// Ends the angels: one at `CRITICAL_LIFE` or less at once, in a simple blast; one whose `AOD_DURATION` has run out
+    /// or that has made its `AOD_KILL_COUNT` kills leaves (`Phase::Retire`), but never while closing in or carrying:
+    /// it finishes that first. Removed outright, no corpse, no spirit.
+    fn end_angels(&mut self) -> Vec<WorldEvent> {
         let kill_count = self.balance.angels.kill_count;
-        let mut ended = Vec::new();
+        let (mut ended, mut blasts) = (Vec::new(), Vec::new());
         for u in self
             .units
             .iter_mut()
             .filter(|u| u.kind == UnitKind::AngelOfDeath)
         {
-            let alive = u.is_alive();
+            let critical = !u.is_alive() || u.health.current() <= CRITICAL_LIFE;
+            let hunting = u.action == Action::Hunting;
+            let (id, at, owner) = (u.id, (u.x, u.z), u.owner);
             let Some(a) = u.angel.as_mut() else { continue };
-            if a.left.tick() || a.kills >= kill_count || !alive {
-                ended.push(u.id);
+            a.left.tick();
+            let over = a.left.left() == Ticks::ZERO || a.kills >= kill_count;
+            if critical {
+                blasts.push(WorldEvent::SpawnEffect(crate::blast::effect(owner, at)));
+                ended.push(id);
+            } else if a.phase == (Phase::Retire { left: 0 }) {
+                ended.push(id);
+            } else if over && hunting && a.phase == Phase::Hunt {
+                a.phase = Phase::Retire { left: RETIRE_TURNS };
             }
         }
         for id in ended {
             self.destroy_ghost(id);
         }
+        blasts
     }
 
-    /// A victim whose captor is gone, or no longer carrying it, is dropped from where it was held: it falls, alive
-    /// (`[ours]`: the trace never has an angel die mid-carry).
-    fn drop_orphaned_victims(&mut self) {
+    /// Those an angel seized: one whose captor is gone falls from where it was held; one back on the ground and alive (its
+    /// captor gone before it took its life, or bloodlusted) burns.
+    fn tend_angel_victims(&mut self) -> Vec<WorldEvent> {
         let carrying = |by: UnitId, victim: UnitId| {
             self.unit(by).is_some_and(
                 |a| matches!(a.action, Action::Carrying { victim: v, .. } if v == victim),
@@ -544,6 +582,17 @@ impl GameMap {
             self.units[k].motion =
                 crate::motion::Motion::flying(crate::motion::Velocity::ZERO, height);
         }
+        let mut events = Vec::new();
+        for u in self
+            .units
+            .iter_mut()
+            .filter(|u| !u.thrown() && !matches!(u.action, Action::Grabbed { .. }))
+        {
+            if u.take_seizer().is_some() && u.is_alive() {
+                events.push(WorldEvent::Ignite { unit: u.id });
+            }
+        }
+        events
     }
 
     fn tend_one_angel(&mut self, id: UnitId) -> Vec<WorldEvent> {
@@ -578,12 +627,19 @@ impl GameMap {
             Action::Carrying { .. } => {
                 flight.height = ease(flight.height, angel.carry_top, CARRY_CLIMB_RATE)
             }
-            _ => flight.height = ease(flight.height, ground + CRUISE_HEIGHT, CLIMB_RATE),
+            _ => {
+                if angel.cruise_again.tick() || angel.cruise_again.left() == Ticks::ZERO {
+                    let (least, more) = CRUISE_AGAIN;
+                    angel.cruise = CRUISE_HEIGHT + (self.rng.next_u32() % CRUISE_ROLL) as i32;
+                    angel.cruise_again =
+                        Countdown::new(Ticks::new(least + self.rng.next_u32() % more));
+                }
+                flight.height = ease(flight.height, ground + angel.cruise, CLIMB_RATE)
+            }
         }
 
-        let mut events = self.angel_panic(pos, owner);
-        let mut grabbed = false;
-        let mut turn_error = 0;
+        let mut events = Vec::new();
+        let (mut grabbed, mut fought) = (false, false);
         let mut turned = 0;
 
         match self.units[i].action {
@@ -600,10 +656,16 @@ impl GameMap {
             }
             Action::Closing { target, mut wait } => {
                 if wait.left() == Ticks::ZERO {
-                    events.extend(self.tend_closing(i, id, owner, &mut flight, target));
+                    let done = self.tend_closing(i, id, owner, &mut flight, target);
+                    fought = done
+                        .iter()
+                        .any(|e| matches!(e, WorldEvent::Damage { unit, .. } if *unit == target));
+                    events.extend(done);
                     grabbed = matches!(self.units[i].action, Action::Carrying { .. });
                 } else {
-                    wait.tick();
+                    if wait.tick() {
+                        self.angel_panic(pos, target, owner);
+                    }
                     self.units[i].action = Action::Closing { target, wait };
                 }
             }
@@ -620,28 +682,47 @@ impl GameMap {
                         turned = carry_turn(victim);
                     }
                 }
+                let mut wanted = if angel.carry_blocked {
+                    0
+                } else {
+                    angel.carry_speed
+                };
                 if remaining == TURN_ABOUT_AT {
-                    flight.heading = flight.heading.turned(crate::angle::TURN as i32 / 2);
+                    let (kx, kz) = angle::rotate((KICK_BACK, 0), flight.heading.steps());
+                    let u = &mut self.units[i];
+                    (u.x, u.z) = (u.x.wrapping_sub(kx as u16), u.z.wrapping_sub(kz as u16));
+                    angel.about = flight.heading.turned(crate::angle::TURN as i32 / 2);
                     angel.carry_blocked = false;
+                    flight.speed = 0;
+                    wanted = 0;
                 }
-                flight.speed = ease(
-                    flight.speed,
-                    if angel.carry_blocked { 0 } else { CARRY_SPEED },
-                    ACCEL,
-                );
+                if remaining <= TURN_ABOUT_AT {
+                    flight.heading =
+                        steer(flight.heading, angel.about, TURN_RATE * CLOSING_TURN_FACTOR);
+                }
+                flight.speed = accelerate(flight.speed, wanted);
                 self.fly_on(i, &flight);
                 if held && let Some(vi) = self.unit_index(victim) {
                     (self.units[vi].x, self.units[vi].z) = (self.units[i].x, self.units[i].z);
                     if remaining == RELEASE_AT {
-                        if self.units[vi].statuses.ghost {
+                        let v = &self.units[vi];
+                        // A ghost is not counted and goes; a bloodlusted one keeps half its life.
+                        if !v.statuses.ghost {
                             angel.kills = angel.kills.saturating_add(1);
                         }
-                        self.throw_victim(vi, flight.height);
+                        let bloodlust = v.statuses.bloodlust.is_on() && !v.statuses.ghost;
+                        let amount = if bloodlust {
+                            v.health.current() / 2
+                        } else {
+                            u16::MAX
+                        };
+                        self.throw_victim(vi, flight.heading, flight.height);
                         events.push(WorldEvent::Damage {
                             unit: victim,
-                            amount: u16::MAX,
+                            amount,
                             kind: DamageKind::AngelOfDeath,
                             from: Some(owner),
+                            by: None,
                         });
                     }
                 }
@@ -651,56 +732,66 @@ impl GameMap {
                     Action::Carrying { victim, left }
                 };
             }
-            Action::Fighting { rival, mut stagger } => {
-                if !stagger.tick() {
-                    self.units[i].action = Action::Fighting { rival, stagger };
-                } else if let Some(r) = self
-                    .unit(rival)
-                    .filter(|r| r.is_alive())
-                    .map(|r| (r.x, r.z))
-                {
-                    if torus_dist2(pos, r) <= (FIGHT_RANGE as i64).pow(2) {
-                        events.extend(self.angel_fight(i, rival));
-                    } else {
-                        turn_error = self.fly_towards(i, &mut flight, r, TURN_RATE);
-                    }
-                } else {
-                    self.units[i].action = Action::Hunting;
-                }
-            }
             _ => {}
         }
         let swooping = matches!(
             self.units[i].action,
             Action::Closing { .. } | Action::Carrying { .. }
         );
-        flight.height = flight.height.max(
-            if swooping {
+        let floor = MIN_CLEARANCE
+            + if swooping {
                 ground
             } else {
                 self.top_under(pos, ground)
-            } + MIN_CLEARANCE,
-        );
-        tilt(&mut flight, self.units[i].action, turn_error, turned);
+            };
+        if flight.height < floor {
+            flight.height = (flight.height + FLOOR_RISE).min(floor).max(ground);
+        }
+        tilt(&mut flight, self.units[i].action, 0, turned);
         if grabbed {
             angel.carry_top = flight.height + CARRY_CLIMB;
+            angel.carry_speed = flight.speed / 2;
             angel.carry_blocked =
                 !self.way_clear((self.units[i].x, self.units[i].z), flight.heading);
+        }
+        if fought {
+            angel.kills = angel.kills.saturating_add(1);
         }
         angel.flight = flight;
         self.units[i].angel = Some(angel);
         events
     }
 
-    /// One turn of angel `i`'s prologue (`Phase`): it rises, cruises, launches its squadron or waits as a wingman,
+    /// One turn of angel `i` neither hunting nor fighting (`Phase`): it appears, leaves, or in its prologue rises, cruises, launches its squadron or waits as a wingman,
     /// in place [guess: whether it moves sideways meanwhile is not traced].
     fn angel_prologue(&mut self, i: usize) {
         let Some(mut a) = self.units[i].angel else {
             return;
         };
-        a.flight.speed = 0;
+        let speed = std::mem::take(&mut a.flight.speed);
+        let ground = self.terrain.height_at(
+            self.units[i].x as u32,
+            self.units[i].z as u32,
+            WORLD_UNITS_PER_CELL,
+        );
         match a.phase {
             Phase::Hunt | Phase::Statue | Phase::Escort => {}
+            Phase::Appear { left } => {
+                a.flight.height = ease(a.flight.height, ground + CRUISE_HEIGHT, APPEAR_CLIMB);
+                a.phase = if left <= 1 {
+                    Phase::Hunt
+                } else {
+                    Phase::Appear { left: left - 1 }
+                };
+            }
+            Phase::Retire { left } => {
+                a.flight.speed = accelerate(speed, SPEED);
+                a.flight.height = ease(a.flight.height, ground + RETIRE_HEIGHT, RETIRE_CLIMB);
+                self.fly_on(i, &a.flight);
+                a.phase = Phase::Retire {
+                    left: left.saturating_sub(1),
+                };
+            }
             Phase::Rising { speed } => {
                 let step = crate::statue_angel::rise_step(speed);
                 a.flight.height += step;
@@ -843,19 +934,40 @@ impl GameMap {
         })
     }
 
-    /// Lets go of victim `vi` from `height`: it tumbles off towards a point `THROW_DISTANCE` along its own facing, its
-    /// lethal hit held off until it lands (`Unit::take_damage`'s own hold-off while thrown).
-    fn throw_victim(&mut self, vi: usize, height: i32) {
-        let (dx, dz) = angle::rotate(
-            (THROW_SPEED, 0),
-            facing_angle(self.units[vi].facing).steps(),
-        );
+    /// Lets go of victim `vi` held under an angel at `height`: it tumbles off along the angel's `heading`, `HOLD_DROP`
+    /// under it but never under the ground, a lethal hit held off until it lands (`Unit::take_damage`'s own hold-off
+    /// while thrown).
+    fn throw_victim(&mut self, vi: usize, heading: Angle, height: i32) {
+        let v = &self.units[vi];
+        let ground = self
+            .terrain
+            .height_at(v.x as u32, v.z as u32, WORLD_UNITS_PER_CELL);
         let v = &mut self.units[vi];
         v.action = Action::Tumbling;
         v.motion = crate::motion::Motion::flying(
-            crate::motion::Velocity::new(dx as i16, 0, dz as i16),
-            height,
+            throw_velocity(v.motion.velocity, heading),
+            (height - HOLD_DROP).max(ground),
         );
+    }
+
+    /// How fast it closes in on `t`: `CLOSING_SPEED_FAST` for a rival, someone at a tower's post and someone still on a
+    /// building's door cell.
+    fn closing_speed(&self, t: &Unit, housed: Option<crate::building::BuildingId>) -> i32 {
+        let on_a_door = || {
+            t.action == Action::Idle
+                && self.buildings.iter().any(|b| {
+                    let door = b.door();
+                    (crate::unit::cell_of(door.0), crate::unit::cell_of(door.1)) == t.cell()
+                })
+        };
+        let in_a_tower = housed
+            .and_then(|b| self.building(b))
+            .is_some_and(|b| b.kind == crate::building::BuildingKind::DrumTower);
+        if t.kind == UnitKind::AngelOfDeath || in_a_tower || on_a_door() {
+            CLOSING_SPEED_FAST
+        } else {
+            CLOSING_SPEED
+        }
     }
 
     /// Flies towards `target` (its `grab_point`); grabs it (a plain enemy) or starts a fight (a rival angel) once
@@ -878,36 +990,26 @@ impl GameMap {
         let (aim, housed) = self.grab_point(t);
         let rival_angel = t.kind == UnitKind::AngelOfDeath;
         let pos = (self.units[i].x, self.units[i].z);
-        let near = match (rival_angel, housed) {
-            (true, _) => torus_dist2(pos, aim) <= (FIGHT_RANGE as i64).pow(2),
-            (false, Some(_)) => torus_dist2(pos, aim) <= (GRAB_RANGE_HOUSED as i64).pow(2),
-            (false, None) => within_reach(pos, aim),
+        let speed = self.closing_speed(t, housed);
+        let near = if rival_angel {
+            torus_delta(pos.0, aim.0).abs() < FIGHT_RANGE
+                && torus_delta(pos.1, aim.1).abs() < FIGHT_RANGE
+        } else {
+            within_reach(pos, aim)
         };
         if !near {
-            let _ = self.fly_towards(
-                i,
-                flight,
-                aim,
-                if rival_angel {
-                    TURN_RATE
-                } else {
-                    TURN_RATE * CLOSING_TURN_FACTOR
-                },
-            );
+            self.fly_towards(i, flight, aim, speed, rival_angel);
             return Vec::new();
         }
         if rival_angel {
-            self.units[i].action = Action::Fighting {
-                rival: target,
-                stagger: Countdown::new(Ticks::ZERO),
-            };
-            return Vec::new();
+            self.units[i].action = Action::Hunting;
+            return self.angel_fight(i, target, flight.heading);
         }
         self.units[i].action = Action::Carrying {
             victim: target,
             left: Countdown::new(CARRY_TICKS),
         };
-        flight.speed *= GRAB_SPEED_FACTOR;
+        flight.speed = flight.speed * 30 / 32;
         self.grab(id, target, aim, housed)
     }
 
@@ -945,7 +1047,7 @@ impl GameMap {
         }
     }
 
-    /// Angel `by` takes `victim` at `at`: out of its building there (which takes `GRAB_BUILDING_WEAR`) or out of
+    /// Angel `by` takes `victim` at `at`: out of its building there (which takes a step of wear) or out of
     /// its vehicle, which it jolts `GRAB_VEHICLE_PUSH` along its own heading, held from now on (rev/angel-of-death.md:
     /// state 40's ENTER case evicts a housed victim; "Vehicle passengers").
     fn grab(
@@ -974,44 +1076,44 @@ impl GameMap {
         v.action = Action::Grabbed { by };
         v.seized_by(by);
         let from = self.unit(by).map(|u| u.owner);
+        // One step of wear: a chunk of the building's wood.
         housed
-            .map(|building| WorldEvent::Wear {
+            .and_then(|b| self.building(b))
+            .and_then(|b| Some((b.id, crate::wreck::wear_limit(b.kind)?)))
+            .map(|(building, amount)| WorldEvent::Wear {
                 building,
-                amount: GRAB_BUILDING_WEAR,
+                amount,
                 from,
             })
             .into_iter()
             .collect()
     }
 
-    /// One tick of flight of angel `i` towards `to`: turning and speeding up as fast as it can, slowing right down
-    /// while far off course.
-    /// Returns its heading error (signed, before turning).
+    /// One tick of flight of angel `i` closing in on `to`, wanting `speed`: turning and speeding up as fast as it can;
+    /// `[ours]`: after a `rival`, whose reach is shorter than its own turn is wide, slowing right down while it is over a
+    /// quarter turn off course.
     fn fly_towards(
         &mut self,
         i: usize,
         flight: &mut Flight,
         to: (u16, u16),
-        turn_rate: i32,
-    ) -> i32 {
+        speed: i32,
+        rival: bool,
+    ) {
         let pos = (self.units[i].x, self.units[i].z);
         let want = angle::atan2(torus_delta(pos.1, to.1), torus_delta(pos.0, to.0));
-        let error =
-            Angle::new(want.steps().wrapping_sub(flight.heading.steps()) % crate::angle::TURN)
-                .signed();
-        flight.heading = steer(flight.heading, want, turn_rate);
+        flight.heading = steer(flight.heading, want, TURN_RATE * CLOSING_TURN_FACTOR);
         let off =
             Angle::new(want.steps().wrapping_sub(flight.heading.steps()) % crate::angle::TURN)
                 .signed()
                 .abs();
-        let cruise = if off > crate::angle::TURN as i32 / 4 {
-            SPEED / 4
+        let speed = if rival && off > crate::angle::TURN as i32 / 4 {
+            speed / 4
         } else {
-            SPEED
+            speed
         };
-        flight.speed = ease(flight.speed, cruise, ACCEL);
+        flight.speed = accelerate(flight.speed, speed);
         self.fly_on(i, flight);
-        error
     }
 
     /// Angel `i` moves one tick along its own heading at its own speed.
@@ -1039,85 +1141,58 @@ impl GameMap {
         nearest(true).or_else(|| nearest(false))
     }
 
-    /// Any eligible enemy within `PANIC_RADIUS_CELLS` of `pos` panics, independent of whatever it is targeting
-    /// (rev/angel-of-death.md: "every tick, regardless of... area panic"); same exclusions Insect Plague's own
-    /// sting uses (shamans and angels, docs/todo/units.md "Units"). Only people in the open: someone inside a building or
-    /// aboard a vehicle stays put, to be pulled out by the grab itself (`grab_point`) — `[ours]`, the trace doesn't
-    /// say whether the original's panic reaches them.
-    fn angel_panic(&self, pos: (u16, u16), owner: Owner) -> Vec<WorldEvent> {
-        let r2 = (PANIC_RADIUS_CELLS as i64 * WORLD_UNITS_PER_CELL as i64).pow(2);
-        self.units
-            .iter()
-            .filter(|u| {
+    /// The angel at `pos` sets off for `target`: every enemy person in the open on the 3 x 3 cells round it, no shaman nor
+    /// angel, runs off away from the angel, `PANIC_SPREAD` to either side at most.
+    fn angel_panic(&mut self, pos: (u16, u16), target: UnitId, owner: Owner) {
+        let Some(at) = self.unit(target).map(Unit::cell) else {
+            return;
+        };
+        let size = self.terrain.size() as i32;
+        let near = |a: i32, b: i32| {
+            let d = (a - b).rem_euclid(size);
+            d.min(size - d) <= 1
+        };
+        let scared: Vec<usize> = (0..self.units.len())
+            .filter(|&k| {
+                let (u, cell) = (&self.units[k], self.units[k].cell());
                 u.is_alive()
                     && u.in_the_open()
                     && !matches!(u.kind, UnitKind::Shaman | UnitKind::AngelOfDeath)
                     && u.owner != owner
                     && !self.tribes.allied(owner, u.owner)
-                    && torus_dist2(pos, (u.x, u.z)) <= r2
+                    && near(cell.0, at.0)
+                    && near(cell.1, at.1)
             })
-            .map(|u| WorldEvent::Panic { unit: u.id })
-            .collect()
+            .collect();
+        for k in scared {
+            let u = &self.units[k];
+            let away = angle::atan2(torus_delta(pos.1, u.z), torus_delta(pos.0, u.x));
+            let aside = (self.rng.next_u32() % (2 * PANIC_SPREAD as u32 + 1)) as i32 - PANIC_SPREAD;
+            let (dx, dz) = angle::rotate((crate::unit::PANIC_REACH, 0), away.turned(aside).steps());
+            self.units[k].panic((dx as i16, dz as i16));
+        }
     }
 
-    /// One exchange between angel `i` and its rival `rival`, both in range: both take a quarter of the stronger
-    /// one's own current health; the weaker is knocked back `FIGHT_KNOCKBACK` along the stronger's own heading and
-    /// reels for `FIGHT_STAGGER`, while the stronger is free to close in again at once. Whichever side processes
-    /// first this tick resolves it: the knockback leaves the other out of range, so it never double-applies.
-    fn angel_fight(&mut self, i: usize, rival: UnitId) -> Vec<WorldEvent> {
+    /// Angel `i`, heading `heading`, hits its rival `rival`, once: each loses the other's whole life, so the weaker (both
+    /// when equal) is done for (`end_angels`); the rival is pushed `FIGHT_KNOCKBACK` along `heading`.
+    fn angel_fight(&mut self, i: usize, rival: UnitId, heading: Angle) -> Vec<WorldEvent> {
         let Some(ri) = self.unit_index(rival) else {
-            self.units[i].action = Action::Hunting;
             return Vec::new();
         };
-        let id = self.units[i].id;
-        let (my_health, rival_health) = (
-            self.units[i].health.current(),
-            self.units[ri].health.current(),
-        );
-        let (winner, loser) = if my_health >= rival_health {
-            (i, ri)
-        } else {
-            (ri, i)
-        };
-        let hit = self.units[winner].health.current() / FIGHT_DAMAGE_DIVISOR;
-        let heading = self.units[winner]
-            .angel
-            .map_or(Angle::ZERO, |a| a.flight.heading);
         let (kx, kz) = angle::rotate((FIGHT_KNOCKBACK, 0), heading.steps());
-        let lp = (self.units[loser].x, self.units[loser].z);
-        (self.units[loser].x, self.units[loser].z) =
-            (lp.0.wrapping_add(kx as u16), lp.1.wrapping_add(kz as u16));
-        let stagger = |side: usize| {
-            Countdown::new(if side == loser {
-                FIGHT_STAGGER
-            } else {
-                Ticks::ZERO
-            })
+        let r = &mut self.units[ri];
+        (r.x, r.z) = (r.x.wrapping_add(kx as u16), r.z.wrapping_add(kz as u16));
+        if let Some(a) = r.angel.as_mut() {
+            a.flight.height += FIGHT_UP;
+        }
+        let hit = |hurt: usize, by: usize| WorldEvent::Damage {
+            unit: self.units[hurt].id,
+            amount: self.units[by].health.current(),
+            kind: DamageKind::AngelOfDeath,
+            from: Some(self.units[by].owner),
+            by: None,
         };
-        (self.units[i].action, self.units[ri].action) = (
-            Action::Fighting {
-                rival,
-                stagger: stagger(i),
-            },
-            Action::Fighting {
-                rival: id,
-                stagger: stagger(ri),
-            },
-        );
-        vec![
-            WorldEvent::Damage {
-                unit: self.units[i].id,
-                amount: hit,
-                kind: DamageKind::AngelOfDeath,
-                from: Some(self.units[ri].owner),
-            },
-            WorldEvent::Damage {
-                unit: self.units[ri].id,
-                amount: hit,
-                kind: DamageKind::AngelOfDeath,
-                from: Some(self.units[i].owner),
-            },
-        ]
+        vec![hit(i, ri), hit(ri, i)]
     }
 }
 
@@ -1190,7 +1265,7 @@ mod tests {
     }
 
     #[test]
-    fn the_fall_ripples_the_ground_then_the_angel_appears_in_its_own_blast() {
+    fn the_fall_ripples_the_ground_then_the_angel_rises_and_hunts() {
         let mut map = bare();
         map.add_effect(cast(TribeId::Blue, AT));
         map.run(FALL_TICKS);
@@ -1205,10 +1280,6 @@ mod tests {
             !map.units.iter().any(|u| u.kind == UnitKind::AngelOfDeath),
             "not yet: the meteor is still there"
         );
-        assert!(
-            !has(&map, |k| matches!(k, EffectKind::SimpleBlast(_))),
-            "no blast before the angel"
-        );
         map.tick();
         let angel = map
             .units
@@ -1220,16 +1291,16 @@ mod tests {
             (Owner::Tribe(TribeId::Blue), Action::Hunting)
         );
         assert!(angel.angel.is_some(), "already flying, not on the ground");
-        let blast = map
-            .effects
-            .entries()
-            .find(|(_, e)| matches!(e.kind, EffectKind::SimpleBlast(_)))
-            .map(|(_, e)| (e.x, e.z));
-        assert_eq!(
-            blast,
-            Some((angel.x, angel.z)),
-            "its own blast, where it appeared"
+        assert!(
+            !has(&map, |k| matches!(k, EffectKind::SimpleBlast(_))),
+            "no blast of its own"
         );
+        let (id, low) = (angel.id, angel.angel.unwrap().flight.height);
+        assert!(matches!(angel_state(&map, id).phase, Phase::Appear { .. }));
+        map.run(Ticks::new(APPEAR_TURNS));
+        let a = angel_state(&map, id);
+        assert_eq!(a.phase, Phase::Hunt);
+        assert!(a.flight.height > low + 200, "risen: {}", a.flight.height);
     }
 
     #[test]
@@ -1275,8 +1346,9 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::AngelOfDeath { at },
+            on: None,
         });
-        map.run(crate::unit::CAST_RELEASE);
+        map.run_cast();
         assert!(
             map.effects
                 .entries()
@@ -1351,12 +1423,8 @@ mod tests {
             Angle::new(2048 - TURN_RATE as u32)
         );
         assert_eq!(
-            (
-                ease(0, 150, ACCEL),
-                ease(140, 150, ACCEL),
-                ease(300, 75, ACCEL)
-            ),
-            (ACCEL, 150, 300 - ACCEL)
+            (ease(0, 150, 15), ease(140, 150, 15), ease(300, 75, 15)),
+            (15, 150, 300 - 15)
         );
     }
 
@@ -1546,11 +1614,16 @@ mod tests {
         map.run(Ticks::new(CARRY_TICKS.get() - RELEASE_AT - 1));
         let f = angel_state(&map, angel).flight;
         assert_eq!((f.heading, f.bank), (heading, 0), "no curve, no lean");
-        assert!(f.speed < SPEED / 4, "slowing to a standstill: {}", f.speed);
+        assert!(f.speed < SPEED / 3, "slowing to a standstill: {}", f.speed);
         map.run(Ticks::new(2));
         let a = angel_state(&map, angel);
-        assert_eq!(a.flight.heading, heading.turned(1024), "turned about");
-        assert!(!a.carry_blocked && a.flight.speed > 0, "and off again");
+        assert_ne!(a.flight.heading, heading, "turning about");
+        assert!(
+            !a.carry_blocked && a.flight.speed == 0,
+            "stopped, to be off again"
+        );
+        map.tick();
+        assert!(angel_state(&map, angel).flight.speed > 0);
     }
 
     #[test]
@@ -1582,9 +1655,11 @@ mod tests {
             .height = ground;
         map.tick();
         assert!(
-            angel_state(&map, angel).flight.height >= ground + BUILDING_TOP + MIN_CLEARANCE,
-            "over the tower"
+            angel_state(&map, angel).flight.height >= ground + FLOOR_RISE,
+            "rising over the tower"
         );
+        map.run(Ticks::new(10));
+        assert!(angel_state(&map, angel).flight.height >= ground + BUILDING_TOP + MIN_CLEARANCE);
         map.buildings.clear();
         map.trees
             .push(crate::tree::Tree::new(crate::tree::cell_at(AT), 0, 3));
@@ -1715,7 +1790,7 @@ mod tests {
     }
 
     #[test]
-    fn the_carry_doubles_its_speed_climbs_curves_throws_along_the_victims_facing_and_turns_about() {
+    fn the_carry_slows_climbs_curves_throws_along_the_angels_facing_and_turns_about() {
         let mut map = bare();
         let angel = spawn_angel(&mut map, TribeId::Blue, AT);
         let victim = map
@@ -1726,13 +1801,7 @@ mod tests {
             )
             .id;
         assert!(until_grabbed(&mut map, victim));
-        map.unit_mut(victim).unwrap().facing = 2;
         let at_grab = angel_state(&map, angel).flight;
-        assert!(
-            at_grab.speed > SPEED,
-            "sped up at the grab: {}",
-            at_grab.speed
-        );
         let mut headings = Vec::new();
         for _ in 0..CARRY_TICKS.get() - RELEASE_AT - 1 {
             map.tick();
@@ -1752,16 +1821,44 @@ mod tests {
         );
         map.tick();
         let v = map.unit(victim).unwrap();
+        let heading = angel_state(&map, angel).flight.heading;
+        let (dx, dz) = angle::rotate((THROW_KICK, 0), heading.steps());
+        let (vx, vz) = (v.motion.velocity.x as i32, v.motion.velocity.z as i32);
+        let cap = crate::physics::HORIZONTAL_SPEED_CAP as i32;
+        let along = |v: i32, d: i32| {
+            v.signum() == d.signum() && v.abs() <= cap && v.abs() >= d.abs().min(cap) - 8
+        };
         assert!(
-            v.motion.velocity.x > 0 && v.motion.velocity.z == 0,
-            "thrown along its own facing (+x)"
+            along(vx, dx) && along(vz, dz),
+            "thrown along its facing, clipped to the cap: {vx}, {vz}, from {dx}, {dz}"
         );
-        let before_turn = angel_state(&map, angel).flight.heading;
+        assert!(v.motion.velocity.y > 0, "and up");
+        assert_eq!(angel_state(&map, angel).kills, 1, "counted at once");
         map.tick();
+        let stopped = angel_state(&map, angel);
         assert_eq!(
-            angel_state(&map, angel).flight.heading,
-            before_turn.turned(1024),
-            "turned about at countdown {TURN_ABOUT_AT}"
+            (stopped.about, stopped.flight.speed),
+            (heading.turned(1024), 0)
+        );
+        map.run(Ticks::new(TURN_ABOUT_AT));
+        let off = (angel_state(&map, angel).flight.heading.steps() as i32 - heading.steps() as i32)
+            .rem_euclid(2048);
+        assert!((600..=1448).contains(&off), "turning about: {off}");
+    }
+
+    #[test]
+    fn the_throw_kicks_the_victims_own_velocity() {
+        use crate::motion::Velocity;
+        let east = Angle::new(0);
+        let (dx, dz) = angle::rotate((THROW_KICK, 0), east.steps());
+        assert_eq!(
+            throw_velocity(Velocity::ZERO, east),
+            Velocity::new(dx as i16, THROW_UP as i16, dz as i16)
+        );
+        assert_eq!(
+            throw_velocity(Velocity::new(10, -50, -20), east),
+            Velocity::new(dx as i16 + 10, THROW_UP as i16, dz as i16 - 20),
+            "added to what it had, the vertical set"
         );
     }
 
@@ -1832,7 +1929,7 @@ mod tests {
             .find(|u| u.kind == UnitKind::AngelOfDeath)
             .unwrap();
         assert!(
-            torus_dist2(post, (angel.x, angel.z)) <= (GRAB_RANGE_HOUSED as i64).pow(2),
+            torus_dist2(post, (angel.x, angel.z)) <= (2 * GRAB_REACH as i64).pow(2),
             "taken at its post"
         );
     }
@@ -1887,63 +1984,65 @@ mod tests {
     }
 
     #[test]
-    fn it_ends_once_its_time_is_up() {
+    fn it_leaves_over_16_turns_once_its_time_is_up() {
         let mut map = bare();
         let angel = spawn_angel(&mut map, TribeId::Blue, AT);
         map.unit_mut(angel).unwrap().angel.as_mut().unwrap().left = Countdown::new(Ticks::new(3));
-        map.run(Ticks::new(2));
-        assert!(map.unit(angel).is_some(), "still there");
+        map.run(Ticks::new(3));
+        assert!(matches!(
+            angel_state(&map, angel).phase,
+            Phase::Retire { .. }
+        ));
+        map.run(Ticks::new(RETIRE_TURNS - 1));
+        assert!(map.unit(angel).is_some(), "still leaving");
         map.tick();
         assert!(map.unit(angel).is_none(), "gone, removed outright");
+        assert!(map.effects.iter().next().is_none(), "without a blast");
     }
 
     #[test]
-    fn every_death_of_someone_it_grabbed_counts_as_its_kill_whatever_the_cause_once() {
+    fn it_finishes_the_carry_before_it_leaves() {
         let mut map = bare();
         let angel = spawn_angel(&mut map, TribeId::Blue, AT);
         let victim = map
             .spawn(
                 TribeId::Red,
                 UnitKind::Brave,
-                (AT.0.wrapping_add(30000), AT.1),
+                (AT.0.wrapping_add(2000), AT.1),
             )
             .id;
-        map.unit_mut(victim).unwrap().seized_by(angel);
-        map.apply_events(vec![WorldEvent::Damage {
-            unit: victim,
-            amount: u16::MAX,
-            kind: DamageKind::Swamp,
-            from: None,
-        }]);
-        map.run(Ticks::new(3));
-        assert_eq!(
-            angel_state(&map, angel).kills,
-            1,
-            "drowned after being dropped: still its kill, counted once"
-        );
+        assert!(until_grabbed(&mut map, victim));
+        map.unit_mut(angel).unwrap().angel.as_mut().unwrap().left = Countdown::new(Ticks::new(1));
+        map.run(Ticks::new(CARRY_TICKS.get() - 1));
+        assert!(matches!(
+            map.unit(angel).unwrap().action,
+            Action::Carrying { .. }
+        ));
+        map.run(Ticks::new(2));
+        assert!(matches!(
+            angel_state(&map, angel).phase,
+            Phase::Retire { .. }
+        ));
     }
 
     #[test]
-    fn it_ends_at_its_last_allowed_kill() {
+    fn it_leaves_after_its_last_allowed_kill() {
         let mut map = bare();
         let angel = spawn_angel(&mut map, TribeId::Blue, AT);
         let last = map.balance.angels.kill_count - 1;
         map.unit_mut(angel).unwrap().angel.as_mut().unwrap().kills = last;
-        let victim = map
-            .spawn(
-                TribeId::Red,
-                UnitKind::Brave,
-                (AT.0.wrapping_add(2000), AT.1),
-            )
-            .id;
+        let at = (AT.0.wrapping_add(2000), AT.1);
+        let victim = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
         assert!(until_grabbed(&mut map, victim));
-        assert!(until_dead(&mut map, victim), "its last victim");
-        map.tick();
-        assert!(map.unit(angel).is_none(), "gone after its last kill");
+        map.run(CARRY_TICKS + Ticks::new(1));
+        assert!(matches!(
+            angel_state(&map, angel).phase,
+            Phase::Retire { .. }
+        ));
     }
 
     #[test]
-    fn an_angel_killed_in_a_fight_is_removed_and_its_victim_dropped_alive() {
+    fn one_done_for_goes_in_a_blast_and_its_victim_falls_and_burns() {
         let mut map = bare();
         let angel = spawn_angel(&mut map, TribeId::Blue, AT);
         let victim = map
@@ -1954,33 +2053,49 @@ mod tests {
             )
             .id;
         assert!(until_grabbed(&mut map, victim));
-        map.apply_events(vec![WorldEvent::Damage {
-            unit: angel,
-            amount: u16::MAX,
-            kind: DamageKind::AngelOfDeath,
-            from: None,
-        }]);
+        map.unit_mut(angel).unwrap().health = crate::health::Health::new(CRITICAL_LIFE, 1000);
         map.tick();
         assert!(map.unit(angel).is_none(), "removed, no corpse");
-        let v = map.unit(victim).unwrap();
         assert!(
-            v.is_alive() && v.motion.airborne(),
-            "dropped, falling, alive"
+            map.effects
+                .iter()
+                .any(|(_, e)| matches!(e.kind, EffectKind::SimpleBlast(_)))
+        );
+        let v = map.unit(victim).unwrap();
+        assert!(v.is_alive() && v.motion.airborne(), "dropped, falling");
+        assert!(
+            (0..200).any(|_| {
+                map.tick();
+                let v = map.unit(victim).unwrap();
+                matches!(v.action, Action::OnFire { .. }) || !v.is_alive()
+            }),
+            "on fire once down, unless the fall kills it"
         );
     }
 
-    /// An angel held still (reeling) and an enemy firewarrior posted in a drum tower 6 cells off, alone on the map:
-    /// out on the ground
-    /// it would panic within `PANIC_RADIUS_CELLS`, past its own reach; in a tower it holds and reaches further.
+    #[test]
+    fn a_bloodlusted_victim_keeps_half_its_life_and_burns() {
+        let mut map = bare();
+        let angel = spawn_angel(&mut map, TribeId::Blue, AT);
+        let at = (AT.0.wrapping_add(2000), AT.1);
+        let victim = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        assert!(until_grabbed(&mut map, victim));
+        map.unit_mut(victim).unwrap().statuses.bloodlust =
+            crate::status::Timed::steps(crate::status::BLOODLUST_STEPS);
+        let full = health(&map, victim);
+        map.run(Ticks::new(CARRY_TICKS.get() - RELEASE_AT));
+        assert_eq!(health(&map, victim), full - full / 2);
+        assert_eq!(angel_state(&map, angel).kills, 1);
+    }
+
+    /// An angel held still (as a wingman) and an enemy firewarrior posted in a drum tower 6 cells off, alone on the map:
+    /// it holds there and reaches further.
     fn angel_and_firewarrior() -> (GameMap, UnitId, UnitId) {
         use crate::building::{Building, BuildingKind};
         let mut map = bare();
         let at = AT;
         let angel = spawn_angel(&mut map, TribeId::Red, at);
-        map.unit_mut(angel).unwrap().action = Action::Fighting {
-            rival: angel,
-            stagger: Countdown::new(Ticks::new(5000)),
-        };
+        map.unit_mut(angel).unwrap().angel.as_mut().unwrap().phase = Phase::Escort;
         let post = (at.0.wrapping_sub(6 * WORLD_UNITS_PER_CELL as u16), at.1);
         let tower = map.add_building(Building::new(
             BuildingKind::DrumTower,
@@ -2049,125 +2164,66 @@ mod tests {
         map.unit(id).unwrap().health.current()
     }
 
-    fn staggered(map: &GameMap, id: UnitId) -> bool {
-        matches!(map.unit(id).unwrap().action, Action::Fighting { stagger, .. } if stagger.left() > Ticks::ZERO)
-    }
-
-    /// Two rival angels a little apart, `a` the stronger, run until their first clash.
-    fn first_clash() -> (GameMap, UnitId, UnitId) {
+    /// Two rival angels a little apart, of lives `a` and `b`, run until they hit each other.
+    fn clash(a: u16, b: u16) -> (GameMap, UnitId, UnitId) {
         let mut map = bare();
-        let a = spawn_angel(&mut map, TribeId::Blue, AT);
-        let b = spawn_angel(
-            &mut map,
-            TribeId::Red,
-            (AT.0.wrapping_add(FIGHT_RANGE as u16 / 2), AT.1),
-        );
-        map.unit_mut(b).unwrap().health = crate::health::Health::new(5_000, 10_000);
+        let blue = spawn_angel(&mut map, TribeId::Blue, AT);
+        let near = (AT.0.wrapping_add(FIGHT_RANGE as u16 / 2), AT.1);
+        let red = spawn_angel(&mut map, TribeId::Red, near);
+        map.unit_mut(blue).unwrap().health = crate::health::Health::new(a, 10_000);
+        map.unit_mut(red).unwrap().health = crate::health::Health::new(b, 10_000);
         for _ in 0..10 {
             map.tick();
-            if health(&map, a) < 10_000 {
-                return (map, a, b);
+            if map.unit(blue).is_none_or(|u| u.health.current() < a) {
+                map.tick();
+                return (map, blue, red);
             }
         }
         panic!("never clashed");
     }
 
     #[test]
-    fn two_rival_angels_clash_by_health_both_hurt_the_weaker_knocked_away_and_reeling() {
-        let (map, a, b) = first_clash();
-        let hit = 10_000 / FIGHT_DAMAGE_DIVISOR;
-        assert_eq!(
-            (health(&map, a), health(&map, b)),
-            (10_000 - hit, 5_000 - hit),
-            "both lose a quarter of the stronger's health"
-        );
-        assert!(staggered(&map, b), "the loser reels");
-        assert!(!staggered(&map, a), "the winner doesn't");
-        let (pa, pb) = (
-            (map.unit(a).unwrap().x, map.unit(a).unwrap().z),
-            (map.unit(b).unwrap().x, map.unit(b).unwrap().z),
-        );
+    fn two_rival_angels_cost_each_other_their_whole_lives_the_weaker_gone_in_a_blast() {
+        let (map, a, b) = clash(9_000, 5_000);
+        assert_eq!(health(&map, a), 4_000, "what is left");
+        assert!(map.unit(b).is_none(), "the weaker is gone");
         assert!(
-            torus_dist2(pa, pb) > (FIGHT_RANGE as i64).pow(2),
-            "knocked out of range"
+            map.effects
+                .iter()
+                .any(|(_, e)| matches!(e.kind, EffectKind::SimpleBlast(_)))
         );
+        assert_eq!(angel_state(&map, a).kills, 1);
+        let (map, a, b) = clash(5_000, 5_000);
+        assert!(map.unit(a).is_none() && map.unit(b).is_none(), "both");
     }
 
     #[test]
-    fn the_winner_closes_in_again_and_strikes_the_reeling_loser_who_never_moves() {
-        let (mut map, _, b) = first_clash();
-        let at = (map.unit(b).unwrap().x, map.unit(b).unwrap().z);
-        let before = health(&map, b);
-        map.tick();
-        assert_eq!(health(&map, b), before, "no clash from out of range");
-        for _ in 0..20 {
-            assert_eq!(
-                (map.unit(b).unwrap().x, map.unit(b).unwrap().z),
-                at,
-                "the reeling loser never moves"
-            );
-            map.tick();
-            if health(&map, b) < before {
-                break;
-            }
-        }
-        assert!(
-            health(&map, b) < before,
-            "struck again once the winner closed in"
-        );
-        assert!(
-            FIGHT_STAGGER.get() > 20,
-            "test setup: still reeling throughout"
-        );
-    }
-
-    #[test]
-    fn a_rival_that_dies_ends_the_fight() {
-        let (mut map, a, b) = first_clash();
-        map.apply_events(vec![WorldEvent::Damage {
-            unit: b,
-            amount: u16::MAX,
-            kind: DamageKind::Blast,
-            from: None,
-        }]);
-        map.tick();
-        assert_eq!(map.unit(a).unwrap().action, Action::Hunting);
-    }
-
-    #[test]
-    fn rival_angels_fight_to_the_death_the_weaker_dying() {
-        let (mut map, a, b) = first_clash();
-        for _ in 0..2000 {
-            map.tick();
-            if !map.unit(b).is_some_and(|u| u.is_alive()) {
-                break;
-            }
-        }
-        assert!(
-            !map.unit(b).is_some_and(|u| u.is_alive()),
-            "the weaker died"
-        );
-        assert!(map.unit(a).unwrap().is_alive(), "the stronger survived");
-    }
-
-    #[test]
-    fn forces_eligible_enemies_within_reach_to_panic_every_tick_sparing_shamans_angels_and_allies()
-    {
+    fn setting_off_it_frightens_enemies_round_its_target_once_away_from_it() {
         let mut map = bare();
         let angel = spawn_angel(&mut map, TribeId::Blue, AT);
-        let enemy = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
-        let shaman = map.spawn(TribeId::Red, UnitKind::Shaman, AT).id;
-        let own = map.spawn(TribeId::Blue, UnitKind::Brave, AT).id;
+        let cells = |n: u16| (AT.0.wrapping_add(n * 512), AT.1);
+        let target = map.spawn(TribeId::Red, UnitKind::Brave, cells(10)).id;
+        let beside = map.spawn(TribeId::Red, UnitKind::Brave, cells(11)).id;
+        let shaman = map.spawn(TribeId::Red, UnitKind::Shaman, cells(11)).id;
+        let own = map.spawn(TribeId::Blue, UnitKind::Brave, cells(11)).id;
+        let off = map.spawn(TribeId::Red, UnitKind::Brave, cells(13)).id;
         map.tick();
-        assert_eq!(map.unit(enemy).unwrap().action.name(), "Panicking");
-        for id in [shaman, own, angel] {
-            assert_ne!(map.unit(id).unwrap().action.name(), "Panicking", "{id:?}");
+        let panicking = |map: &GameMap, u| matches!(map.unit(u).unwrap().action, Action::Panicking { away, .. } if away.0 > 0);
+        assert!(!panicking(&map, target), "not before it sets off");
+        map.run(ENGAGE_WAIT);
+        assert!(panicking(&map, target) && panicking(&map, beside));
+        for id in [shaman, own, off, angel] {
+            assert!(!panicking(&map, id), "{id:?}");
         }
-        // A rival angel is immune to panic too (same exclusion as a shaman) — checked on its own: it is itself
-        // processed every tick (kind regardless of action), and would otherwise legitimately panic `own` as
-        // Red's own enemy, which this assertion isn't about.
-        let rival = spawn_angel(&mut map, TribeId::Red, AT);
-        map.tick();
-        assert_ne!(map.unit(rival).unwrap().action.name(), "Panicking");
+    }
+
+    #[test]
+    fn it_speeds_up_by_38_32_and_slows_by_30_32() {
+        assert_eq!(accelerate(0, 160), 4);
+        assert_eq!(accelerate(64, 160), 76);
+        assert_eq!(accelerate(150, 160), 160);
+        assert_eq!(accelerate(150, 75), 140);
+        assert_eq!(accelerate(76, 75), 75);
+        assert_eq!(accelerate(1, 0), 0);
     }
 }

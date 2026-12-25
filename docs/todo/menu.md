@@ -13,19 +13,19 @@ undone.
 - [ ] Original look leftovers (ui-and-editor.md "Main menu", "The original look"): the knob's +1, +1 while dragged,
   the in-game slider set (`igmslidr`) and the game's own font over a paused game, the logo's place on the
   list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
+- [ ] Yes/No pages remember the last answer by design (`menu/nav.rs`): ask the user whether they should always open on
+  Yes.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
 - [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
   roll as the end of the campaign (after level 25) is not done.
 - [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,
-  savegame.md "Campaign progress"): record flag 0x8 = fought, 0x200/0x400/0x800 = bonus objectives (from
-  `levlspc2.dat`, tested every 16 turns, each granting its reward); F8/Shift+F8 load slots 9/10, F9 saves slot 9;
+  savegame.md "Campaign progress"): record flag 0x8 = fought (`GameMap::fought`) and 0x200/0x400/0x800 =
+  bonus objectives met (`GameMap::bonus_flags`) written into the level's record in `SAVGAM00.HDR`; F8/Shift+F8 load slots 9/10, F9 saves slot 9;
   the credits after level 25.
 
-- [ ] [spec] Campaign bonus objectives (rev/levels.md "Campaign progress and the tutorial flag", record flags
-  0x200/0x400/0x800): the layout of a `levlspc2.dat` entry past its first byte (24 bytes: which of them give the
-  three objectives' conditions, thresholds and rewards: a spell, a building or a value), what the every-16-turns
-  test reads, and where a met objective shows in game; ours cannot implement them before.
+- [ ] Human check with an install: meet a bonus objective, win, start the next level from the star map and look
+  for the reward on the panel (static reading only so far).
 
 
 ## Tutorial
@@ -40,8 +40,7 @@ ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
   created.
 
 ## Saved games
-- [ ] What is left (savegame.md "Not yet"): autosave every 64 turns (an option, as the original), scrolling past 12
-  saves, deleting a save, asking before writing over one, multiplayer saves.
+- [ ] Multiplayer saves (savegame.md "Not yet").
 - [ ] Before v1: saves that keep loading across releases (a self-describing format, migration steps, a kept save per
   release loaded by a test): [docs/plans/savegame-compat.md](../plans/savegame-compat.md).
 

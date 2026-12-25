@@ -57,15 +57,38 @@ pub struct OnScreen {
     id: UnitId,
     feet: Vec2,
     head: Vec2,
+    /// From the camera: the frontmost is drawn last.
+    depth: f32,
 }
 
 impl OnScreen {
+    pub fn unit(&self) -> UnitId {
+        self.id
+    }
+
+    pub fn head(&self) -> Vec2 {
+        self.head
+    }
+
     pub fn new(unit: PickableUnit, feet: Vec2, head: Vec2) -> Self {
         OnScreen {
             id: unit.id,
             feet,
             head,
+            depth: 0.0,
         }
+    }
+
+    pub fn at_depth(self, depth: f32) -> Self {
+        OnScreen { depth, ..self }
+    }
+
+    /// Its drawn sprite's rectangle: from its feet to its head, `SPRITE_ASPECT` of that wide.
+    pub fn sprite_rect(&self) -> Rect {
+        let tall = self.feet.distance(self.head);
+        let mid = (self.feet + self.head) / 2.0;
+        let half = Vec2::new(tall * SPRITE_ASPECT / 2.0, tall / 2.0);
+        Rect::from_corners(mid - half, mid + half)
     }
 
     pub fn id(&self) -> UnitId {
@@ -145,6 +168,19 @@ pub fn selectable(u: &Unit) -> Option<PickableUnit<'_>> {
     (u.owner == PLAYER && u.is_alive() && !u.locked())
         .then(|| u.pickable())
         .flatten()
+}
+
+/// A person's sprite, as wide as this much of its height [guess: our sprites' own proportion].
+pub const SPRITE_ASPECT: f32 = 0.5;
+
+/// The person hovered: the frontmost whose sprite rectangle holds the cursor (rev/spells.md "When a click is on a
+/// person" [exe]: the last drawn).
+pub fn unit_in_sprite(cursor: Vec2, units: &[OnScreen]) -> Option<OnScreen> {
+    units
+        .iter()
+        .filter(|u| u.sprite_rect().contains(cursor))
+        .min_by(|a, b| a.depth.total_cmp(&b.depth))
+        .copied()
 }
 
 /// The unit under the cursor: nearest feet-to-head line within `HIT_PX`.
@@ -591,7 +627,8 @@ pub fn hovered_site(
 /// gives a halo, `hover.rs`): that one stays narrow because it also resolves a left-click's move/work order,
 /// where a tree or a unit under the cursor already has its own, different click handling (`units/mod.rs`'s
 /// `tree.tree`/`unit_at`) that must run first. A swamp has no single point to aim at (`HoverTarget::Swamp`'s own
-/// "no halo" comment): falls through to `None`, the ground under the cursor instead.
+/// "no halo" comment): falls through to `None`, the ground under the cursor instead. A building stands for its own
+/// middle, inside its walls, never its door (rev/spells.md "A hovered building"): a strike there finds it.
 pub fn hovered_aim_point(
     map: &game_core::map::GameMap,
     hovered: Option<crate::hover::HoverTarget>,
@@ -601,6 +638,7 @@ pub fn hovered_aim_point(
         crate::hover::HoverTarget::Vehicle(id) => map.vehicle(id).map(|v| (v.x, v.z)),
         crate::hover::HoverTarget::Wood(i) => map.wood.get(i).map(|w| (w.x, w.z)),
         crate::hover::HoverTarget::Tree(i) => map.trees.get(i).map(|t| (t.x, t.z)),
+        crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.middle()),
         other => hovered_site(map, Some(other)),
     }
 }
@@ -910,6 +948,7 @@ mod tests {
             id: Id::from_raw(id),
             feet: Vec2::new(x, 100.0),
             head: Vec2::new(x, 70.0),
+            depth: 0.0,
         }
     }
 
@@ -1371,6 +1410,22 @@ mod tests {
     }
 
     #[test]
+    fn a_spell_aimed_at_a_highlit_building_lands_inside_its_walls() {
+        use crate::hover::HoverTarget;
+        let mut map = game_core::map::GameMap::sandbox_units();
+        let hut = map.add_building(game_core::building::Building::new(
+            game_core::building::BuildingKind::Hut { size: 1 },
+            game_core::tribes::TribeId::Red,
+            70 * 512,
+            70 * 512,
+            2,
+        ));
+        let at = hovered_aim_point(&map, Some(HoverTarget::Building(hut))).unwrap();
+        let b = map.building(hut).unwrap();
+        assert!(b.covers(at, 0) && at != b.door());
+    }
+
+    #[test]
     fn ctrl_chains_unit_orders_and_keeps_the_others() {
         let cmds = vec![
             Command::OrderUnit {
@@ -1564,6 +1619,21 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn the_hover_is_the_frontmost_sprite_rectangle_holding_the_cursor() {
+        let units = [at(1, 100.0).at_depth(9.0), at(2, 108.0).at_depth(5.0)];
+        assert_eq!(
+            unit_in_sprite(Vec2::new(104.0, 85.0), &units).map(|u| u.id),
+            Some(Id::from_raw(2)),
+            "both hold it: the nearer the camera"
+        );
+        assert_eq!(
+            unit_in_sprite(Vec2::new(94.0, 85.0), &units).map(|u| u.id),
+            Some(Id::from_raw(1))
+        );
+        assert_eq!(unit_in_sprite(Vec2::new(150.0, 85.0), &units), None);
     }
 
     #[test]

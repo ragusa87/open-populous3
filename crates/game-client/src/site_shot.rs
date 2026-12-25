@@ -1,4 +1,5 @@
-//! The build/rebuild ritual's own shots in flight (`game_core::site::SiteShot`): "the shot's own visual
+//! The standard shots in flight: the build/rebuild ritual's (`game_core::site::SiteShot`) and every spell's but
+//! Blast's (`game_core::spell_shot::SpellShot`; Blast's fireball: `blast_fireball.rs`). "The shot's own visual
 //! while in flight" (rev/worship.md "Build/rebuild ritual") is, live-confirmed by screenshot, a sparse
 //! scatter of a few small twinkles drifting near the shot as it crosses from the shaman to the target slot -
 //! not a connecting beam or bolt of any kind, visually the same small four-point glint
@@ -22,7 +23,10 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_core::id::Id;
 use game_core::map::GameMap;
 use game_core::site::SiteShot;
+use game_core::spell::Spell;
+use game_core::spell_shot::SpellShot;
 use game_core::time::Ticks;
+use game_core::tribes::TribeId;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// How many twinkles drift near the shot at once.
@@ -44,13 +48,51 @@ pub struct SiteShotAssets {
 /// One shot's view: `FIREFLIES` twinkles drifting near its own current position, each its own entity and
 /// material so they can be tinted and faded independently.
 #[derive(Component)]
-pub struct SiteShotView {
+pub struct ShotView<T: StandardShot> {
     fireflies: [Entity; FIREFLIES],
+    of: std::marker::PhantomData<T>,
 }
 
-/// A shot's own place, in cells.
-fn cells_at(s: &SiteShot) -> Vec2 {
-    Vec2::new(s.at.0 as f32, s.at.1 as f32) / WORLD_UNITS_PER_CELL as f32
+/// A shot drawn as a scatter of twinkles.
+pub trait StandardShot: Clone + PartialEq + Send + Sync + 'static {
+    fn all(map: &GameMap) -> impl Iterator<Item = &(Id<Self>, Self)>;
+    /// World units and height.
+    fn place(&self) -> ((u16, u16), i32);
+    fn tribe(&self) -> TribeId;
+}
+
+impl StandardShot for SiteShot {
+    fn all(map: &GameMap) -> impl Iterator<Item = &(Id<Self>, Self)> {
+        map.site_shots.entries()
+    }
+
+    fn place(&self) -> ((u16, u16), i32) {
+        (self.at, self.height)
+    }
+
+    fn tribe(&self) -> TribeId {
+        self.owner
+    }
+}
+
+impl StandardShot for SpellShot {
+    fn all(map: &GameMap) -> impl Iterator<Item = &(Id<Self>, Self)> {
+        let fireball = |s: &SpellShot| matches!(s.spell, Spell::Blast { .. });
+        map.spell_shots.entries().filter(move |(_, s)| !fireball(s))
+    }
+
+    fn place(&self) -> ((u16, u16), i32) {
+        (self.at, self.height)
+    }
+
+    fn tribe(&self) -> TribeId {
+        self.owner
+    }
+}
+
+/// A place in cells.
+fn cells_at(at: (u16, u16)) -> Vec2 {
+    Vec2::new(at.0 as f32, at.1 as f32) / WORLD_UNITS_PER_CELL as f32
 }
 
 /// How high over the ground under it something at `(x, z)`/`height` flies, in render units (`firebolts::lift`'s
@@ -63,17 +105,23 @@ fn lift(map: &GameMap, (x, z): (u16, u16), height: i32, height_scale: f32) -> f3
 }
 
 /// The shot's own render-space position (ground plus its own lift), `None` outside the drawn disc.
-fn shot_pos(map: &GameMap, s: &SiteShot, rig: &CameraRig, params: &CurveParams) -> Option<Vec3> {
+fn shot_pos<T: StandardShot>(
+    map: &GameMap,
+    s: &T,
+    rig: &CameraRig,
+    params: &CurveParams,
+) -> Option<Vec3> {
+    let (at, height) = s.place();
     let ground = render_pos(
         &map.terrain,
         &Grounded {
-            at: cells_at(s),
+            at: cells_at(at),
             half: 0.0,
         },
         rig.focus,
         params,
     )?;
-    Some(ground + Vec3::Y * lift(map, s.at, s.height, params.height_scale))
+    Some(ground + Vec3::Y * lift(map, at, height, params.height_scale))
 }
 
 /// One firefly's own jitter off the shot's current position, slot `slot` of `FIREFLIES`, fresh every tick:
@@ -84,8 +132,8 @@ pub fn firefly_jitter(id: u32, slot: usize, tick: u32) -> Vec3 {
     Vec3::new(h(1), h(2), h(3)) * JITTER
 }
 
-impl WorldView for SiteShotView {
-    type Model = (Id<SiteShot>, SiteShot);
+impl<T: StandardShot> WorldView for ShotView<T> {
+    type Model = (Id<T>, T);
     type Params = (
         Res<'static, CurrentMap>,
         Res<'static, CameraRig>,
@@ -95,21 +143,21 @@ impl WorldView for SiteShotView {
         Query<'static, 'static, (&'static mut Transform, &'static mut Visibility)>,
     );
 
-    fn models(map: &GameMap) -> impl Iterator<Item = &(Id<SiteShot>, SiteShot)> {
-        map.site_shots.entries()
+    fn models(map: &GameMap) -> impl Iterator<Item = &(Id<T>, T)> {
+        T::all(map)
     }
 
-    fn id((id, _): &(Id<SiteShot>, SiteShot)) -> u32 {
+    fn id((id, _): &(Id<T>, T)) -> u32 {
         id.raw()
     }
 
     fn spawn(
-        (_, s): &(Id<SiteShot>, SiteShot),
+        (_, s): &(Id<T>, T),
         view: &mut EntityCommands,
         (.., assets, mats, _): &mut SystemParamItem<Self::Params>,
     ) -> Option<Self> {
         let material = StandardMaterial {
-            base_color: tribe_color(s.owner),
+            base_color: tribe_color(s.tribe()),
             base_color_texture: Some(assets.texture.clone()),
             alpha_mode: AlphaMode::Add,
             unlit: true,
@@ -132,12 +180,15 @@ impl WorldView for SiteShotView {
                     .id();
             }
         });
-        Some(SiteShotView { fireflies })
+        Some(ShotView {
+            fireflies,
+            of: std::marker::PhantomData,
+        })
     }
 
     fn update(
         &self,
-        (id, s): &(Id<SiteShot>, SiteShot),
+        (id, s): &(Id<T>, T),
         now: SimNow,
         (map, rig, params, _, _, parts): &mut SystemParamItem<Self::Params>,
     ) {
@@ -169,7 +220,11 @@ impl Plugin for SiteShotPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load_assets).add_systems(
             Update,
-            sync_views::<SiteShotView>.after(crate::units::run_ticks),
+            (
+                sync_views::<ShotView<SiteShot>>,
+                sync_views::<ShotView<SpellShot>>,
+            )
+                .after(crate::units::run_ticks),
         );
     }
 }

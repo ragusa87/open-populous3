@@ -9,7 +9,7 @@ const WATER: [u8; 4] = [170, 210, 255, 255];
 /// Hard alpha, a dark outline 2 px wide, and for sunk poses nothing under the water line but ripples.
 pub fn finish_cell(rgba: &mut [u8], sunk: bool) {
     let (w, h) = CELL;
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0.iter_mut() {
         if px[3] < 128 {
             px.copy_from_slice(&[0; 4]);
         } else {
@@ -102,7 +102,12 @@ mod tests {
         let mut rgba = cell_with(&[(100, 100)]);
         rgba[(50 * CELL.0 + 50) * 4 + 3] = 100;
         finish_cell(&mut rgba, false);
-        assert!(rgba.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255));
+        assert!(
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p[3] == 0 || p[3] == 255)
+        );
         assert_eq!(alpha(&rgba, 50, 50), 0, "faint pixels dropped");
         assert_eq!(&rgba[(100 * CELL.0 + 102) * 4..][..4], &OUTLINE);
         assert_eq!(&rgba[(101 * CELL.0 + 102) * 4..][..4], &OUTLINE);

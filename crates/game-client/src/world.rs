@@ -236,7 +236,13 @@ pub fn new_game(map: GameMap) -> GameMap {
     if map.fog.is_none() && crate::fog::forced() {
         map.enable_fog();
     }
+    map.computer_off = computer_off();
     map
+}
+
+/// `AI_OFF=1`: no computer tribe acts (the original debug menu's "Computer Player off").
+pub fn computer_off() -> bool {
+    std::env::var("AI_OFF").is_ok_and(|v| v == "1")
 }
 
 fn clock_seed() -> u32 {

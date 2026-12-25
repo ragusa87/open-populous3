@@ -241,6 +241,9 @@ impl SpellStats {
     }
 }
 
+/// How many times smaller our placeholder costs are than the original's, about (a Blast is 10 000 there) `[ours]`.
+const PLACEHOLDER_COST_SCALE: u32 = 250;
+
 /// `[ours]`: a placeholder scale, kept as the default for generated/no-original mode (`SpellStats::cost`).
 fn default_cost(kind: SpellKind) -> u32 {
     match kind {
@@ -343,6 +346,9 @@ pub struct SpellSlot {
     pub kind: SpellKind,
     pub availability: Availability,
     pub charges: u8,
+    /// How many of a known spell's charges were gifts (drawn apart on its tile, used first).
+    #[serde(default)]
+    pub gifted: u8,
     /// Mana accumulated toward the next charge, `0..stats.cost`.
     pub recharge: u32,
     /// Switched off by the player: it takes no mana and keeps its charges (known spells only).
@@ -362,6 +368,7 @@ impl SpellSlot {
             kind,
             availability,
             charges: 0,
+            gifted: 0,
             recharge: 0,
             paused: false,
             stats: SpellStats::default_for(kind),
@@ -385,6 +392,16 @@ impl SpellSlot {
 
     pub fn takes_mana(&self) -> bool {
         self.is_recharging() && !self.paused
+    }
+
+    /// Its cost for the mana bar's pacing (`ManaPool::advisor_eta`): our placeholder costs (`default_cost`) are on a
+    /// far smaller scale than the original's, so they are brought up to it.
+    pub fn advisor_cost(&self) -> u32 {
+        if self.stats.cost == default_cost(self.kind) {
+            self.stats.cost * PLACEHOLDER_COST_SCALE
+        } else {
+            self.stats.cost
+        }
     }
 
     /// Adds `mana` toward the next charges; returns what is left once full.
@@ -413,6 +430,16 @@ pub fn known_in_header(header: &LevelHeader, kind: SpellKind) -> bool {
         && (kind != SpellKind::Armageddon || set(SpellKind::Convert))
 }
 
+/// What a distribution did with the spells' share (`SpellBook::charge`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shared {
+    /// Poured into the spells.
+    pub poured: Mana,
+    /// What was left once no spell took mana any more; None when the spells still charging had it all, the odd mana
+    /// lost.
+    pub nowhere: Option<Mana>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpellBook {
     pub slots: Vec<SpellSlot>,
@@ -430,9 +457,36 @@ impl SpellBook {
     }
 
     /// An original level's loadout: the header's `SpellsAvailable` spells are known (`known_in_header`),
-    /// with full charges (the computer tribes' start; the player's are emptied, `TribeState::start_on_mana`);
+    /// with full charges (emptied for every tribe by `GameMap::load_original`, a computer's book then its `cpatr`'s);
     /// the spells of its discovery things that are not known yet are "?".
     pub fn from_level(header: &LevelHeader, level: &Level) -> Self {
+        Self::from_known(level, |k| known_in_header(header, k))
+    }
+
+    /// A computer tribe's loadout from its `cpatr` file (rev/economy.md "Where each tribe's starting spell record
+    /// comes from" [exe]): the spells of its mask (bit = model) known, its charge bytes as its charges (capped), the
+    /// level's discoveries "?" as for everyone.
+    pub fn from_cpatr(attrs: &pop3_ai_script::cpatr::ComputerPlayerAttrs, level: &Level) -> Self {
+        let mut book = Self::from_known(level, |k| {
+            k.model() < 32 && attrs.starting_spells & (1 << k.model()) != 0
+        });
+        book.empty();
+        for s in book
+            .slots
+            .iter_mut()
+            .filter(|s| s.availability == Availability::Known)
+        {
+            let n = attrs
+                .charges
+                .get(s.kind.model() as usize)
+                .copied()
+                .unwrap_or(0);
+            s.charges = n.min(s.stats.max_charges);
+        }
+        book
+    }
+
+    fn from_known(level: &Level, known: impl Fn(SpellKind) -> bool) -> Self {
         let mut book = SpellBook::new();
         // Keyed by `SpellKind`, not file order: a level with two discovery things for the same spell (not seen
         // in the campaign) would otherwise depend on which one `things` lists first.
@@ -458,7 +512,7 @@ impl SpellBook {
             .copied()
             .filter(|k| SpellKind::from_model(k.model()) == Some(*k))
         {
-            if known_in_header(header, kind) {
+            if known(kind) {
                 book.set(kind, Availability::Known);
             }
         }
@@ -513,26 +567,56 @@ impl SpellBook {
         b
     }
 
-    /// `kind` learned (a vault's reward): Known at full charges [player, to confirm: worship.md "Pyramids of
-    /// knowledge"]; one already Known keeps its charges.
+    /// `kind` learned (a vault's reward, rev/spells.md "Spell grants: vaults, Bloodlust, hidden spells"): known, with
+    /// one charge more than it had (its one-shots, or its charges when already known), below its cap; no refill.
     pub fn learn(&mut self, kind: SpellKind) {
         let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else {
             return;
         };
-        if s.availability != Availability::Known {
-            (s.availability, s.charges, s.recharge) = (Availability::Known, s.stats.max_charges, 0);
+        match s.availability {
+            Availability::Known | Availability::Unlimited => {}
+            Availability::Provided { shots } => (s.charges, s.gifted) = (shots, shots),
+            _ => (s.charges, s.gifted, s.recharge) = (0, 0, 0),
+        }
+        if s.availability != Availability::Unlimited {
+            s.availability = Availability::Known;
+        }
+        s.charges = s.charges.max((s.charges + 1).min(s.stats.max_charges));
+    }
+
+    /// One more cast of `kind` as a gift (a "once" discovery, same section): a charge below its cap, gifted; the
+    /// spell itself stays unlearned if it was.
+    pub fn one_more_shot(&mut self, kind: SpellKind) {
+        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else {
+            return;
+        };
+        let cap = s.stats.max_charges;
+        match s.availability {
+            Availability::Unlimited => {}
+            Availability::Known => {
+                s.charges = s.charges.max((s.charges + 1).min(cap));
+                s.gifted = (s.gifted + 1).min(s.charges);
+            }
+            Availability::Provided { shots } => {
+                s.availability = Availability::Provided {
+                    shots: shots.max((shots + 1).min(cap)),
+                }
+            }
+            Availability::Hidden | Availability::Discoverable => {
+                s.availability = Availability::Provided { shots: 1 }
+            }
         }
     }
 
     /// Every known spell at no charge, nothing poured toward the next: the player's start on an original level,
-    /// before `START_MANA` charges them (rev/economy.md "Start", `TribeState::start_on_mana`).
+    /// before `START_MANA` charges them (rev/economy.md "Start", `GameMap::load_original`).
     pub fn empty(&mut self) {
         for s in self
             .slots
             .iter_mut()
             .filter(|s| s.availability == Availability::Known)
         {
-            s.charges = 0;
+            (s.charges, s.gifted) = (0, 0);
             s.recharge = 0;
         }
     }
@@ -624,29 +708,79 @@ impl SpellBook {
         };
     }
 
-    /// The spell the mana bar's "advisor" pacing estimate is read from: the first charging spell
-    /// (`SpellSlot::takes_mana`), in book order — the same set `charge` splits mana between
-    /// (`rev/economy.md` "The mana bar (HUD)": "pick a candidate spell the same way the distribution
-    /// loop itself does").
-    pub fn charging_candidate(&self) -> Option<SpellStats> {
-        self.slots.iter().find(|s| s.takes_mana()).map(|s| s.stats)
+    /// The spell the mana bar's "advisor" pacing estimate is read from (rev/economy.md "The mana bar (HUD)"): how many
+    /// spells are charging (`SpellSlot::takes_mana`), and the costliest of them, the lowest spell number on a tie.
+    pub fn charging_candidate(&self) -> Option<(u32, &SpellSlot)> {
+        let charging = || self.slots.iter().filter(|s| s.takes_mana());
+        let best = charging().min_by_key(|s| (std::cmp::Reverse(s.stats.cost), s.kind.model()))?;
+        Some((charging().count() as u32, best))
     }
 
-    /// Share `mana` evenly between the spells that take it (`SpellSlot::takes_mana`); a spell filled up passes
-    /// the rest of its share on. Returns what no spell took.
-    pub fn charge(&mut self, mana: Mana) -> Mana {
-        let mut left = mana.0;
+    /// Mana poured toward the next charges, every spell together.
+    pub fn poured(&self) -> Mana {
+        Mana(self.slots.iter().map(|s| s.recharge).sum())
+    }
+
+    /// Shares `mana` evenly between the spells that take it (`SpellSlot::takes_mana`), in spell number order
+    /// (rev/economy.md "Mana distribution and cast cost"): the odd mana of an uneven split is lost, unless a spell
+    /// filled up in that pass: then what it leaves is split again with it.
+    pub fn charge(&mut self, mana: Mana) -> Shared {
+        let mut order: Vec<usize> = (0..self.slots.len()).collect();
+        order.sort_by_key(|&i| self.slots[i].kind.model());
+        let (mut left, mut poured) = (mana.0, 0);
         loop {
-            let takers: Vec<usize> = (0..self.slots.len())
+            let takers: Vec<usize> = order
+                .iter()
+                .copied()
                 .filter(|&i| self.slots[i].takes_mana())
                 .collect();
-            if left == 0 || takers.is_empty() {
-                return Mana(left);
+            let n = takers.len() as u32;
+            if n == 0 {
+                return Shared {
+                    poured: Mana(poured),
+                    nowhere: Some(Mana(left)),
+                };
             }
-            let share = (left / takers.len() as u32).max(1);
-            for i in takers {
-                let given = share.min(left);
-                left = left - given + self.slots[i].give(given);
+            let mut filled = false;
+            if n < left {
+                let share = left / n;
+                left -= share * n;
+                poured += share * n;
+                for i in takers {
+                    let back = self.slots[i].give(share);
+                    left += back;
+                    poured -= back;
+                    filled |= !self.slots[i].is_recharging();
+                }
+            }
+            if !filled {
+                return Shared {
+                    poured: Mana(poured),
+                    nowhere: None,
+                };
+            }
+        }
+    }
+
+    /// Takes `debt` back from the mana poured toward the next charges, evenly between the spells that have some,
+    /// paused ones included (rev/economy.md "Mana distribution and cast cost"); never from a charge. What they do not
+    /// have is dropped.
+    pub fn drain(&mut self, debt: Mana) {
+        let mut left = debt.0;
+        loop {
+            let n = self.slots.iter().filter(|s| s.recharge > 0).count() as u32;
+            if n == 0 || n >= left {
+                return;
+            }
+            let (share, mut emptied) = (left / n, false);
+            for s in self.slots.iter_mut().filter(|s| s.recharge > 0) {
+                let taken = share.min(s.recharge);
+                emptied |= taken < share;
+                s.recharge -= taken;
+                left -= taken;
+            }
+            if !emptied {
+                return;
             }
         }
     }
@@ -657,7 +791,10 @@ impl SpellBook {
             return false;
         };
         match s.availability {
-            Availability::Known if s.charges > 0 => s.charges -= 1,
+            Availability::Known if s.charges > 0 => {
+                s.charges -= 1;
+                s.gifted = s.gifted.saturating_sub(1);
+            }
             Availability::Provided { shots } if shots > 0 => {
                 s.availability = if shots == 1 {
                     Availability::Hidden
@@ -692,6 +829,12 @@ mod tests {
         b.charge(Mana(39));
         assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 0);
         b.charge(Mana(1));
+        assert_eq!(
+            b.slot(SpellKind::Blast).unwrap().recharge,
+            39,
+            "one mana per spell is not enough to share: lost"
+        );
+        b.charge(Mana(2));
         assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 1);
         b.charge(Mana(10_000));
         let s = b.slot(SpellKind::Blast).unwrap();
@@ -728,6 +871,25 @@ mod tests {
         for k in SpellKind::ALL.iter().filter(|&&k| k != SpellKind::Teleport) {
             assert_eq!(SpellKind::from_model(k.model()), Some(*k));
         }
+    }
+
+    #[test]
+    fn a_computer_s_loadout_is_its_cpatr_mask_at_its_file_s_charges() {
+        let mut file = vec![0u8; pop3_ai_script::cpatr::DAT_SIZE];
+        file[80..84].copy_from_slice(&(1u32 << 2 | 1 << 3).to_le_bytes());
+        file[100 + 3] = 2;
+        let attrs = pop3_ai_script::cpatr::ComputerPlayerAttrs::parse(&file).unwrap();
+        let dat = vec![0u8; pop3_format::level::DAT_SIZE];
+        let book = SpellBook::from_cpatr(&attrs, &Level::parse(&dat).unwrap());
+        let slot = |k| book.slot(k).unwrap();
+        assert_eq!(slot(SpellKind::Blast).availability, Availability::Known);
+        assert_eq!(
+            slot(SpellKind::Blast).charges,
+            0,
+            "0 charges: the file's byte"
+        );
+        assert_eq!(slot(SpellKind::Lightning).charges, 2);
+        assert_eq!(slot(SpellKind::Swarm).availability, Availability::Hidden);
     }
 
     #[test]
@@ -916,19 +1078,25 @@ mod tests {
         let mut b = SpellBook::new();
         b.set(SpellKind::Blast, Availability::Known);
         b.set(SpellKind::Swarm, Availability::Known);
-        assert_eq!(b.charge(Mana(81)), Mana::ZERO);
+        assert_eq!(
+            b.charge(Mana(81)),
+            Shared {
+                poured: Mana(80),
+                nowhere: None
+            },
+            "the odd one is lost"
+        );
         let (blast, swarm) = (
             b.slot(SpellKind::Blast).unwrap(),
             b.slot(SpellKind::Swarm).unwrap(),
         );
-        assert_eq!(
-            (blast.charges, blast.recharge, swarm.recharge),
-            (1, 1, 40),
-            "41 and 40, the odd one to the first"
-        );
+        assert_eq!((blast.charges, blast.recharge, swarm.recharge), (1, 0, 40));
         assert_eq!(
             b.charge(Mana(1000)),
-            Mana(1000 - 119 - 440),
+            Shared {
+                poured: Mana(120 + 440),
+                nowhere: Some(Mana(440))
+            },
             "both full: 4 x 40 and 4 x 120"
         );
         assert!(b.slots.iter().all(|s| s.recharge == 0));
@@ -1011,21 +1179,37 @@ mod tests {
     }
 
     #[test]
-    fn a_learned_spell_comes_full_and_a_known_one_keeps_its_charges() {
+    fn a_learned_spell_gains_one_charge_never_a_refill() {
         let mut b = SpellBook::new();
-        b.set(SpellKind::Blast, Availability::Provided { shots: 2 });
+        let blast = |b: &SpellBook| {
+            let s = b.slot(SpellKind::Blast).unwrap();
+            (s.availability, s.charges, s.gifted)
+        };
         b.learn(SpellKind::Blast);
-        let blast = b.slot(SpellKind::Blast).unwrap().clone();
-        assert_eq!(
-            (blast.availability, blast.charges),
-            (Availability::Known, blast.stats.max_charges)
-        );
+        assert_eq!(blast(&b), (Availability::Known, 1, 0));
+        b.learn(SpellKind::Blast);
+        assert_eq!(blast(&b).1, 2, "already known: one more");
+        b.fill();
+        b.learn(SpellKind::Blast);
+        assert_eq!(blast(&b).1, MAX_CHARGES, "never past the cap");
+        let mut b = SpellBook::new();
+        b.one_more_shot(SpellKind::Blast);
+        b.one_more_shot(SpellKind::Blast);
+        assert_eq!(blast(&b).0, Availability::Provided { shots: 2 });
+        b.learn(SpellKind::Blast);
+        assert_eq!(blast(&b), (Availability::Known, 3, 2), "its shots kept");
         assert!(b.cast(SpellKind::Blast));
-        b.learn(SpellKind::Blast);
-        assert_eq!(
-            b.slot(SpellKind::Blast).unwrap().charges,
-            blast.stats.max_charges - 1
-        );
+        assert_eq!(blast(&b), (Availability::Known, 2, 1), "gifts go first");
+    }
+
+    #[test]
+    fn a_gifted_cast_of_a_known_spell_is_a_charge_more() {
+        let mut b = SpellBook::new();
+        b.set(SpellKind::Volcano, Availability::Known);
+        b.one_more_shot(SpellKind::Volcano);
+        b.one_more_shot(SpellKind::Volcano);
+        let s = b.slot(SpellKind::Volcano).unwrap();
+        assert_eq!((s.charges, s.gifted), (1, 1), "its cap is 1");
     }
 
     #[test]

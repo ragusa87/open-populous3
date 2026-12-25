@@ -32,9 +32,11 @@ pub fn may_shoot(attacker: &Unit, target: &Unit) -> bool {
 }
 
 /// Whether `attacker` may go for the building `b`: another tribe's, one that wears down. Never a neutral building
-/// (a vault of knowledge): those are prayed at.
+/// (a vault of knowledge): those are prayed at. Never a preacher: its attack on a building finds nothing and ends
+/// (rev/combat.md "Attacking a building", who does what).
 pub fn may_attack_building(attacker: &Unit, b: &Building) -> bool {
     fights(attacker.kind)
+        && attacker.kind != UnitKind::Preacher
         && attacker.owner != b.owner
         && b.owner.tribe().is_some()
         && crate::wreck::wear_limit(b.kind).is_some()
@@ -47,7 +49,7 @@ fn fights(kind: UnitKind) -> bool {
 
 impl GameMap {
     /// Where an attack on `target` leads, if `attacker` may make it: the person (an ally's too, but never preached
-    /// to), or the building's door (never an ally's).
+    /// to), or the building's door (never an ally's; a prison, the spot it is hacked from, `GameMap::prison_goal`).
     pub fn attack_goal(&self, attacker: &Unit, target: Target) -> Option<(u16, u16)> {
         match target {
             Target::Unit(id) => self
@@ -64,20 +66,50 @@ impl GameMap {
                 .filter(|b| {
                     may_attack_building(attacker, b) && !self.tribes.allied(attacker.owner, b.owner)
                 })
-                .map(Building::door),
+                .map(|b| {
+                    if b.kind == crate::building::BuildingKind::Prison {
+                        self.prison_goal(attacker, b)
+                    } else {
+                        b.door()
+                    }
+                }),
         }
     }
 
-    /// Unit `i` sets off to attack `target`, if it may, unmasking a spy it is aimed at the turn it starts: ends its own
-    /// invisibility right away (a guess, not traced,
-    /// docs/todo/spells.md: attacking breaks it, walking does not), whether the order came from the player or from spotting an
-    /// enemy on its own.
+    /// Unit `i` sets off to attack `target`, if it may, unmasking a spy it is aimed at the turn it starts; on a
+    /// building, no longer invisible (`status::Statuses::invisible`).
     pub(crate) fn go_attack(&mut self, i: usize, target: Target) {
         if let Some(to) = self.attack_goal(&self.units[i], target) {
             self.reveal_targeted(target);
             self.units[i].attack(target, to);
-            self.units[i].statuses.invisible = crate::status::Timed::default();
+            if matches!(target, Target::Building(_)) {
+                self.units[i].show_itself();
+            }
         }
+    }
+
+    /// The building `attacker` goes into to reach its target, and whether it is in yet: someone standing in an enemy
+    /// building's walls (an attacker walking in or hacking there) is reached by its door, then straight in (the
+    /// challenge there carries them both out to fight, `challenge::Role::Carried`).
+    pub fn way_in(
+        &self,
+        attacker: &Unit,
+        target: Target,
+    ) -> Option<(crate::building::BuildingId, bool)> {
+        let Target::Unit(t) = target else {
+            return None;
+        };
+        let t = self.unit(t).filter(|t| t.in_the_open())?;
+        let b = self
+            .walls
+            .at(t.cell())
+            .and_then(|b| self.building(b))
+            .filter(|b| t.action.breaking_into() == Some(b.id))?;
+        let door = b.door();
+        let at_door = crate::unit::torus_delta(attacker.x, door.0).abs() <= crate::wreck::AT_DOOR
+            && crate::unit::torus_delta(attacker.z, door.1).abs() <= crate::wreck::AT_DOOR;
+        let inside = self.walls.at(attacker.cell()) == Some(b.id);
+        Some((b.id, at_door || inside))
     }
 
     /// Whether `attacker` waits beside its target `target` rather than closing in: the target is in a challenge (a
@@ -132,7 +164,13 @@ impl GameMap {
                 (Some(_), Target::Unit(t)) if self.waits_beside_duel(&self.units[i], t) => {
                     self.units[i].hold()
                 }
-                (Some(to), Target::Unit(_)) => self.units[i].retarget(to),
+                (Some(to), Target::Unit(_)) => {
+                    let to = match self.way_in(&self.units[i], target) {
+                        Some((b, false)) => self.building(b).map_or(to, |b| b.door()),
+                        _ => to,
+                    };
+                    self.units[i].retarget(to)
+                }
                 (Some(to), Target::Building(_)) => self.units[i].retarget(to),
                 (None, _) => {
                     if let Some(vehicle) = self.drives(&self.units[i]) {

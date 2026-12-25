@@ -1,7 +1,8 @@
 //! A shaman's walk to cast on foot (rev/spells.md "Walk-to-cast (person state 38) and move arrival"): no
 //! route, she heads straight at the target, aimed once and re-aimed every `REAIM` turns, turning at most
-//! `TURN_RATE` a turn; a blocked step either waits for her turn to finish or tries the sidesteps (`SIDESTEPS`, at
-//! her speed then twice it), the first free one held `SIDESTEP_HOLD` turns. She never gives up on her own.
+//! `TURN_RATE` a turn; a blocked step either waits for her turn to finish or tries the sidesteps (`Detours::tries`,
+//! at her speed then twice it), the first free one held `Detours::hold` turns. She never gives up on her own.
+//! `Detours` is any walker's way round (rev/orders.md "How long the way round is kept"), the panic run's too.
 
 use crate::angle::{Angle, ONE, atan2, cos, sin};
 use crate::time::Every;
@@ -10,12 +11,62 @@ use crate::time::Every;
 pub const REAIM: Every = Every::new(4);
 /// The most she turns in a turn, in 2048ths (every person profile).
 pub const TURN_RATE: i32 = 256;
-/// The headings tried when the way ahead is blocked, off her own, in 2048ths, in order.
-pub const SIDESTEPS: [i32; 12] = [
-    170, -170, 340, -340, 510, -510, 680, -680, 850, -850, 1020, -1020,
-];
-/// How long a sidestep found is held before she re-aims (turns; "a few turns" in the trace, a guess).
-pub const SIDESTEP_HOLD: u8 = 4;
+/// The way round a refused step tries, off the heading in 2048ths: `SIDESTEP` × 1 to 6, one side then the other,
+/// 11 tries, the last (± 1020) on one side only (rev/orders.md "How long the way round is kept" [exe]).
+pub const SIDESTEP: i32 = 170;
+pub const TRIES: usize = 11;
+/// The block count's cap, and the clear walk turns after which a block starts it again.
+pub const MAX_BLOCKS: u8 = 48;
+pub const CLEAR_RESET: u8 = 64;
+const CLEAR_CAP: u8 = 100;
+/// How long she walks on once in range with no charge left to cast.
+pub const UNCAST_TURNS: u8 = 8;
+
+/// A walker's record of its blocked steps (rev/orders.md "How long the way round is kept" [exe]): how many it met
+/// lately, and the walk turns since its last way round ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Detours {
+    pub count: u8,
+    pub clear: u8,
+}
+
+impl Detours {
+    /// A refused step: the count goes up (to `MAX_BLOCKS`), or starts again after `CLEAR_RESET` clear turns, which
+    /// also asks for a new route (true).
+    pub fn blocked(&mut self) -> bool {
+        if self.clear > CLEAR_RESET {
+            self.count = 0;
+            true
+        } else {
+            self.count = (self.count + 1).min(MAX_BLOCKS);
+            false
+        }
+    }
+
+    /// The headings to try off the blocked one, in order: the first side by the count's parity (even: -).
+    pub fn tries(&self) -> [i32; TRIES] {
+        let first = if self.count.is_multiple_of(2) { -1 } else { 1 };
+        std::array::from_fn(|k| {
+            let side = if k.is_multiple_of(2) { first } else { -first };
+            side * SIDESTEP * (k as i32 / 2 + 1)
+        })
+    }
+
+    /// How many walk turns the way round found at try `k` is kept: (count + 1) × (k / 2 + 1) / 2.
+    pub fn hold(&self, k: usize) -> u32 {
+        (self.count as u32 + 1) * (k as u32 / 2 + 1) / 2
+    }
+
+    /// A walk turn not on a way round.
+    pub fn clear_turn(&mut self) {
+        self.clear = (self.clear + 1).min(CLEAR_CAP);
+    }
+
+    /// A way round is over.
+    pub fn over(&mut self) {
+        self.clear = 0;
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Steer {
@@ -25,7 +76,12 @@ pub struct Steer {
     /// World units a turn on flat ground, drawn once when she sets off (`speed`).
     pub speed: i32,
     /// A sidestep being held: its heading, turns left, at twice her speed.
-    pub sidestep: Option<(Angle, u8, bool)>,
+    pub sidestep: Option<(Angle, u32, bool)>,
+    /// Her blocked steps.
+    #[serde(default)]
+    pub detours: Detours,
+    /// In range with no charge left: turns she still walks on (`UNCAST_TURNS`), then she stops, the spell uncast.
+    pub uncast: Option<u8>,
 }
 
 impl Steer {
@@ -37,6 +93,8 @@ impl Steer {
             aim,
             speed,
             sidestep: None,
+            detours: Detours::default(),
+            uncast: None,
         }
     }
 }
@@ -79,12 +137,18 @@ pub fn next(
 ) -> Option<(i32, i32)> {
     if let Some((heading, turns, double)) = steer.sidestep {
         steer.sidestep = (turns > 1).then_some((heading, turns - 1, double));
+        if steer.sidestep.is_none() {
+            steer.detours.over();
+        }
         let length = if double { 2 * steer.speed } else { steer.speed };
         let d = step(heading, length);
         if free(d) {
             return Some(d);
         }
         steer.sidestep = None;
+        steer.detours.over();
+    } else {
+        steer.detours.clear_turn();
     }
     if now_reaims {
         steer.aim = to_target;
@@ -97,14 +161,15 @@ pub fn next(
     if steer.heading != steer.aim {
         return None;
     }
+    steer.detours.blocked();
     for double in [false, true] {
         let length = if double { 2 * steer.speed } else { steer.speed };
-        for off in SIDESTEPS {
+        for (k, off) in steer.detours.tries().into_iter().enumerate() {
             let heading = steer.heading.turned(off);
             let d = step(heading, length);
             if free(d) {
-                steer.sidestep =
-                    Some((heading, SIDESTEP_HOLD - 1, double)).filter(|_| SIDESTEP_HOLD > 1);
+                let hold = steer.detours.hold(k);
+                steer.sidestep = (hold > 1).then_some((heading, hold - 1, double));
                 return Some(d);
             }
         }
@@ -115,6 +180,33 @@ pub fn next(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_way_round_alternates_by_the_count_and_lasts_with_it() {
+        let mut d = Detours::default();
+        d.blocked();
+        assert_eq!(d.count, 1);
+        assert_eq!(
+            d.tries(),
+            [170, -170, 340, -340, 510, -510, 680, -680, 850, -850, 1020]
+        );
+        assert_eq!((d.hold(0), d.hold(10)), (1, 6), "count 1: k / 2 + 1");
+        d.blocked();
+        assert_eq!(d.tries()[0], -170, "even: - first");
+        assert_eq!(
+            (0..TRIES).step_by(2).map(|k| d.hold(k)).collect::<Vec<_>>(),
+            [1, 3, 4, 6, 7, 9]
+        );
+        d.count = 60;
+        d.blocked();
+        assert_eq!(d.count, MAX_BLOCKS);
+        assert_eq!((d.hold(0), d.hold(10)), (24, 147));
+        for _ in 0..=CLEAR_RESET {
+            d.clear_turn();
+        }
+        assert!(d.blocked(), "a replan after 64 clear turns");
+        assert_eq!(d.count, 0);
+    }
 
     #[test]
     fn the_speed_adds_up_to_a_quarter_more() {
@@ -173,9 +265,10 @@ mod tests {
         );
         let mut s = Steer::new((0, 0), (1000, 0), 60);
         let not_east = |(dx, dz): (i32, i32)| dx < 50 || dz != 0;
+        s.detours.count = 2;
         let d = next(&mut s, Angle::ZERO, false, 1000, not_east).expect("a sidestep");
-        assert_eq!(d, step(Angle::new(170), 60), "the first one: 170 off");
-        assert!(s.sidestep.is_some());
+        assert_eq!(d, step(Angle::new(170), 60), "count 3, odd: + first");
+        assert!(s.sidestep.is_some(), "held (3 + 1) / 2 = 2 turns");
         assert_eq!(
             next(&mut s, Angle::ZERO, true, 1000, not_east),
             Some(d),
@@ -186,7 +279,7 @@ mod tests {
         assert_eq!(
             next(&mut s, Angle::ZERO, false, 1000, only_far),
             Some(step(Angle::new(170), 120)),
-            "then at twice her speed"
+            "then at twice her speed (count 1, odd: + first)"
         );
         let mut s = Steer::new((0, 0), (1000, 0), 60);
         assert_eq!(

@@ -1,33 +1,31 @@
-//! `STATE_POPULATE_DRUM_TOWER` (ai-scripts.md "States"): a computer tribe fills its drum towers' garrisons ("filling a
-//! drum tower's garrison", rev/ai.md "Native AI": a real task, its rules not traced). [guess: ours sends one idle
-//! trained follower into each own finished drum tower with room on every sweep, firewarriors first, then warriors,
-//! then preachers, the nearest of its kind]
+//! `STATE_POPULATE_DRUM_TOWER` (ai-scripts.md "States") and `PUT_PERSON_IN_DT`: a computer tribe mans its drum towers
+//! (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip", task 7, and
+//! "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks" [exe]).
 
 use crate::ai::state;
-use crate::building::{BuildingKind, Stage};
+use crate::building::{BuildingId, BuildingKind, Stage};
 use crate::command::Command;
-use crate::map::{GameMap, torus_dist2};
-use crate::time::Every;
-use crate::tribes::TribeId;
-use crate::unit::{Action, Order, UnitKind};
+use crate::map::GameMap;
 
-/// How often a tribe tops up its garrisons [guess: the native sweep's period].
-pub const GARRISON_EVERY: Every = Every::new(64);
-/// Who goes in, first first [guess].
-pub const GARRISON_KINDS: [UnitKind; 3] =
-    [UnitKind::Firewarrior, UnitKind::Warrior, UnitKind::Preacher];
+use crate::tribes::TribeId;
+use crate::unit::{Order, UnitKind};
+
+/// Who `STATE_POPULATE_DRUM_TOWER` puts in a tower, the nearest of either.
+pub const GARRISON_KINDS: [UnitKind; 2] = [UnitKind::Firewarrior, UnitKind::Preacher];
 
 impl GameMap {
-    pub(crate) fn tend_ai_garrisons(&mut self) {
-        let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
-        for owner in owners {
-            if !self.ai_state(owner, state::POPULATE_DRUM_TOWER)
-                || !GARRISON_EVERY
-                    .fires(self.now, owner.as_u8() as u32 + GARRISON_EVERY.period() / 4)
-            {
-                continue;
+    /// One sweep of `STATE_POPULATE_DRUM_TOWER`: the first of the tribe's finished drum towers that is empty or, while
+    /// it has a firewarrior, held by someone who is not one, is manned (`ai_man_tower`).
+    pub(crate) fn ai_populate_drum_tower(&mut self, owner: TribeId) -> bool {
+        {
+            if !self.ai_state(owner, state::POPULATE_DRUM_TOWER) {
+                return false;
             }
-            let towers: Vec<_> = self
+            let has_firewarrior = self
+                .units
+                .iter()
+                .any(|u| u.owner == owner && u.kind == UnitKind::Firewarrior && u.is_alive());
+            let tower = self
                 .buildings
                 .iter()
                 .filter(|b| {
@@ -35,42 +33,54 @@ impl GameMap {
                         && b.kind == BuildingKind::DrumTower
                         && b.stage() == Stage::Built
                 })
-                .map(|b| (b.id, (b.x, b.z), b.kind.capacity() as usize))
-                .collect();
-            for (id, site, capacity) in towers {
-                let coming = self
-                    .units
-                    .iter()
-                    .filter(|u| u.heading_into() == Some(id))
-                    .count();
-                if self.people_inside(id) + coming >= capacity {
-                    continue;
-                }
-                let Some(unit) = GARRISON_KINDS.iter().find_map(|&kind| {
-                    self.units
-                        .iter()
-                        .filter(|u| {
-                            u.owner == owner
-                                && u.kind == kind
-                                && !u.statuses.ghost
-                                && matches!(u.action, Action::Idle)
-                                && u.is_free()
-                                && u.in_the_open()
-                                && u.aboard.is_none()
-                                && u.queued_patrol().is_empty()
-                        })
-                        .min_by_key(|u| torus_dist2(site, (u.x, u.z)))
-                        .map(|u| u.id)
-                }) else {
-                    continue;
-                };
-                self.apply(&Command::OrderUnit {
-                    player: owner,
-                    unit,
-                    order: Order::Enter { site },
+                .map(|b| b.id)
+                .find(|&id| {
+                    let mut inside = self.units_inside(id);
+                    let held = self.people_inside(id) > 0;
+                    !held || (has_firewarrior && inside.all(|u| u.kind != UnitKind::Firewarrior))
                 });
-            }
+            let Some(tower) = tower else {
+                return false;
+            };
+            self.ai_man_tower(owner, tower, &GARRISON_KINDS);
+            true
         }
+    }
+
+    /// `owner`'s drum tower `tower` manned by one of `allowed`: nothing while it holds one of them or the shaman;
+    /// else anyone else inside is put out and the nearest of `allowed`, out in the open or housed, goes in.
+    pub(crate) fn ai_man_tower(&mut self, owner: TribeId, tower: BuildingId, allowed: &[UnitKind]) {
+        let keeps = |k: UnitKind| k == UnitKind::Shaman || allowed.contains(&k);
+        if self.units_inside(tower).any(|u| keeps(u.kind)) {
+            return;
+        }
+        let Some((door, site)) = self.building(tower).map(|b| (b.door(), (b.x, b.z))) else {
+            return;
+        };
+        self.send_out(tower, door, |u| !keeps(u.kind));
+        if self.units.iter().any(|u| u.heading_into() == Some(tower)) {
+            return;
+        }
+        let skip = crate::ai_pick::Skip {
+            buildings: false,
+            training: true,
+        };
+        let Some(unit) = self.ai_pick_one(site, skip, |u| {
+            u.owner == owner
+                && allowed.contains(&u.kind)
+                && !u.statuses.ghost
+                && u.aboard.is_none()
+                && u.queued_patrol().is_empty()
+                && (u.is_free() || u.inside.is_some_and(|i| i.building != tower))
+        }) else {
+            return;
+        };
+        self.ai_bring_out(unit);
+        self.apply(&Command::OrderUnit {
+            player: owner,
+            unit,
+            order: Order::Enter { site },
+        });
     }
 }
 
@@ -104,7 +114,7 @@ mod tests {
     }
 
     #[test]
-    fn with_the_state_on_a_firewarrior_goes_in_before_a_warrior_braves_never() {
+    fn with_the_state_on_a_firewarrior_goes_in_warriors_and_braves_never() {
         let (mut map, tower) = map();
         let warrior = map
             .spawn(TribeId::Red, UnitKind::Warrior, (21 * 512, 22 * 512))
@@ -124,8 +134,71 @@ mod tests {
                 .is_some_and(|i| i.building == tower)
         };
         assert!(inside(fw));
-        assert!(!inside(warrior), "a tower holds one");
+        assert!(!inside(warrior), "not a kind it takes");
         assert_eq!(map.people_inside(tower), 1);
+    }
+
+    fn put_in(
+        map: &mut GameMap,
+        tower: crate::building::BuildingId,
+        kind: UnitKind,
+    ) -> crate::unit::UnitId {
+        let door = map.building(tower).unwrap().door();
+        let id = map.spawn(TribeId::Red, kind, door).id;
+        map.unit_mut(id).unwrap().inside = Some(crate::unit::Inside {
+            building: tower,
+            door,
+        });
+        id
+    }
+
+    #[test]
+    fn a_brave_inside_is_put_out_for_the_nearest_firewarrior_or_preacher_a_preacher_is_kept() {
+        let (mut map, tower) = map();
+        let brave = put_in(&mut map, tower, UnitKind::Brave);
+        let preacher = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (21 * 512, 22 * 512))
+            .id;
+        map.ai_man_tower(TribeId::Red, tower, &GARRISON_KINDS);
+        assert!(map.units_inside(tower).all(|u| u.id != brave), "put out");
+        assert!(map.unit(preacher).unwrap().heading_into() == Some(tower));
+
+        let (mut held, tower) = super::tests::map();
+        let preacher = put_in(&mut held, tower, UnitKind::Preacher);
+        held.spawn(TribeId::Red, UnitKind::Firewarrior, (21 * 512, 22 * 512));
+        held.ai_man_tower(TribeId::Red, tower, &GARRISON_KINDS);
+        assert!(held.units_inside(tower).any(|u| u.id == preacher), "kept");
+    }
+
+    #[test]
+    fn put_person_in_dt_puts_out_another_kind_and_skips_when_held() {
+        let (mut map, tower) = map();
+        let at = map.building(tower).map(|b| (b.x, b.z)).unwrap();
+        let fw = put_in(&mut map, tower, UnitKind::Firewarrior);
+        let warrior = map
+            .spawn(TribeId::Red, UnitKind::Warrior, (21 * 512, 22 * 512))
+            .id;
+        map.put_person_in_tower(TribeId::Red, UnitKind::Warrior, at);
+        assert!(
+            map.units_inside(tower).all(|u| u.id != fw),
+            "another kind put out"
+        );
+        assert!(map.unit(warrior).unwrap().heading_into() == Some(tower));
+        map.put_person_in_tower(TribeId::Red, UnitKind::Firewarrior, at);
+        assert!(
+            map.unit(warrior).unwrap().heading_into() == Some(tower),
+            "still"
+        );
+    }
+
+    #[test]
+    fn with_the_computer_off_nobody_goes_in() {
+        let (mut map, tower) = map();
+        map.spawn(TribeId::Red, UnitKind::Firewarrior, (16 * 512, 26 * 512));
+        map.ai_set_state(TribeId::Red, state::POPULATE_DRUM_TOWER, true);
+        map.computer_off = true;
+        map.run(Ticks::new(300));
+        assert_eq!(map.people_inside(tower), 0);
     }
 
     #[test]

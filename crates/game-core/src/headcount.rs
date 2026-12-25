@@ -170,6 +170,7 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
         Action::Idle
         | Action::Listening { .. }
         | Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::Stranded { .. }
         | Action::Casting { .. }
         | Action::Landing
@@ -192,7 +193,6 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
         Action::Hunting
         | Action::Closing { .. }
         | Action::Carrying { .. }
-        | Action::Fighting { .. }
         | Action::Grabbed { .. }
         | Action::Whirled { .. } => false,
         #[cfg(test)]
@@ -203,6 +203,32 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
     } else {
         State::Idle
     })
+}
+
+/// The row of the original's Followers page `unit` counts in (rev/ui.md "Followers page"), None for no row: unlike
+/// `state_of`, someone walking on an order is busy, and people guarding a camp fire, dying, drowning or flung about
+/// are nowhere. Those aboard count by vehicle.
+pub fn page_row(map: &GameMap, unit: &Unit) -> Option<State> {
+    let state = state_of(map, unit)?;
+    if unit.aboard.is_some() || unit.inside.is_some() {
+        return Some(state);
+    }
+    match unit.action {
+        Action::Guarding { .. }
+        | Action::AroundFire { .. }
+        | Action::Drowning { .. }
+        | Action::Dying { .. }
+        | Action::Dead { .. }
+        | Action::Spirit { .. }
+        | Action::Tumbling => None,
+        Action::Walking { .. }
+        | Action::Boarding { .. }
+        | Action::Alighting { .. }
+        | Action::Melee { .. }
+        | Action::OnFire { .. }
+        | Action::Grabbed { .. } => Some(State::Working),
+        _ => Some(state),
+    }
 }
 
 /// The kinds among the living units `ids` (the selection; an AI's group), unknown ids ignored.

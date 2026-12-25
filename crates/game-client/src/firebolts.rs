@@ -1,7 +1,8 @@
 //! Firebolts in flight (`game_core::firebolt`), a world view (`views::WorldView`) of each: a small glowing ball at the
 //! bolt's place and height, a warm glow on the ground under the hitting one (the original's ground light), and a
 //! trail of smoke puffs, one dropped where each bolt is every turn, rising `PUFF_RISE` a turn for `PUFF_TURNS`
-//! ("Firewarrior fire" [exe]). Our own look.
+//! ("Firewarrior fire" [exe]). The other trails (Blast's fireball's, a volcano's, someone's thrown or on fire) are the
+//! same puffs (`puffs`). Our own look.
 
 use crate::camera::CurveParamsRes;
 use crate::grounded::Grounded;
@@ -32,6 +33,32 @@ const PUFF_RISE: f32 = 20.0;
 /// A puff's radius (cells) when dropped and when gone, its colour at first.
 const PUFF_SIZE: (f32, f32) = (0.06, 0.15);
 const PUFF: Color = Color::srgba(0.55, 0.52, 0.5, 0.55);
+/// An ember in a trail: Blast's fireball's, and someone's a blast has just thrown.
+const EMBER: Color = Color::srgba(1.0, 0.72, 0.25, 0.9);
+/// The cream smoke of a big volcano fireball, this much bigger than a plain puff.
+const CREAM: Color = Color::srgba(0.93, 0.87, 0.72, 0.6);
+const CREAM_SCALE: f32 = 2.2;
+/// Puffs a volcano fireball leaves along each turn's way.
+const PUFFS_A_TURN: i32 = 4;
+
+/// What a trail is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Puff {
+    Smoke,
+    Ember,
+    Cream,
+}
+
+impl Puff {
+    /// Its colour and how much bigger than a plain puff it is.
+    fn look(self) -> (Color, f32) {
+        match self {
+            Puff::Smoke => (PUFF, 1.0),
+            Puff::Ember => (EMBER, 0.9),
+            Puff::Cream => (CREAM, CREAM_SCALE),
+        }
+    }
+}
 
 #[derive(Resource)]
 pub struct BoltLook {
@@ -49,16 +76,18 @@ pub struct TrailPuff {
     lift: f32,
     seed: f32,
     ball: Entity,
+    puff: Puff,
 }
 
-/// A puff's look `turns` after it was dropped: its rise (height units), radius (cells) and opacity; None once gone.
+/// A plain puff's look `turns` after it was dropped: its rise (height units), radius (cells) and share of its first
+/// opacity; None once gone.
 pub fn puff_pose(turns: f32) -> Option<(f32, f32, f32)> {
     let t = turns / PUFF_TURNS;
-    (0.0..1.0).contains(&t).then(|| {
+    (0.0..1.0).contains(&t).then_some({
         (
             turns * PUFF_RISE,
             PUFF_SIZE.0 + (PUFF_SIZE.1 - PUFF_SIZE.0) * t,
-            PUFF.alpha() * (1.0 - t),
+            1.0 - t,
         )
     })
 }
@@ -217,7 +246,55 @@ fn load_look(
 #[derive(Resource)]
 struct PuffBall(Handle<Mesh>);
 
-/// Each new turn, a puff where each bolt now is.
+/// Where a puff is dropped: a seed, world units, height, and what it is.
+type Drop = (u32, (u16, u16), i32, Puff);
+
+/// The puffs of this turn: smoke behind each firebolt, small volcano fireball and trailing person (`Unit::trail`,
+/// embers with it while fresh), embers behind Blast's fireball, cream smoke behind a big volcano fireball, and a
+/// puff where something has just burst.
+pub fn puffs(map: &GameMap) -> Vec<Drop> {
+    let mut drops: Vec<Drop> = Vec::new();
+    for (id, b) in map.bolts.entries() {
+        drops.push((id.raw(), b.at, b.height, Puff::Smoke));
+    }
+    for (id, s) in map.spell_shots.entries() {
+        if matches!(s.spell, game_core::spell::Spell::Blast { .. }) {
+            drops.push((id.raw(), s.at, s.height, Puff::Ember));
+        }
+    }
+    for (id, b) in map.volcano_fireballs.entries() {
+        let puff = if b.big { Puff::Cream } else { Puff::Smoke };
+        for k in 0..PUFFS_A_TURN {
+            let back = |v: i32| v * k / PUFFS_A_TURN;
+            let at = (
+                b.at.0.wrapping_sub(back(b.vel.0) as u16),
+                b.at.1.wrapping_sub(back(b.vel.1) as u16),
+            );
+            drops.push((id.raw() ^ k as u32, at, b.height - back(b.vel.2), puff));
+        }
+    }
+    for u in map.units.iter().filter(|u| u.trail > 0 && u.is_alive()) {
+        let (at, height) = ((u.x, u.z), map.altitude(u) as i32);
+        let height = u.motion.height.unwrap_or(height);
+        drops.push((u.id.raw(), at, height, Puff::Smoke));
+        if u.trail > game_core::unit::TRAIL_EMBERS {
+            drops.push((!u.id.raw(), at, height, Puff::Ember));
+        }
+    }
+    for (id, e) in map.effects.entries() {
+        let bursts = e.kind == game_core::effect::EffectKind::Explosion;
+        if bursts && e.left.done().get() == 1 {
+            let at = (e.x, e.z);
+            let ground = map
+                .terrain
+                .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
+            drops.push((id.raw(), at, ground, Puff::Smoke));
+        }
+    }
+    drops
+}
+
+/// Each new turn, this turn's `puffs`.
 fn drop_puffs(
     mut commands: Commands,
     map: Res<CurrentMap>,
@@ -232,17 +309,21 @@ fn drop_puffs(
         return;
     }
     *last = Some(now);
-    for (id, b) in map.0.bolts.entries() {
+    for (id, at, height, puff) in puffs(&map.0) {
         let material = mats.add(StandardMaterial {
-            base_color: PUFF,
+            base_color: puff.look().0,
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
         });
-        let lift = lift(&map.0, b, params.0.height_scale);
+        let ground = map
+            .0
+            .terrain
+            .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
+        let lift = (height - ground).max(0) as f32 * params.0.height_scale;
         let mut root = commands.spawn((
             Grounded {
-                at: cells_at(b),
+                at: Vec2::new(at.0 as f32, at.1 as f32) / WORLD_UNITS_PER_CELL as f32,
                 half: 0.0,
             },
             Transform::default(),
@@ -265,8 +346,9 @@ fn drop_puffs(
             born: map.0.now,
             game: clock.game,
             lift,
-            seed: seed(id.raw() ^ map.0.now.to_wire()),
+            seed: seed(id ^ map.0.now.to_wire()),
             ball: ball_id,
+            puff,
         });
     }
 }
@@ -298,14 +380,15 @@ fn pose_puffs(
             vis.set_if_neq(Visibility::Hidden);
             continue;
         };
+        let (colour, scale) = p.puff.look();
         let drift = (p.seed - 0.5) * 0.1 * turns;
         (t.translation, t.scale) = (
             Vec3::new(drift, p.lift + rise * params.0.height_scale, -drift),
-            Vec3::splat(size),
+            Vec3::splat(size * scale),
         );
         vis.set_if_neq(Visibility::Inherited);
         if let Some(mut m) = mats.get_mut(&mat.0) {
-            m.base_color.set_alpha(opacity);
+            m.base_color.set_alpha(colour.alpha() * opacity);
         }
     }
 }
@@ -343,6 +426,17 @@ mod tests {
             ),
             0.0
         );
+    }
+
+    #[test]
+    fn someone_thrown_trails_smoke_and_embers_then_smoke_alone() {
+        let mut map = GameMap::sandbox_units();
+        let kinds = |m: &GameMap| puffs(m).into_iter().map(|d| d.3).collect::<Vec<_>>();
+        assert!(kinds(&map).is_empty());
+        map.units[0].trail = game_core::unit::TRAIL_EMBERS + 1;
+        assert_eq!(kinds(&map), [Puff::Smoke, Puff::Ember]);
+        map.units[0].trail = game_core::unit::TRAIL_EMBERS;
+        assert_eq!(kinds(&map), [Puff::Smoke]);
     }
 
     #[test]

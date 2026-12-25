@@ -52,10 +52,14 @@ pub enum Shortcut {
     QuickSave,
     QuickLoad,
     Status,
+    CallToArms,
+    Encyclopaedia,
+    Follow,
+    FollowAngel,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 35] = {
+    pub const ALL: [Shortcut; 39] = {
         use Shortcut::*;
         [
             Forward,
@@ -93,6 +97,10 @@ impl Shortcut {
             QuickSave,
             QuickLoad,
             Status,
+            CallToArms,
+            Encyclopaedia,
+            Follow,
+            FollowAngel,
         ]
     };
 
@@ -122,6 +130,9 @@ impl Shortcut {
             NextLevel => "Next level",
             QuickSave => "Quick save",
             QuickLoad => "Quick load",
+            Encyclopaedia => "Encyclopaedia",
+            Follow => "Follow the follower ordered last",
+            FollowAngel => "Follow your Angel of Death",
             Status => "Status screen",
             PreviousLevel => "Previous level",
             Grid => "Cell grid",
@@ -135,12 +146,19 @@ impl Shortcut {
             ReleasePatrol => "Release the held followers' patrol",
             CancelFlyby => "Cancel the current flyby",
             Guard => "Guard the shaman / stop guarding",
+            CallToArms => "Call to arms: people near a warrior's tower attack",
         }
     }
 }
 
 /// Mouse and other inputs, the same in both keymaps, for the shortcuts page.
-pub const MOUSE: [(&str, &str); 12] = [
+pub const MOUSE: [(&str, &str); 15] = [
+    (
+        "Groups: select, see",
+        "1-6, Alt+1-6 (Shift+1-6: store the selection)",
+    ),
+    ("The selection before this one", "Shift+Backspace"),
+    ("Show the groups' numbers", ", (held)"),
     ("Select a unit", "Left click (Ctrl: add)"),
     ("Select in a box", "Left drag"),
     (
@@ -157,6 +175,14 @@ pub const MOUSE: [(&str, &str); 12] = [
     ("Pause menu", "Esc"),
     ("Fullscreen", "F11"),
 ];
+
+/// With dev mode off only (`stored.rs`).
+pub const POINT_KEYS: (&str, &str) = ("Camera points", "Z, X, C, V (Shift: store)");
+
+pub const PANEL_KEYS: (&str, &str) = (
+    "Panel tabs, Commandee toggle",
+    "Insert buildings, Home spells, PgUp followers, L",
+);
 
 /// Dev mode only, in the world editor (`editor.rs`).
 pub const EDITOR_KEYS: (&str, &str) = (
@@ -211,7 +237,12 @@ pub fn shortcut_lines(dev: bool) -> Vec<(&'static str, String)> {
         })
     });
     let editor = dev.then(|| (EDITOR_KEYS.0, EDITOR_KEYS.1.to_string()));
+    let original = [POINT_KEYS, PANEL_KEYS]
+        .into_iter()
+        .filter(move |_| !dev)
+        .map(|(what, how)| (what, how.to_string()));
     keys.chain(editor)
+        .chain(original)
         .chain(MOUSE.iter().map(|&(what, how)| (what, how.to_string())))
         .collect()
 }
@@ -318,7 +349,11 @@ fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
         Guard => &[key!(KeyG, NONE)],
         QuickSave => &[key!(F9, NONE)],
         QuickLoad => &[key!(F8, NONE)],
+        Encyclopaedia => &[key!(F1, NONE)],
+        Follow => &[key!(Backslash, NONE)],
+        FollowAngel => &[key!(Backslash, SHIFT)],
         Status => &[key!(KeyS, NONE)],
+        CallToArms => &[key!(KeyB, NONE)],
         TiltUp | TiltDown | FovWider | FovNarrower | Stop | CastSelf | NextLevel
         | PreviousLevel | Grid | DebugOverlay | Editor | ViewPresets | CameraReadout => &[],
     }
@@ -366,9 +401,14 @@ fn dev_bindings(shortcut: Shortcut) -> &'static [Binding] {
         // `G` is already `Grid` here (a dev-only convenience): Shift+G instead, so dev mode can still reach it.
         Guard => &[key!(KeyG, SHIFT)],
         QuickSave => &[key!(F9, NONE)],
+        Encyclopaedia => &[key!(F1, NONE)],
+        Follow => &[key!(Backslash, NONE)],
+        FollowAngel => &[key!(Backslash, SHIFT)],
         QuickLoad => &[key!(F8, NONE)],
         // `S` is the camera's Back here: Shift+S instead.
         Status => &[key!(KeyS, SHIFT)],
+        // `B` is the editor's land bridge here.
+        CallToArms => &[key!(KeyB, SHIFT)],
     }
 }
 
@@ -435,9 +475,9 @@ impl Plugin for KeymapPlugin {
 }
 
 /// What Space does, the first that applies, as the original's ordered bindings (rev/ui.md "Player input:
-/// the keymap and HUD clicks" [exe]): turn the held plan, else skip an interruptible fly-by, else (dev mode) look at
-/// the shaman. The original's next two, the level status once won or lost and the camera to the combat alert, have
-/// nothing here yet.
+/// the keymap and HUD clicks" [exe]): turn the held plan, else skip an interruptible fly-by; then the end dialog
+/// once the match is over (`game_end::end_step`), the camera to a tower's alert (`stored::Answered::pending`), and in dev
+/// mode the shaman.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpaceAction {
     TurnPlan,
@@ -459,7 +499,7 @@ pub fn space_action(plan_held: bool, flyby_skippable: bool) -> SpaceAction {
 mod tests {
     use super::*;
 
-    const ALL: [Shortcut; 35] = Shortcut::ALL;
+    const ALL: [Shortcut; 39] = Shortcut::ALL;
 
     fn fires(dev: bool, shortcut: Shortcut, input: Input, mods: Mods) -> bool {
         bindings(dev, shortcut)

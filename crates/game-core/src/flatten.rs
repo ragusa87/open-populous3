@@ -86,6 +86,22 @@ impl Flatten {
         vec![WorldEvent::Terrain(change)]
     }
 
+    /// Turns done.
+    pub fn turns_done(&self) -> u32 {
+        self.turn
+    }
+
+    /// The radius of its ring of sparkles `ago` turns back: `START_RADIUS` inside the levelling edge. None before the
+    /// cast.
+    pub fn sparkle_ring(&self, ago: u32) -> Option<u32> {
+        let turns = self.turn.checked_sub(ago)?;
+        let mut spread = SPREAD;
+        for t in 0..turns.min(DURATION - 1) {
+            spread -= spread / (DURATION - t);
+        }
+        Some(SPREAD - spread)
+    }
+
     /// Its height points not yet at its level on `terrain`.
     pub fn reshaping(&self, terrain: &Heightmap) -> Vec<Cell> {
         disc(corner(self.at))

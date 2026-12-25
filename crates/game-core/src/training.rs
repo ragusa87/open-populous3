@@ -19,11 +19,60 @@ pub const QUEUE_ROW: i32 = 192;
 /// the door" [exe]: 2.6 cells).
 pub const QUEUE_REACH: i32 = 0x538;
 
+/// Turns a queued person waits before following the one ahead: the queue moves up as a ripple ("The queue at the
+/// door" [exe]).
+pub const RIPPLE: u8 = 2;
+/// How often someone at its spot who would come out unchanged lets the one behind, who would train, pass (same
+/// section [exe]).
+pub const LET_PASS_EVERY: Every = Every::new(16);
+
+/// Where someone queued stands: its `rank`, and the turns left before it moves up one, 0 while it has nowhere to go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Rank {
+    pub unit: UnitId,
+    pub rank: u16,
+    pub wait: u8,
+}
+
+/// `queue`'s ranks a turn on from `ranks`: someone new stands right behind the last, anyone with a gap ahead moves
+/// into it `RIPPLE` turns after it opened. Two who swapped places keep the ranks of those places.
+pub fn move_up(ranks: &[Rank], queue: &[UnitId]) -> Vec<Rank> {
+    let mut held: Vec<Rank> = queue
+        .iter()
+        .filter_map(|u| ranks.iter().find(|r| r.unit == *u).copied())
+        .collect();
+    held.sort_by_key(|r| r.rank);
+    let mut held = held.into_iter();
+    let mut out: Vec<Rank> = Vec::with_capacity(queue.len());
+    for &unit in queue {
+        let next = out.last().map_or(0, |r| r.rank + 1);
+        let known = ranks.iter().any(|r| r.unit == unit);
+        let mut r = known.then(|| held.next()).flatten().map_or(
+            Rank {
+                unit,
+                rank: next,
+                wait: 0,
+            },
+            |r| Rank { unit, ..r },
+        );
+        if r.rank > next {
+            match r.wait {
+                0 => r.wait = RIPPLE,
+                1 => (r.rank, r.wait) = (next, 0),
+                _ => r.wait -= 1,
+            }
+        }
+        out.push(r);
+    }
+    out
+}
+
 /// Where the queue's `rank`-th person stands (0: the head, a step beside the door, which stays free for whoever goes
-/// in or out): along the building's walls from its door,
+/// in or out): along the building's walls from abreast of its door,
 /// a lap of spots at the door's distance, then the next lap further out, turning the other way [ours], like a snake.
 pub fn queue_spot(b: &Building, rank: usize) -> (u16, u16) {
     let f = b.kind.footprint();
+    let aside = b.local_door().0 - f.offset.0;
     let mut rank = rank as i32 + 1;
     for ring in 0.. {
         let (hx, hz) = (
@@ -41,6 +90,7 @@ pub fn queue_spot(b: &Building, rank: usize) -> (u16, u16) {
         } else {
             (lap - rank * QUEUE_STEP) % lap
         };
+        let d = (d + aside).rem_euclid(lap);
         let (lx, lz) = along_walls(hx, hz, d);
         return b.local_point((f.offset.0 + lx, f.offset.1 + lz));
     }
@@ -195,6 +245,18 @@ pub fn train_cost(training: &Training, kind: UnitKind, count: usize, by: Control
 }
 
 impl GameMap {
+    /// Whether `u` is inside a building of its own that makes something else of it: its chained orders wait for the
+    /// person made of it ("The trainee is replaced, not changed" [exe]).
+    pub(crate) fn in_training(&self, u: &crate::unit::Unit) -> bool {
+        u.inside
+            .and_then(|i| self.building(i.building))
+            .is_some_and(|b| {
+                b.stage() == Stage::Built
+                    && b.owner == u.owner
+                    && trains(b.kind).is_some_and(|output| !gives_way(u.kind, output))
+            })
+    }
+
     /// Unit `i`, sent into the training unit `building`: it walks to the door; near it, it either goes straight in
     /// or joins the end of the queue (`tend_queues`), so the queue builds up in the order people arrive.
     pub(crate) fn join_queue(&mut self, i: usize, building: BuildingId) {
@@ -203,15 +265,26 @@ impl GameMap {
         }
     }
 
+    /// How many are inside the training unit `building`, and how many still walking in from its door.
+    fn inside_and_entering(&self, building: BuildingId) -> (usize, usize) {
+        let entering = self
+            .units_inside(building)
+            .filter(|u| matches!(u.action, Action::Entering { .. }))
+            .count();
+        (self.people_inside(building) - entering, entering)
+    }
+
     /// Each training unit's queue ("The queue at the door" [exe]): those who left it dropped; anyone coming within
-    /// `QUEUE_REACH` of the door goes straight in when nobody waits and there is room, else joins the end; everyone at
-    /// its spot facing the one ahead; the head let in when there is room and the gate is open.
+    /// `QUEUE_REACH` of the door joins the end when someone waits, is inside or walking in, else goes on to the door,
+    /// where the first one there goes in (`GameMap::come_in`, the others to the back); everyone at its spot facing the
+    /// one ahead; the head, at its spot, let in when nobody is inside and the gate is open, even while someone still
+    /// walks in.
     pub(crate) fn tend_queues(&mut self) {
         for k in 0..self.buildings.len() {
             let id = self.buildings[k].id;
-            if trains(self.buildings[k].kind).is_none() {
+            let Some(output) = trains(self.buildings[k].kind) else {
                 continue;
-            }
+            };
             let units = &self.units;
             let index = |u: &UnitId| units.binary_search_by_key(u, |x| x.id).ok();
             let queuing = |u: &UnitId| {
@@ -239,22 +312,29 @@ impl GameMap {
                         && crate::firebolt::in_reach((u.x, u.z), door, QUEUE_REACH)
                 })
                 .collect();
+            let (inside, entering) = self.inside_and_entering(id);
+            let busy = inside >= capacity || entering >= capacity;
             for i in arriving {
-                let inside = self.people_inside(id) + self.buildings[k].admitted.len();
                 let b = &mut self.buildings[k];
-                let unit = self.units[i].id;
-                if built && b.queue.is_empty() && b.admit_gate == 0 && inside < capacity {
-                    b.admitted.push(unit);
-                } else {
-                    b.queue.push(unit);
+                if !built || busy || !b.queue.is_empty() {
+                    b.queue.push(self.units[i].id);
                     self.units[i].queue_up(id);
                 }
             }
-            let n = self.buildings[k].queue.len();
+            if !built {
+                self.cancel_training(k);
+                continue;
+            }
+            self.let_pass(k, output);
+            let b = &mut self.buildings[k];
+            b.queue_ranks = move_up(&b.queue_ranks, &b.queue);
+            let ranks = b.queue_ranks.clone();
+            let n = ranks.last().map_or(0, |r| r.rank as usize + 1);
             self.update_queue_spots(k, n);
             let spots = self.buildings[k].queue_spots[..n].to_vec();
-            let queue = self.buildings[k].queue.clone();
-            for (rank, (&u, &at)) in queue.iter().zip(&spots).enumerate() {
+            for r in ranks {
+                let (u, rank) = (r.unit, r.rank as usize);
+                let at = spots[rank];
                 let ahead = if rank == 0 { door } else { spots[rank - 1] };
                 if let Some(u) = self.unit_mut(u) {
                     u.queue_at(at);
@@ -263,13 +343,15 @@ impl GameMap {
                     }
                 }
             }
-            let inside = self.people_inside(id) + self.buildings[k].admitted.len();
             let admit_gap = self.balance.ticks(self.balance.training.admit_gap) as u8;
+            let waiting = |u: &UnitId| {
+                self.unit(*u).is_some_and(
+                    |u| matches!(u.action, Action::Queuing { at, .. } if at == (u.x, u.z)),
+                )
+            };
+            let head = self.buildings[k].queue.first().copied().filter(waiting);
             let b = &mut self.buildings[k];
-            if let (true, Some(&head)) = (
-                built && inside < capacity && b.admit_gate == 0,
-                b.queue.first(),
-            ) {
+            if let Some(head) = head.filter(|_| inside < capacity && b.admit_gate == 0) {
                 b.queue.remove(0);
                 b.admitted.push(head);
                 b.admit_gate = admit_gap;
@@ -280,8 +362,43 @@ impl GameMap {
         }
     }
 
+    /// Training hut `k`, damaged: its queue ends where it stands, and whoever is inside comes out unchanged, but those
+    /// repairing it (huts-and-training.md "Training huts" rule 7).
+    fn cancel_training(&mut self, k: usize) {
+        let b = &mut self.buildings[k];
+        let (id, door) = (b.id, b.door());
+        b.queue_ranks.clear();
+        for u in std::mem::take(&mut b.queue) {
+            if let Some(u) = self.unit_mut(u) {
+                u.start(Order::Stop);
+            }
+        }
+        if self.units_inside(id).any(|u| u.work.is_none()) {
+            self.send_out(id, door, |u| u.work.is_none());
+        }
+    }
+
+    /// Training hut `k`'s queue: someone standing at its spot already of the kind it makes swaps places with the one
+    /// behind when that one is not, once every `LET_PASS_EVERY`.
+    fn let_pass(&mut self, k: usize, output: UnitKind) {
+        for r in (1..self.buildings[k].queue.len()).rev() {
+            let (ahead, behind) = (self.buildings[k].queue[r - 1], self.buildings[k].queue[r]);
+            let (Some(a), Some(b)) = (self.unit(ahead), self.unit(behind)) else {
+                continue;
+            };
+            let there = matches!(a.action, Action::Queuing { at, .. } if at == (a.x, a.z));
+            if LET_PASS_EVERY.fires(self.now, ahead.raw())
+                && there
+                && a.kind == output
+                && b.kind != output
+            {
+                self.buildings[k].queue.swap(r - 1, r);
+            }
+        }
+    }
+
     /// Training hut `k`'s occupant `trainee` trains nothing (`gives_way`): it is put out when someone queued would
-    /// train, the queue reordered by `queue_after_giving_way`.
+    /// train, the queue reordered by `queue_after_giving_way`; it keeps its order to go in, so it queues again behind.
     fn give_way(&mut self, k: usize, output: UnitKind, trainee: UnitId) {
         let queue: Vec<(UnitId, UnitKind)> = self.buildings[k]
             .queue
@@ -291,9 +408,14 @@ impl GameMap {
         let Some(order) = queue_after_giving_way(&queue, output) else {
             return;
         };
-        let (id, door) = (self.buildings[k].id, self.buildings[k].door());
-        self.buildings[k].queue = order;
+        let b = &mut self.buildings[k];
+        let (id, door, site) = (b.id, b.door(), (b.x, b.z));
+        b.queue = order;
+        b.admit_gate = self.balance.ticks(self.balance.training.left_gap) as u8;
         self.send_out(id, door, |u| u.id == trainee);
+        if let Some(u) = self.unit_mut(trainee) {
+            u.enqueue(Order::Enter { site });
+        }
     }
 
     /// The first `n` spots of `b`'s queue, kept on the building: extended from the last one found, all found again
@@ -366,8 +488,9 @@ impl GameMap {
             if let Some(t) = owner.tribe()
                 && self.tribes.controller(t) == Controller::Computer
             {
-                let pool = &mut self.tribe_state[t.as_usize()].mana;
-                pool.bank = (pool.bank + crate::mana::Mana(paid as u32)).min(crate::mana::MAX_MANA);
+                self.tribe_state[t.as_usize()]
+                    .mana
+                    .add(crate::mana::Mana(paid as u32));
             }
             let i = self.unit_index(trainee).unwrap();
             let gone = self.units.remove(i);
@@ -379,8 +502,11 @@ impl GameMap {
             let made = self.spawn(owner, output, (gone.x, gone.z));
             made.statuses.ghost = gone.statuses.ghost;
             made.inside = Some(Inside { building: id, door });
-            let (x, z) = spot.map_or(door, slots::spot_centre);
-            made.start(Order::MoveTo { x, z });
+            made.take_chain_of(&gone);
+            if made.queued().is_empty() {
+                let (x, z) = spot.map_or(door, slots::spot_centre);
+                made.start(Order::MoveTo { x, z });
+            }
         }
     }
 }
@@ -526,6 +652,82 @@ mod tests {
                 map.units_inside(id).next().map(|u| u.id) == Some(brave)
             })
             .expect("the warrior went out and the brave in");
+        (0..100)
+            .find(|_| {
+                map.tick();
+                map.buildings[hut].queue == [first]
+            })
+            .expect("the warrior queues again");
+        (0..1000)
+            .find(|_| {
+                map.tick();
+                let p = map.buildings[hut].production.as_mut().unwrap();
+                p.stored = p.cost;
+                map.units_inside(id).any(|u| u.id == first)
+            })
+            .expect("back in once the brave is trained");
+        assert!(map.unit(brave).is_none(), "a warrior by then");
+    }
+
+    #[test]
+    fn two_reaching_the_door_together_the_second_goes_to_the_back_of_the_queue() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let (id, door) = (map.buildings[hut].id, map.buildings[hut].door());
+        let [a, b] = [0, 1].map(|_| map.spawn(TribeId::Blue, UnitKind::Brave, door).id);
+        for c in map.enter_orders(TribeId::Blue, &[a, b], hut) {
+            map.apply(&c);
+        }
+        (0..10)
+            .find(|_| {
+                map.tick();
+                map.units_inside(id).map(|u| u.id).eq([a]) && map.buildings[hut].queue == [b]
+            })
+            .expect("the first in, the second queued");
+        assert!(map.buildings[hut].admitted.is_empty());
+    }
+
+    #[test]
+    fn the_head_is_let_in_while_someone_still_walks_in_and_goes_to_the_back() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let door = map.buildings[hut].door();
+        let ids: Vec<UnitId> = (0..4)
+            .map(|_| map.spawn(TribeId::Blue, UnitKind::Brave, door).id)
+            .collect();
+        for c in map.enter_orders(TribeId::Blue, &ids, hut) {
+            map.apply(&c);
+        }
+        (0..10)
+            .find(|_| {
+                map.tick();
+                map.buildings[hut].queue == ids[1..]
+            })
+            .expect("queued");
+        let id = map.buildings[hut].id;
+        // The first one held in the doorway, still walking in.
+        let hold = |map: &mut GameMap| {
+            let u = map.unit_mut(ids[0]).unwrap();
+            (u.x, u.z) = door;
+            u.action = Action::Entering {
+                to: (door.0, door.1.wrapping_add(4096)),
+            };
+        };
+        (0..60)
+            .find(|_| {
+                hold(&mut map);
+                map.tick();
+                map.buildings[hut].admitted == [ids[1]]
+            })
+            .expect("let in though the first is not inside yet");
+        assert_eq!(map.inside_and_entering(id), (0, 1));
+        (0..60)
+            .find(|_| {
+                hold(&mut map);
+                map.tick();
+                map.buildings[hut].queue.last() == Some(&ids[1])
+            })
+            .expect("behind the others");
     }
 
     #[test]
@@ -541,7 +743,11 @@ mod tests {
         let bank = map.tribe_state[0].mana.bank;
         map.tick();
         assert!(map.unit(brave).is_none(), "trained");
-        assert!(map.tribe_state[0].mana.bank.0 >= bank.0 + cost as u32);
+        let now = map.tribe_state[0].mana.bank;
+        assert!(
+            now.0 + 100 >= bank.0 + cost as u32,
+            "less a turn's share to the spells: {bank:?} + {cost} -> {now:?}"
+        );
     }
 
     #[test]
@@ -596,6 +802,113 @@ mod tests {
                     .is_some_and(|u| u.inside.is_none() && u.action == Action::Idle)
             })
             .expect("walks out by the door, then off it");
+    }
+
+    #[test]
+    fn a_queue_moves_up_as_a_ripple_two_turns_per_rank() {
+        let ids: Vec<UnitId> = (1..=4).map(UnitId::from_raw).collect();
+        let mut ranks = move_up(&[], &ids);
+        let at = |ranks: &[Rank]| ranks.iter().map(|r| r.rank).collect::<Vec<_>>();
+        assert_eq!(at(&ranks), [0, 1, 2, 3]);
+        let mut turns = Vec::new();
+        for _ in 0..8 {
+            ranks = move_up(&ranks, &ids[1..]);
+            turns.push(at(&ranks));
+        }
+        assert_eq!(turns[1], [1, 2, 3], "nobody moves at once");
+        assert_eq!(turns[2], [0, 2, 3]);
+        assert_eq!(turns[4], [0, 1, 3]);
+        assert_eq!(turns[6], [0, 1, 2]);
+        let swapped = move_up(&ranks, &[ids[2], ids[1], ids[3], ids[0]]);
+        assert_eq!(
+            at(&swapped),
+            [0, 1, 2, 3],
+            "places swapped, one joining the end"
+        );
+        assert_eq!(swapped[0].unit, ids[2]);
+    }
+
+    #[test]
+    fn a_trainee_keeps_its_chained_orders_for_the_warrior_it_becomes() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let brave = send_brave(&mut map, hut);
+        let (x, z) = map.buildings[hut].door();
+        let to = (x.wrapping_add(3 * 512), z);
+        map.apply(&crate::command::Command::QueueOrder {
+            player: TribeId::Blue,
+            unit: brave,
+            order: Order::MoveTo { x: to.0, z: to.1 },
+        });
+        for _ in 0..40 {
+            map.tick();
+        }
+        let training = map.unit(brave).unwrap();
+        assert!(training.inside.is_some() && training.queued().len() == 1);
+        let p = map.buildings[hut].production.as_mut().unwrap();
+        p.stored = p.cost;
+        map.tick();
+        let made = map.units.last().unwrap().id;
+        (0..300)
+            .find(|_| {
+                map.tick();
+                let u = map.unit(made).unwrap();
+                u.inside.is_none() && u.action == Action::Idle
+            })
+            .expect("out and there");
+        let u = map.unit(made).unwrap();
+        assert!(
+            crate::firebolt::in_reach((u.x, u.z), to, 512),
+            "{:?}",
+            (u.x, u.z)
+        );
+    }
+
+    #[test]
+    fn a_damaged_hut_sends_its_trainee_out_and_ends_its_queue() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let id = map.buildings[hut].id;
+        let brave = send_brave(&mut map, hut);
+        let next = map
+            .units
+            .iter()
+            .find(|u| {
+                u.owner == Owner::Tribe(TribeId::Blue)
+                    && u.kind == UnitKind::Brave
+                    && u.inside.is_none()
+                    && u.campfire().is_none()
+            })
+            .unwrap()
+            .id;
+        for c in map.enter_orders(TribeId::Blue, &[next], hut) {
+            map.apply(&c);
+        }
+        (0..800)
+            .find(|_| {
+                map.buildings[hut].production.as_mut().unwrap().stored = 0;
+                map.tick();
+                map.buildings[hut].queue == [next]
+            })
+            .expect("queued");
+        map.buildings[hut].used -= 1;
+        map.tick();
+        assert!(map.buildings[hut].queue.is_empty());
+        assert!(!matches!(
+            map.unit(next).unwrap().action,
+            Action::Queuing { .. }
+        ));
+        (0..200)
+            .find(|_| {
+                map.tick();
+                map.unit(brave)
+                    .unwrap()
+                    .inside
+                    .is_none_or(|i| i.building != id)
+                    || map.unit(brave).unwrap().work == Some(id)
+            })
+            .expect("out, still a brave");
+        assert_eq!(map.unit(brave).unwrap().kind, UnitKind::Brave);
     }
 
     #[test]
@@ -779,6 +1092,10 @@ mod tests {
             map.apply(&c);
         }
         (0..1500).for_each(|_| _ = map.tick());
+        for _ in 0..300 {
+            map.buildings[hut].admit_gate = 16; // nobody let in: the ripple reaches the end
+            map.tick();
+        }
         let b = &map.buildings[hut];
         assert!(b.queue.len() > 60, "a long queue: {}", b.queue.len());
         let spots = map.queue_spots(b, b.queue.len());

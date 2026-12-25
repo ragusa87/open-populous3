@@ -78,7 +78,12 @@ on.
   once, it is drawn on an arc from where it stood to its seat. Getting off too (`Action::Alighting`): on the ground
   at once, drawn jumping down from the vehicle.
 - Anyone aboard drives: a move order to a passenger (or to a shaman aboard) sends its vehicle there
-  (`order_aboard`), a stop stops it, other orders are ignored until they get off. `Command::MoveVehicle` does the
+  (`order_aboard`) and keeps him aboard to the end, a stop stops it; an attack is fought from the vehicle by a
+  firewarrior, any other rider holds it (`Unit::riding_to`) while the vehicle takes him towards the target
+  (`tend_riders`): off a balloon within `RIDER_OFF` (1040) of it on both axes, off a boat once it stops by the
+  shore, then he attacks on foot (rev/vehicles.md "Vehicle passengers given an order", corrected [exe, live]; ours
+  leaves out the seat swap that makes the rider with an order the driver). Other orders are ignored until they get
+  off. `Command::MoveVehicle` does the
   same for a manned vehicle of the player; `GameMap::move_orders` turns a move of a selection into one per vehicle
   plus the walkers' `dispatch`. A point the vehicle cannot reach sends it to the nearest it can
   (`nearest_reachable`, `closest_point_in_cell`): a boat to the shore nearest a point inland.
@@ -91,51 +96,51 @@ on.
   moving it (`GameMap::gets_off_at`, through
   `move_orders`); anywhere else, or while it moves, the click sends the vehicle there.
 - A passenger is out of reach of blasts, lightning, bolts, spotting and challenges (`Unit::in_the_open`); a
-  balloon's people stand at its altitude (`GameMap::altitude`), so a shaman casts farther from one. The headcount
+  passenger stands at its vehicle's altitude plus its seat's height, a boat's 48, a balloon's 60
+(`GameMap::altitude`, `Vehicle::seat_height`; rev/vehicles.md "Vehicle huts: crew and wood trips", "Her height
+aboard" [exe, live]), so a shaman casts, and a firewarrior shoots, farther from a balloon [ours: no easing while
+climbing in, and the balloon's bobbing left out]. The headcount
   counts them In boat / In balloon.
-- A shaman aboard casting out of range is carried there (`GameMap::walk_to_cast`, `Unit::ride_to_cast`): her
-  vehicle goes towards the target (a balloon anywhere, a boat as near as the sea lets it), and she casts as soon
-  as it is within her range (from a balloon's altitude, farther); a vehicle stopped short gives it up.
+- A shaman aboard casting out of range is carried towards the target by her vehicle, any tribe's alike
+  (`GameMap::walk_to_cast`, `Unit::ride_to_cast`; rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]), and
+  casts as soon as she is within her range (from a balloon's altitude, farther); a vehicle stopped short is sent on
+  (`ride_on_to_cast`). A boat stops just off the target's shore (measured on level 18); when it cannot get any
+  closer she gets off and walks on to cast [guess: the original's rider drives it onto the shore and lands there].
+  She casts nothing while she takes her seat (the 7
+  turns of her own boarding, ours for the seat animation's countdown).
 - Aboard, the shaman cannot cast a land bridge (it starts at her feet; `GameMap::can_cast`, the cursor shows it
-  invalid), unless the player is a god (`shaman_omni`: it starts at the view). Other spells: all allowed for now.
+  invalid), unless the player is a god (`shaman_omni`: it starts at the view). Every other spell can be cast from there [exe].
 
 ## Vehicle huts (done in game-core)
 A boat hut makes boats, an airship hut balloons (`VehicleKind::made_by`). Built with wood like any building; then
 [ours, from the player's description - the original's way is now traced, rev/vehicles.md "Vehicle huts: how
 the hut itself produces a vehicle", [units backlog](../todo/units.md)]:
 - Braves sent into a built vehicle hut (`Order::Enter`, `GameMap::join_crew`) join its crew (`work`), up to
-  `VehicleKind::crew` [player]: 4 for a boat hut, 6 for an airship hut (superseding an earlier, hedged
-  player recollection of 2/6-unsure, and the "generic 6-slot occupant field" guess this file used to carry -
-  still not independently traced from the exe, so a live check remains open; the trace reads the occupant array as
-  the generic 6-slot building field, while another traced row gives up to ~20 on the same field for training
-  buildings, unresolved). Others walk to its door.
+  `VehicleKind::crew` [player]: 4 for a boat hut, 6 for an airship hut [exe, same section]. Others walk to its door.
   The crew fetches wood to its pile (`Building::stock`) like for a site, until the pile and the wood on the way
   reach the vehicle's cost: 4 pieces for a boat, 3 for a balloon (`WOOD_VEHICLE_BOAT1` / `_AIRSHIP_1` of
   constant.dat, 400 / 300, a piece being 100) - matches a [player] recollection of the same two numbers.
   Otherwise they work inside.
-- With the wood there, each crew member inside adds a turn of work (`Building::launch`, a `Launch`) up to
-  `LAUNCH_WORK` 1200 [a guess, and likely the wrong SHAPE too: the original's own hut accumulator compares
-  directly against the same wood-cost table this file already cites (600/1000 exe default, the wood cost above
-  in exe units), with no separate "work" layer found on top of wood delivery - the real mechanism may just be
-  wood delivery alone, same primitive as ordinary construction, not an added per-crew-member work timer]. No free
-  vehicle when the hut itself finishes going up [player, corrects an earlier player guess that there was one]:
-  every vehicle, including the first, is crewed and paid for in wood the same way. Done: the wood is spent and
-  the vehicle comes out, its owner the hut's, heading away from the hut, with the first of the crew inside
-  (lowest id) aboard, out of the crew (`work` cleared) - matches a [player] description of one brave "borrowed"
-  to drive it off. The other crew members keep working (`work` still set): once more wood reaches the hut's
-  pile they build the next vehicle the same way, on and on until none of them are left assigned
-  [player; already how `GameMap::work`/`crew_step` behaves - every free assigned brave keeps fetching and
-  building for as long as `work` is set, with no separate "last vehicle" state, so no code change was needed
-  for this one].
+- Of a crew settled inside, one more goes for a piece each turn while less than half of them (rounded up) are gone, a
+  lone one after 80 turns (`sends_for_wood`, `Building::crew_wait`; rev/vehicles.md "Vehicle huts: crew and wood
+  trips" [exe]). No other work: with the wood on the pile and someone idle inside, the wood is spent and the
+  vehicle comes out, its owner the hut's, heading away from the hut, with the first of the crew inside (lowest id)
+  aboard, out of the crew (`work` cleared). The first vehicle costs the same as the others [player]. A human's crew
+  goes on with the next one, a computer tribe's hut lets everyone go after each vehicle [exe].
   A boat goes on the open sea nearest the jetty side (local +z) within `LAUNCH_SEARCH` 4 cells, and waits, done,
   while there is none; a balloon just past that side.
-- The hut's tooltip: its crew in the people row, the vehicle's wood in the wood row (`occupancy`), the work in the
-  bar (`GameMap::launch_progress`). Mana: none; the traced hut code never references mana, so making a vehicle
+- The hut's tooltip: its crew in the people row, the vehicle's wood in the wood row (`occupancy`), and the wood
+  towards the vehicle in the bar (`GameMap::launch_progress`). Mana: none; the traced hut code never references mana, so making a vehicle
   is wood-only [exe, matches a player recollection].
-- Traced, not followed yet [exe]: the per-hut accumulator is compared against the vehicle's own wood cost (600 for
-  either boat hut, 1000 for either airship hut, the exe defaults); what increments it per turn was not found. The
-  vehicle appears at a per-type, door-relative offset point near the hut, gated on a clearance check, not by a
-  search for the nearest water (ours: `LAUNCH_SEARCH`). The door queue (types 13-16) is untraced.
+- Idle crew [exe] (`GameMap::crew_step`, `mill_about`): once a member has been in, he walks to a random point `CREW_AROUND`
+  (128) from the hut's crew point (`work::crew_point`: its walk-in point moved 512 along its facing, away from the
+  door, for a boat hut, 1280 a quarter turn off it for a balloon hut; rev/vehicles.md "Vehicle huts: crew and wood
+  trips"), stands 16-47 turns, and goes to
+  the next; he is still in the crew, sent
+  for wood or put in the vehicle from there. Back with wood he waits 8 turns at the door before putting it down.
+- The costs are the file's [exe]: `constant.dat`'s 400 / 300 replace the exe's 600 / 1000 for the boat and airship
+  huts of the build panel; only the unused second hut types keep the exe's. Not followed yet [exe]: the vehicle's
+  door-relative spawn point (ours: `LAUNCH_SEARCH`).
 
 ## In the turn
 `GameMap::tend_vehicles`, after the coordinators and before healing and the units (architecture.md "The tick"):

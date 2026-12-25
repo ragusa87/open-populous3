@@ -2,7 +2,7 @@
 //! pending discovery (`game_core::discovery`) flies from the vault to its panel button, from its start turn to the
 //! turn it lands. The exe counts drawn frames; ours spreads its frames over the flight's turns, on `SimNow`, so it
 //! stops while paused and arrives on the landing turn.
-//! A spell: its panel glyph flies to the middle of the view growing to 8× and turning, then onto its tile. A building:
+//! A spell: its reward glyph (`hud::spells::reward_glyph`, untinted) flies to the middle of the view growing to 8× and turning, then onto its tile. A building:
 //! `discovery_building`.
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};

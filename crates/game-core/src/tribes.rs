@@ -143,7 +143,7 @@ pub struct Tribe {
 }
 
 /// One tribe slot's own resources, by owner whether it plays or not (`GameMap::tribe_state`): its mana (ticked with
-/// its spells), its spells (an original level's `SpellBook::from_level`, the same for every player; `demo` on
+/// its spells), its spells (an original level's `SpellBook::from_level`, a computer's `SpellBook::from_cpatr`; `demo` on
 /// generated maps and levels without a header, `sandbox` in the sandboxes) and its buildings (`BuildBook::from_level`,
 /// all available elsewhere).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -170,13 +170,6 @@ impl TribeState {
             casts: Default::default(),
             out: None,
         }
-    }
-
-    /// The player's start on an original level (rev/economy.md "Start"): every spell at no charge, `start` poured
-    /// as income, so the first distribution charges them (a Blast alone: `start / cost`, capped at its max).
-    pub fn start_on_mana(&mut self, start: crate::mana::Mana) {
-        self.spells.empty();
-        self.mana.add(start);
     }
 
     /// Our own maps' default: `SpellBook::demo`, every building available.
@@ -298,6 +291,13 @@ impl Tribes {
             return false;
         };
         self.allies[a.as_usize()] & (1 << b.as_u8()) != 0
+    }
+
+    /// `other` is on `actor`'s side as `actor` sees it, by its own mask alone: its people, or a tribe it declared an
+    /// ally, whether or not that one did the same (rev/combat.md "Auto-attack").
+    pub fn friendly(&self, actor: impl Into<Owner>, other: impl Into<Owner>) -> bool {
+        let (actor, other) = (actor.into(), other.into());
+        actor == other || self.allied(actor, other)
     }
 
     /// `a` and `b` are on the same side: the same owner, or allied either way.
@@ -431,9 +431,12 @@ mod tests {
             s.stats.max_charges = 4;
         });
         t.spells.fill();
-        t.start_on_mana(Mana(30_000));
+        t.spells.empty();
+        t.mana.add(Mana(30_000));
         assert_eq!(blast(&t), 0);
-        t.mana.distribute(&mut t.spells, &mut [], Controller::Human);
+        let every = crate::balance::Balance::ours().income.update_every;
+        t.mana
+            .distribute(&mut t.spells, &mut [], Controller::Human, every);
         assert_eq!(blast(&t), 3, "30 000 / 10 000, not the max of 4");
     }
 
@@ -525,6 +528,7 @@ mod tests {
         };
         assert!(t.allied(BLUE, RED) && !t.allied(RED, BLUE));
         assert!(t.same_team(BLUE, RED) && t.same_team(RED, BLUE));
+        assert!(t.friendly(BLUE, RED) && !t.friendly(RED, BLUE), "one way");
     }
 
     #[test]

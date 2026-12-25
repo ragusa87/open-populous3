@@ -18,13 +18,10 @@
 //!   glowing over a crater that doesn't exist yet, before shaping even ends) read worse than nothing.
 //! - Once shaping ends (`SHAPING_TURNS`), a `lava` flow is spawned over the crater's own cells (`lava::flowing`,
 //!   its own growth/fade/ash lifecycle, up to 208 turns).
-//! - `FIREBALLS` (28, "about 22 small and 6 big": mechanically identical here, the split is visual only and not
-//!   given a damage difference) land one `panicking_blast` at a time at random points in the 6×6 area, spread
-//!   evenly (ceiling division) over `FIREBALL_START`-`FIREBALL_END` (cast turns 115-150: rev/fire.md
-//!   "Volcano rocks", `ebp` in `[0x23,0x46]` + the 80-turn offset) — overlapping but not identical to the rocks'
-//!   own 105-130 window below, and starting while the cone is still rising (before `SHAPING_TURNS`). A pure
-//!   scheduler for its own sub-effects from here on, same spirit as Firestorm's (docs/plans/spells.md
-//!   "Firestorm"); both the lava and every fireball outlive the controller itself once it ends.
+//! - On cast turns `FIREBALL_START`-`FIREBALL_END` (115-150: overlapping but not matching the rocks' own 105-130
+//!   window below, and starting while the cone is still rising), it throws fireballs (`throw`, `volcano_fireball`):
+//!   some 31 small and 9 big ones over the 36 turns, a random count. Both the lava and every fireball outlive the
+//!   controller itself once it ends.
 //!
 //! The 26 decorative rocks (rev/fire.md "Volcano rocks"), turns 105-130, are drawn client-side only: no
 //! effect spawned, no damage, nothing for the simulation to do.
@@ -37,6 +34,7 @@ use crate::terrain::{DirtyRect, Heightmap, MAX_HEIGHT};
 use crate::time::{Countdown, Ticks};
 use crate::tribes::Owner;
 use crate::unit::cell_of;
+use crate::volcano_fireball::VolcanoFireball;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 pub const RUMBLE_TURNS: u32 = 80;
@@ -51,8 +49,6 @@ pub const RIM_RADIUS_CELLS: f32 = 2.5;
 pub const SLOPE_RADIUS_CELLS: f32 = 5.0;
 /// The crater's own floor (a guess, not given a number: mirrors `MAX_HEIGHT`, the rim's own absolute extreme).
 pub const CRATER_FLOOR: u16 = 0;
-/// "about 22 small and 6 big fireballs": 28 total, not mechanically distinguished (see module doc).
-pub const FIREBALLS: u32 = 22 + 6;
 /// Cast turns 115-150 (`ebp` 35-70 + 80, rev/fire.md "Volcano rocks"): overlaps but does not match the
 /// rocks' own 105-130 window (`volcano_rocks.rs` [client]).
 pub const FIREBALL_START: u32 = 115;
@@ -61,6 +57,9 @@ const _: () = assert!(
     FIREBALL_START < SHAPING_TURNS,
     "fireballs begin while the cone is still rising"
 );
+/// How far from the centre a fireball sets off, world units, at most; how much higher a big one does.
+pub const LAUNCH_REACH: u32 = 255;
+pub const BIG_LAUNCH_HEIGHT: i32 = 100;
 /// How far the pre-eruption rumble (`ground_shake`) is felt (a guess, untraced: roughly twice `DESTROY_AREA_CELLS`).
 pub const SHAKE_RADIUS_CELLS: f32 = 6.0;
 /// How many turns into the rise `reshaping`'s own sparkle keeps twinkling (`sparkles::SparkleView`), on top of the
@@ -79,8 +78,6 @@ pub struct Volcano {
     turn: u32,
     /// Whether the turn-110 destruction has already happened.
     destroyed: bool,
-    /// Fireballs spawned so far, towards `FIREBALLS`.
-    fireballs: u32,
 }
 
 /// Cast by tribe `owner` at `at` (world units).
@@ -91,7 +88,6 @@ pub fn effect(owner: impl Into<Owner>, at: (u16, u16), terrain: &Heightmap) -> E
         ground,
         turn: 0,
         destroyed: false,
-        fireballs: 0,
     };
     Effect::new(
         owner,
@@ -131,19 +127,29 @@ impl Volcano {
             )));
         }
         if (FIREBALL_START..=FIREBALL_END).contains(&self.turn) {
-            let ticks_left = (FIREBALL_END - self.turn + 1).max(1);
-            let remaining = FIREBALLS - self.fireballs;
-            let now = remaining.div_ceil(ticks_left).min(remaining);
-            for _ in 0..now {
-                let landing = random_point_in_area(cell, DESTROY_AREA_CELLS, size, rng);
-                events.push(WorldEvent::SpawnEffect(crate::panicking_blast::effect(
-                    owner, landing,
-                )));
-                self.fireballs += 1;
-            }
+            events.extend(self.throw(at, owner, rng));
         }
         self.turn += 1;
         events
+    }
+
+    /// One turn's fireballs, all from one launch point near the centre at the ground's height when cast: 1 turn in 4 a
+    /// burst of 0 to 7 small ones, 1 in 4 a big one, else none (rev/fire.md "Volcano fireballs").
+    fn throw(&self, at: (u16, u16), owner: Owner, rng: &mut Lcg) -> Vec<WorldEvent> {
+        let heading = crate::angle::Angle::new(rng.next_u32() % crate::angle::TURN);
+        let (dx, dz) = crate::steer::step(heading, (rng.next_u32() % LAUNCH_REACH) as i32);
+        let from = (at.0.wrapping_add(dx as u16), at.1.wrapping_add(dz as u16));
+        let (count, big) = match rng.next_u32() % 8 {
+            0 | 1 => (rng.next_u32() % 8, false),
+            2 | 3 => (1, true),
+            _ => (0, false),
+        };
+        let height = self.ground as i32 + if big { BIG_LAUNCH_HEIGHT } else { 0 };
+        (0..count)
+            .map(|_| {
+                WorldEvent::ThrowFireball(VolcanoFireball::thrown(owner, big, from, height, rng))
+            })
+            .collect()
     }
 
     /// The cone's height points (cells, unwrapped) not yet at their target on `terrain`, from the moment it's cast
@@ -205,8 +211,8 @@ fn destroy_and_ignite(cell: Cell, owner: Owner, world: &GameMap, size: i32) -> V
     events
 }
 
-/// A random world point in a random cell of the `radius_cells` square around `cell` (wrapped). Shared with
-/// Firestorm (`crate::firestorm`), whose fireballs land the same way over its own target area.
+/// A random world point in a random cell of the `radius_cells` square around `cell` (wrapped): where Firestorm's
+/// fireballs land (`crate::firestorm`).
 pub(crate) fn random_point_in_area(
     cell: Cell,
     radius_cells: i32,
@@ -363,7 +369,6 @@ mod tests {
             ground: 500,
             turn: 0,
             destroyed: false,
-            fireballs: 0,
         };
         let first = volcano.ground_shake().unwrap().intensity;
         volcano.turn = RUMBLE_TURNS - 1;
@@ -383,7 +388,6 @@ mod tests {
             ground: 500,
             turn: 0,
             destroyed: false,
-            fireballs: 0,
         };
         let terrain = map.terrain.clone();
         assert!(
@@ -490,37 +494,33 @@ mod tests {
     }
 
     #[test]
-    fn schedules_all_28_fireballs_over_the_115_150_window() {
-        // Each fireball is its own short-lived `PanickingBlast` (3 turns), so counting what's still alive in
-        // `map.effects` at one moment undercounts them; drive the controller directly and sum every spawn instead.
+    fn throws_about_31_small_and_9_big_fireballs_over_turns_115_to_150_only() {
         let map = bare();
-        let mut volcano = Volcano {
-            ground: 500,
-            turn: FIREBALL_START,
-            destroyed: true,
-            fireballs: 0,
-        };
-        let mut rng = map.rng;
-        let mut spawned = 0;
-        for _ in FIREBALL_START..=FIREBALL_END {
-            let events = volcano.turn(AT, Owner::Tribe(TribeId::Blue), &map, &mut rng);
-            spawned += events.iter().filter(|e| matches!(e, WorldEvent::SpawnEffect(eff) if matches!(eff.kind, EffectKind::PanickingBlast(_)))).count();
+        let mut rng = Lcg(5);
+        let (mut small, mut big) = (0, 0);
+        const CASTS: usize = 200;
+        for _ in 0..CASTS {
+            let mut volcano = Volcano {
+                ground: 500,
+                turn: 100,
+                destroyed: true,
+            };
+            for turn in 100..TOTAL_TURNS {
+                let events = volcano.turn(AT, Owner::Tribe(TribeId::Blue), &map, &mut rng);
+                for e in &events {
+                    if let WorldEvent::ThrowFireball(b) = e {
+                        assert!((FIREBALL_START..=FIREBALL_END).contains(&turn), "{turn}");
+                        assert_eq!(b.height, if b.big { 600 } else { 500 });
+                        if b.big { big += 1 } else { small += 1 }
+                    }
+                }
+            }
         }
-        assert_eq!(spawned as u32, FIREBALLS);
-    }
-
-    #[test]
-    fn fireballs_start_before_shaping_ends_overlapping_but_not_matching_the_rocks_window() {
-        let map = bare();
-        let mut volcano = Volcano {
-            ground: 500,
-            turn: FIREBALL_START,
-            destroyed: true,
-            fireballs: 0,
-        };
-        let mut rng = map.rng;
-        let events = volcano.turn(AT, Owner::Tribe(TribeId::Blue), &map, &mut rng);
-        assert!(events.iter().any(|e| matches!(e, WorldEvent::SpawnEffect(eff) if matches!(eff.kind, EffectKind::PanickingBlast(_)))), "the first fireball lands right at FIREBALL_START");
+        let (small, big) = (small / CASTS, big / CASTS);
+        assert!(
+            (28..=34).contains(&small) && (8..=10).contains(&big),
+            "{small} {big}"
+        );
     }
 
     #[test]
@@ -533,8 +533,9 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Volcano { at },
+            on: None,
         });
-        map.run(crate::unit::CAST_RELEASE);
+        map.run_cast();
         assert!(
             map.effects
                 .entries()

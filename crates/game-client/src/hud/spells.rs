@@ -12,6 +12,7 @@
 //! charge, the shaman jumps).
 
 use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, TabContent};
+use crate::audio::{PlaySound, SoundCue};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
 use crate::ui_button::Interaction;
@@ -212,6 +213,19 @@ pub fn panel_glyph(kind: SpellKind) -> Option<usize> {
     }
 }
 
+/// The glyph a spell's discovery flies to its tile (`hfx0-0.dat`, rev/worship.md "Discovery cinematic: the reward
+/// flies to the panel" [exe]): models 1-17 at 1057-1073, Armageddon (18) the small "?" 1056, Magical Shield 414,
+/// Bloodlust 415, Teleport 1074; drawn in its own colours, untinted.
+pub fn reward_glyph(kind: SpellKind) -> usize {
+    match kind {
+        SpellKind::Armageddon => 1056,
+        SpellKind::MagicalShield => 414,
+        SpellKind::Bloodlust => 415,
+        SpellKind::Teleport => 1074,
+        k => 1056 + k.model() as usize,
+    }
+}
+
 /// The panel's "?" of a spell to discover (`hfx0-0.dat`; 1056 is the same, smaller), drawn as it is.
 pub const UNKNOWN_GLYPH: usize = 1055;
 
@@ -312,10 +326,16 @@ pub struct FlyingGlyphs<'w> {
 }
 
 impl FlyingGlyphs<'_> {
+    /// `hfx0-0.dat` sprite `index` from the install, and its size in pixels.
+    pub fn sprite(&mut self, index: usize) -> Option<(Handle<Image>, Vec2)> {
+        self.icons.sprite(index, &mut self.images)
+    }
+
     pub fn glyph(&mut self, kind: SpellKind) -> Option<(Handle<Image>, Color)> {
-        let original = panel_glyph(kind)
-            .and_then(|index| self.icons.sprite(index, &mut self.images))
-            .map(|g| (g.0, INK));
+        let original = self
+            .icons
+            .sprite(reward_glyph(kind), &mut self.images)
+            .map(|g| (g.0, Color::WHITE));
         original.or_else(|| {
             self.generated
                 .0
@@ -621,6 +641,7 @@ fn tile_clicks(
     map: Res<CurrentMap>,
     mut selected: ResMut<SelectedSpell>,
     mut blueprint: ResMut<crate::blueprint::Blueprint>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     let book = player_book(&map.0);
     for (interaction, tile) in &q {
@@ -628,6 +649,7 @@ fn tile_clicks(
         if *interaction == Interaction::Pressed && selectable(slot) {
             selected.0 = Some(slot.kind);
             blueprint.put_away();
+            sounds.write(PlaySound::flat(SoundCue::SpellButton));
         }
     }
 }
@@ -702,7 +724,7 @@ fn aim_and_cast(
     mut schedule: ResMut<crate::units::GameSchedule>,
     mut selected: ResMut<SelectedSpell>,
     mut look: ResMut<CursorLook>,
-    hovered: Res<crate::hover::Hovered>,
+    (hovered, mut sounds): (Res<crate::hover::Hovered>, MessageWriter<PlaySound>),
 ) {
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
@@ -747,10 +769,16 @@ fn aim_and_cast(
         valid: valid.is_some(),
     });
     if let (true, Some(spell)) = (mouse.just_pressed(MouseButton::Left), valid) {
+        let on = match hovered.0 {
+            Some(crate::hover::HoverTarget::Unit(id)) => Some(id),
+            _ => None,
+        };
         schedule.issue(Command::Cast {
             player: PLAYER,
             spell,
+            on,
         });
+        sounds.write(PlaySound::flat(SoundCue::Click));
         selected.0 = None;
         look.set_if_neq(CursorLook::Arrow);
     }
@@ -1131,6 +1159,16 @@ mod tests {
             .filter_map(|&k| panel_glyph(k))
             .collect();
         assert_eq!(glyphs, (1057..=1074).collect(), "1057-1074, each once");
+    }
+
+    #[test]
+    fn a_discovery_flies_the_reward_glyph_shield_and_bloodlust_their_own() {
+        assert_eq!(reward_glyph(SpellKind::Blast), 1058);
+        assert_eq!(reward_glyph(SpellKind::Convert), 1073);
+        assert_eq!(reward_glyph(SpellKind::Armageddon), 1056);
+        assert_eq!(reward_glyph(SpellKind::MagicalShield), 414);
+        assert_eq!(reward_glyph(SpellKind::Bloodlust), 415);
+        assert_eq!(reward_glyph(SpellKind::Teleport), 1074);
     }
 
     #[test]

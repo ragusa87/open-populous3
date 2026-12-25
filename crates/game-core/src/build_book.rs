@@ -42,7 +42,7 @@ pub struct BuildBook {
 }
 
 /// The panel kind a level model stands for: any hut size is the hut (built at size 1); others as is.
-fn panel_kind(model: u8) -> Option<BuildingKind> {
+pub(crate) fn panel_kind(model: u8) -> Option<BuildingKind> {
     let kind = match BuildingKind::from_model(model) {
         BuildingKind::Hut { .. } => BuildingKind::Hut { size: 1 },
         k => k,
@@ -51,7 +51,7 @@ fn panel_kind(model: u8) -> Option<BuildingKind> {
 }
 
 /// The header models that make `kind` available: hut 1, the boat and airship huts' first model.
-fn header_model(kind: BuildingKind) -> u8 {
+pub(crate) fn header_model(kind: BuildingKind) -> u8 {
     match kind {
         BuildingKind::Hut { .. } => 1,
         BuildingKind::DrumTower => 4,

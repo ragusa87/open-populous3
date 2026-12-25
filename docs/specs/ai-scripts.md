@@ -478,38 +478,44 @@ Internal names are Reincarnated's `CP_AT_TYPE_*` [lua]. States marked "-" have n
 their meaning only comes from their name.
 
 **Implementation status** (`crate::ai::state::bit_for`, `ai_script.rs`): every token in this table is parsed and
-stored as a per-tribe bit regardless (`NativeAi`'s own bitset, `ai_set_state`), but only `CONSTRUCT_BUILDING`,
-`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE`, `POPULATE_DRUM_TOWER`, `BUILD_VEHICLE`, `AUTO_ATTACK`, `PREACH`
-(`PREACH_AT_MARKER`) and `SHAMAN_GET_WILDS` (the get-wildmen task, `ai_marker::WildHunt`) are actually read by the
-current native engine (`ai_state` call sites). `FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK` and
-`SUPER_DEFEND` (`FIREWARRIOR_DEFEND`) are stored but never consumed - e.g. cpscr021 (level 7's red/yellow) turns
-on all of these at setup, none of which currently do anything beyond the bit flip ([todo/ai.md](../todo/ai.md); the
-generic native-AI scope note at `ai.rs`'s own module doc didn't break these out by name before).
+stored as a per-tribe bit (`NativeAi`'s own bitset, `ai_set_state`). Read by the native engine: `CONSTRUCT_BUILDING`,
+`FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `TRAIN_PEOPLE`, `POPULATE_DRUM_TOWER`,
+`DEFEND`, `DEFEND_BASE`, `PREACH`, `SUPER_DEFEND` (`FIREWARRIOR_DEFEND`), `BUILD_VEHICLE`, `FETCH_LOST_VEHICLE`,
+`FETCH_FAR_VEHICLE` and `AUTO_ATTACK`; `FETCH_LOST_PEOPLE` and `SABOTAGE` are not implemented.
+
+**The goal sweep** (`tend_native_ai`, `ai_sweep.rs`; rev/ai.md "The goal sweep's order" [exe]): every 64 turns a
+tribe, the base watch's spare defence first (`ai_spare_defence`), then construction, then ten goals in a rotating
+order (get wildmen, train, build vehicle, house a person, fetch lost people, fetch lost vehicle, fetch far vehicle,
+sabotage, populate drum tower, fetch wood at first), up to the first that acts; bringing new people back only when
+none did. Every goal asked counts one call; after each sweep one bubble pass moves a goal ahead of the one before
+it when asked strictly less often, so the least asked drift first. Not modelled: the 10 task slots (ours run
+whatever is asked).
 
 | Token | Internal | Effect when ON |
 |---|---|---|
 | 1028 | 0 `CONSTRUCT_BUILDING` | - (build the base: hut share `INT_ATTR_HOUSE_PERCENTAGE`, at most `MAX_BUILDINGS_ON_GO` at once) |
-| 1029 | 1 `FETCH_WOOD` | - |
+| 1029 | 1 `FETCH_WOOD` | [exe] native task 1: up to 2 braves cut wood at the nearest tree on a spiral and drop it as piles at a place; queued by a build site whose stage has not moved for about 200 turns (delivered to the site), and on the slow sweep while `EXTRA_WOOD_COLLECTION` is ON (delivered to the AI home point, trees within `SET_WOOD_COLLECTION_RADII`); at most 2 at once (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_wood.rs`): the same, 40 spiral cells a turn; the sweep's caller after housing, a stalled site's watched every turn (any stage change resets it, 200 turns); the party cuts a tree with wood or picks up a piece there, then walks to the destination and puts the load down there as idle braves do (`Order::CutTree`/`PickUp`, then a queued move) [ours: the original's drop order] |
 | 1030 | 2 `MED_MAN_GET_WILD_PEEPS` | shaman converts wildmen within `SET_BASE_RADIUS` of `SET_BASE_MARKER` (default: the reincarnation site, "we think"). [exe] It enables the native get-wildmen task (task 2), queued while a wildman exists on the map: the shaman, if at rest, walks to a target (`CONVERT_AT_MARKER`'s cell once, else a search round home, not traced), drifts to the densest wildmen and casts Convert in range (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)") |
-| 1031 | 3 `HOUSE_A_PERSON` | - |
+| 1031 | 3 `HOUSE_A_PERSON` | [exe] native task 3: on the slow sweep, the first homeless person at rest (not the shaman) is sent into the nearest small or medium hut within 10 cells, one with a single place left first (else a large or far hut); with none homeless, a lone occupant of a small or medium hut, or one in a large hut, is moved the same way (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_house.rs`, `ai_house_a_person`): the same on the native sweep after training, one person a sweep, sent in by `Order::Enter` (housed ones brought out first); not the braves-only global flag; independent of `tend_auto_housing`, the brave's own idle search |
 | 1032 | 4 `SEND_GHOSTS` | - |
-| 1033 | 5 `BRING_NEW_PEOPLE_BACK` | - |
+| 1033 | 5 `BRING_NEW_PEOPLE_BACK` | [exe] native task 5, the sweep's last resort: every freshly converted person (Convert spell or sermon) walks to the AI home point (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_converts.rs`): new converts carry `Unit::fresh`; the native sweep sends them home after construction, training and housing, clearing it; without the state, and for the player, `tend_converts` clears it after 256 idle turns, the person walking to its tribe's nearest drum tower door, or its site, when 16 or more cells away |
 | 1034 | 6 `TRAIN_PEOPLE` | - (train up to the `INT_ATTR_PREF_*_PEOPLE` counts, replacing losses) |
-| 1035 | 7 `POPULATE_DRUM_TOWER` | - ("filling a drum tower's garrison", a native task, rev/ai.md "Native AI"; rules not traced). Ours (`ai_garrison.rs`) [guess]: every 64 turns, one idle follower goes into each own finished drum tower with room, firewarriors first, then warriors, then preachers, the nearest of its kind |
+| 1035 | 7 `POPULATE_DRUM_TOWER` | [exe] native task 7: on the slow goal sweep, the first own drum tower that is empty, or (while the tribe has firewarriors) held by a non-firewarrior, gets the nearest firewarrior or preacher; a brave, warrior or spy inside is put out first; a tower held by a preacher or the shaman is left as it is; one tower at a time (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"). Ours (`ai_garrison.rs`, `ai_man_tower`): the same, as a goal of the native sweep (rev/ai.md "The goal sweep's order"), the nearest by the computer's worker pick (`ai_pick_one`, housed ones too, not from a training hut) |
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
 | 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`) and no get-wildmen task runs; the search restarts every 256 turns |
-| 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER`, and lets the AI send idle preachers to preach at random spots near home when `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 [exe] (native task 11, rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"). Ours (`GameMap::ai_preacher_patrol`): on the native sweep, before the spare defender (task 15, `ai_post_defender`), on a 1-in-2 roll, the preacher task 11 would take (first within 18 cells, else nearest) walks to a random plain-land cell within 24 cells of home (23 tries) [the radius term is not identified: 24, its value when 0]; the other half, the defender as before |
+| 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER`, and lets the AI send idle preachers to preach at random spots near home when `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 [exe] (native task 11, rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"). Ours (`GameMap::ai_preacher_patrol`): on the native sweep, the other half of the spare defender's roll (task 15, `ai_spare_defence`), the preacher task 11 would take (first within 9 cells, else nearest) walks to a random plain-land cell within twice its farthest building's distance of home (24 cells with none; 23 tries), never while an intruder is in its base watch |
 | 1040-1042 | 12-14 `BUILD_WALLS`, `SABOTAGE`, `SPELL_OFFENSIVE` | unused or one use |
-| 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts, see 1037 |
-| 1044 | 16 `BUILD_VEHICLE` | braves build boats or balloons at their huts. Ours (`ai_vehicles.rs`) [guess: no rule traced]: every 64 turns, each own finished vehicle hut is crewed with the nearest idle braves (`Order::Enter`, as a player's crew) while the tribe has fewer than 2 vehicles of its kind per such hut; at that count, or with the state off, its crew is sent out |
-| 1045-1047 | 17-19 `FETCH_LOST_PEOPLE`, `FETCH_LOST_VEHICLE`, `FETCH_FAR_VEHICLE` | - |
+| 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts. [exe] native task 15: on a quiet base-watch pass (task 9, so `DEFEND_BASE` must be ON) with `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0, half the time (the other half is the preacher of 1039), one warrior or firewarrior is posted on a guard ring at a random point near home inside the settlement area, while fewer than half of them stand on one (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_spare_defence`, `ai_post_defender`): the same gates and roll on the native sweep [guess: every 64 turns, ours has no separate base-watch pass]; the point is home plus a random offset of up to (settlement radius - `DEFENSE_RAD_INCR`) cells per axis (3 when that is 0), then the first of 23 spiral cells on plain walkable land inside the settlement area; the nearest free warrior or firewarrior (`ai_pick_one`, none from a building) stands guard there [ours: a one-point patrol for the guard ring order] |
+| 1044 | 16 `BUILD_VEHICLE` | [exe] native task 16: on the slow goal sweep, a random vehicle kind among those whose hut the tribe has and may build, with `PEOPLE_PER_BOAT`/`_BALLOON` non-zero and at most population / that value of its vehicles owned; its first empty finished hut is filled with the nearest braves, who go in; the hut then makes one vehicle and puts its crew out (rev/vehicles.md "Building vehicles: STATE_BUILD_VEHICLE (task 16)"). Ours (`ai_vehicles.rs`, `tend_ai_vehicle_huts`): the same, as a goal of the native sweep (rev/ai.md "The goal sweep's order"), the braves by the computer's worker pick (`ai_pick`), going in with `Order::Enter` as a player's crew; a hut whose kind is no longer wanted puts its crew out [ours] |
+| 1045-1047 | 17-19 `FETCH_LOST_PEOPLE`, `FETCH_LOST_VEHICLE`, `FETCH_FAR_VEHICLE` | [exe] switch native tasks 17, 18, 19 (rev/vehicles.md "The STATE_* bits are the native tasks' own switches"); 18 puts the person nearest home aboard an empty vehicle left away from home, 19 drives a crewed vehicle idle away from home back to the base, and both empty or prefer vehicles by `INT_ATTR_PREF_BOAT_DRIVERS`/`_BALLOON_DRIVERS` (rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)", "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)"). Ours (`ai_fetch.rs`): 17 not implemented. 18 (`tend_ai_fetch_lost`): a run starts as a goal of the native sweep (`ai_fetch_lost_vehicle`, rev/ai.md "The goal sweep's order") and takes the lost vehicles one after another (empty, resting, its own or an unallied tribe's, not parked by home: none of the 8 cells round it in the settlement area; of a class short of `PREF_*_DRIVERS` crews or not brought home by 19), each tried once a run: the person nearest home (`ai_pick_one`, any kind, housed too) boards it when he can walk straight to ring 2 of the spiral round it (a cell-by-cell step test, not a route; the ground only [guess]), else he boards a ferry: the first vehicle carrying someone of the tribe, at rest, free, with a seat left (none: it is skipped); aboard he drives it towards the lost vehicle and hops across within 568 on both axes (`GameMap::hop`), its crew staying aboard and it stopping there (rev/vehicles.md "The ferry trip" [exe]); he gives up if the ferry moves 10 half cells before he reaches it. Done once he is aboard the lost vehicle, at rest ashore, gone or after 600 turns (then stopped). 19 (`tend_ai_fetch_far`): every 16 turns ((tribe x 2 + turn + 3) & 15 == 0) the first vehicle at rest away from home with a driver of the tribe, not brought home or passed on, is driven back: a boat to 3 to 5 cells out of its boat hut's door side (the home point with no hut or more crewed boats than `PREF_BOAT_DRIVERS`, by `move_vehicle`'s own route [ours: the original's route waypoint not traced]) and marked brought home; a balloon to the first free cell of the 3 x 3 round the home point, emptied there (riders walk home) with more crewed balloons than `PREF_BALLOON_DRIVERS`; one within 10 cells of it is passed on (emptied at once in that case) |
 | 1048 | 20 `AUTO_ATTACK` | `ATTACK` does nothing while this is OFF |
 | 1049 | 21 `MED_MAN_DEFEND` | spelled `STATE_SHAMAN_DEFEND`, refused by the compiler |
 | 1050, 1051 | 22 `FLATTEN_BASE`, 23 `BUILD_OUTER_DEFENCES` | - |
 
 Internal states 24-28 (`GUARD_AT_MARKER`, `SEND_ALL_TO_MARKER`, `PRAY_AT_HEAD`, `BOAT_PATROL`, `DEFEND_SHAMEN`)
-have no token: these are NOT extra bits of the `STATE_*` flags word above (that word only ever covers bits 0-23,
+have no token [exe: for 0-20 the internal number IS the native task the bit switches, rev/vehicles.md "The
+STATE_* bits are the native tasks' own switches"]: these are NOT extra bits of the `STATE_*` flags word above (that word only ever covers bits 0-23,
 one per `DO STATE_x ON|OFF` token) but a completely separate numbering space, the native AI's own internal
 task-queue type ids, which merely happen to share digits 24-28 [exe] (rev/ai.md "Native AI"). Each has
 its own dedicated `DO` command that enqueues that exact task type directly, with no `STATE_*` flags-word write at
@@ -566,8 +572,12 @@ Other ON/OFF switches:
     used by `cpscr010`'s own threshold below) are backed too (`ScriptEnv::color_headcount`).
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
 - No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
-  `TURN_PUSH`. The last three are now traced (rev/ai.md "Global idle and push switches"): each sets (OFF) or clears
-  (ON) one bit of a single game-wide flag word, for every tribe at once, computer tribes included.
+  `TURN_PUSH`. `SET_AUTO_BUILD`, `SET_AUTO_HOUSE` and `TURN_PUSH` are now traced (rev/ai.md "Global idle and push
+  switches"): each sets (OFF) or clears (ON) one bit of a single game-wide flag word, for every tribe at once,
+  computer tribes included. `EXTRA_WOOD_COLLECTION` [exe] is per tribe instead (ON sets `tribe+0x596` bit
+  0x20000, OFF clears it): it lets the native sweep send wood parties to the AI home point (task 1, needs
+  `STATE_FETCH_WOOD` too; rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"); ours:
+  `ai_wood::Wood::extra`.
   `TURN_PUSH OFF` stops all pushing in fights (`GameMap::no_push`, combat.md "Challenge"), as ours does.
   `SET_AUTO_BUILD OFF` stops every idle brave of every tribe joining a plan on its own (huts-and-training.md
   rule 8); `SET_AUTO_HOUSE OFF` stops every hut's door pull (rule 3). Neither touches a computer tribe's own
@@ -587,7 +597,12 @@ Other ON/OFF switches:
     alone.
   - Sequence: the force gathers at the reincarnation site, or at the main drum tower if
     `SET_DRUM_TOWER_POS` was used, unless `INT_ATTR_DONT_GROUP_AT_DT` is set. It leaves, regroups at `m1`
-    because units walk at different speeds, then attacks.
+    because units walk at different speeds, then attacks. [exe] The task recruits, one type per tick, each type's
+    share of `num`, the nearest people first, then any type for the rest, and sets off as soon as anyone was
+    recruited, not once the full number is met (a smaller force attacks sooner); no test of
+    `INT_ATTR_DONT_GROUP_AT_DT` was found in the gathering. The group then moves together, the stragglers are
+    re-ordered until it has regrouped, and only then do the attack orders go out (rev/ai.md "ATTACK,
+    PUT_PERSON_IN_DT and the vehicle tasks").
   - `target_type`:
     - `ATTACK_MARKER`: `model` is a marker index, and the force fights whatever is there. **Implemented**
       (`ai::AttackGoal::Marker`, `GameMap::ai_attack_target`): our own reading of "whatever is there" is the
@@ -595,20 +610,53 @@ Other ON/OFF switches:
     - `ATTACK_BUILDING`: `model` is a building, or `INT_NO_SPECIFIC_BUILDING` for the nearest one. The force
       fights the occupants, then dismantles the building.
     - `ATTACK_PERSON`: in practice always the enemy shaman (`INT_TARGET_SHAMAN`).
-  - `damage` is 0..999: how much damage to deal before withdrawing. 999 means to the death.
+  - `damage` is 0..999: how much damage to deal before withdrawing. 999 means to the death. [exe] It is a kill
+    score, not hit points: each person killed by a member of the force (melee or firewarrior shot) adds
+    its type's value (brave 1, warrior, preacher and spy 2, firewarrior 3, shaman 5, wildman 0), and the force
+    retreats home (result 52) once the score reaches `damage`; spell kills and building damage do not count
+    (rev/vehicles.md "The attack's damage budget (task record +0x3A)"). Ours the same (`GameMap::ai_credit_kill`,
+    `ai::kill_value`: a kill by a blow or a bolt, `WorldEvent::Damage::by`, credits the sortie that took the
+    killer).
   - Spells: `spell1` is cast at `m1` toward `m2` when both are set, otherwise at the target. `spell2` and
     `spell3` are cast at the target, each once. Use `INT_NO_SPECIFIC_SPELL` when the shaman is not involved.
     Without charged spells she turns back at `m1`.
   - `attack_type` is `ATTACK_NORMAL`, `ATTACK_BY_BOAT` or `ATTACK_BY_BALLOON` (check that the vehicles exist
-    first). `bring_back` (0/1) returns the vehicles. `m3` has no visible effect (?). Ours (`ai_vehicles.rs`
-    `Voyage`) [guess: not traced]: the force boards the tribe's parked vehicles of that kind, as many as they seat
-    (the rest walk, as with none), boarding again when a vehicle drifted out of reach; once all are aboard or after
-    30 s the vehicles go to the target, each one stopped puts its riders off, sent at the target; with `bring_back`
-    the vehicles then go to the home point (also when the target died on the way).
+    first). [exe] The attack needs `ceil(force / seats)` ready vehicles of that kind when it starts; with fewer it
+    is dropped (result 6), it does not wait for more or ask for any. Empty ones get the nearest brave aboard, the
+    fleet moves as a group, and on arrival the riders get the same attack orders as on land (rev/ai.md "ATTACK,
+    PUT_PERSON_IN_DT and the vehicle tasks"). `bring_back` (0/1) returns the vehicles. `m3` is skipped by the
+    original's parser and never read [exe]. Ours (`ai_vehicles.rs`
+    `Voyage`, `ai_embark`): with fewer parked vehicles of that kind than ceil(`num` / seats) (a seat fewer each
+    with `bring_back`) the attack is dropped, code 6, nobody going; else all of them are claimed, riders already
+    aboard put off but one kept as pilot with `bring_back`, an empty one's pilot the brave nearest home
+    (`ai_pick_one`), picked before the force; nobody to send, code 4. The force (at most the seats claimed)
+    boards, the first vehicle filled first, riders and pilots boarding again when a vehicle drifted out of reach;
+    once all are aboard or after 30 s [guess] the sortie is recorded with every rider, those ashore attack on foot,
+    and the vehicles carrying riders go to `m1`'s free cells (`WAYPOINT_WAIT`, 1800 turns, to stop there; balloons
+    empty there with `EMPTY_AT_WAYPOINT`); then every rider gets its attack order, those aboard staying aboard
+    (rev/vehicles.md "Vehicle passengers given an order", measured on level 18): the vehicle takes them towards the
+    target, a balloon's riders getting off within 1040 of it, a boat's once it stops by the shore, then attacking on
+    foot (vehicles.md, `tend_riders`); a firewarrior fights from the vehicle. The pilots stay aboard;
+    only the retreat (code 52) drives them home (`ai_pilots_home`). Riders still aboard after another 30 s go home
+    with their vehicle [ours]. Not done: the boat hut's water check.
+    [exe] (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)"): only the
+    type-1 boat or type-3 balloon; too few owned of it drops the attack (code 6). `bring_back` keeps one seat per
+    vehicle for a pilot (a brave), who boards first and stays out of the fight; only a retreat (code 52: `damage`
+    reached, `RETREAT_VALUE`, or base under attack with `BASE_UNDER_ATTACK_RETREAT`) sends everyone, pilots
+    included, home. The force boards the claimed vehicles (one per free seat), the drivers go to the free cells
+    round `m1` when set, then the force gets its attack orders while aboard: each rider gets off as its order
+    starts, where the vehicle offers a way out. A balloon empties at `m1` only with `EMPTY_AT_WAYPOINT`, which
+    (like `DONT_USE_BOATS` and `DONT_GROUP_AT_DT`) `ATTACK` reads once and resets to 0.
   - In Lua, `ATTACK` returns a value [lua]. In scripts, `SET_ATTACK_VARIABLE $v` names the user variable `ATTACK`
     writes its result to (0 until set, per script): 0 queued, 1 at the attack cap, 2 no free task slot, 3 no target
-    (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Ours
-    (`Interpreter::attack_var`, `ai::AttackResult`): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2.
+    (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). [exe] The setting
+    stays until the next `SET_ATTACK_VARIABLE`, and the attack overwrites the 0 later, as it runs: 6 not enough
+    vehicles, 4 nobody to send by vehicle, 51 nobody left able to attack (dropped), 52 retreated home (`damage`
+    reached, 32 re-targets, `RETREAT_VALUE` or base under attack), 5 ended with nothing more specific (rev/ai.md "ATTACK,
+    PUT_PERSON_IN_DT and the vehicle tasks"). Ours
+    (`Interpreter::attack_var`, `ai::AttackResult`; later `ai::attack_code`, `GameMap::ai_report`, each attack
+    keeping the variable set when it started): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2; 52 only on the
+    kill score, 51 when its force is gone, 5 when its target is.
 - `NAV_CHECK team target_type model remember $v`: 1 if attackers can reach the target. The tutorial recommends
   calling it before `ATTACK`. [exe] It resolves the target (a building of that model, else a random building of the
   team; the shaman for `ATTACK_PERSON`; a marker); `$v` is -1 with no target or no own unit near the source, 1 if a
@@ -660,8 +708,8 @@ Other ON/OFF switches:
   `AWAY_*` shares (n x share / 100, then any type to make up n), one request at a time.
   `SEND_SHAMEN_DEFENDERS_HOME` sends every one of the tribe's guards home (the first AI building site, else the
   start point). **Implemented** (`GameMap::ai_defend_shaman`, `ai_send_shaman_defenders_home`): the shares filled in
-  the order brave, warrior, preacher, spy, firewarrior [guess], each in id order; nothing when fewer than `n` are
-  free [guess]; sent at once with `Order::Guard` (no held wait, so no second request to drop); home is `ai_home`.
+  the order brave, warrior, preacher, spy, firewarrior, each the nearest the shaman first (`ai_recruit`, the
+  computer's worker pick); nothing when fewer than `n` are free [guess]; sent at once with `Order::Guard` (no held wait, so no second request to drop); home is `ai_home`.
 - The six `[DONT_]TARGET_*` commands switch on or off targeted casts by the computer's own shaman, every
   4 x `SHAMEN_BLAST` turns: `TARGET_BLUE_SHAMAN` Lightning at the target tribe's shaman in range,
   `TARGET_BLUE_DRUM_TOWERS` Lightning at its first drum tower garrisoned by a firewarrior or preacher,
@@ -722,10 +770,16 @@ confirmed as task 24").
     goes to one of the slots' marker cells (a second marker included, so it also releases another group
     holding that marker).
 - `VEHICLE_PATROL num m1 m2 m3 m4 BOAT_TYPE|BALLOON_TYPE`: a patrol in vehicles, confirmed as its own native task
-  (distinct from the person-guard task above). How the 4 markers are used is still unknown (?); the examples
-  alternate two of them. Ours (`ai_vehicles.rs` `VehiclePatrol`) [guess]: each call tops the patrol of that route
-  (the markers given, a negative one left out, in order) up to `num` of the tribe's parked vehicles of the type not
-  on another patrol or voyage; each goes to the route's next point every time it stops, empty or not.
+  (distinct from the person-guard task above). [exe] Each call queues one errand (a free task slot is the only
+  check): when the tribe has enough ready vehicles of the type for `num` riders, it puts off the riders of those
+  parked safely, recruits the nearest firewarriors (firewarriors only) up to the number still wanted, then gives
+  everyone it holds one move to each marker not -1, `m1` first, in order, once (rev/ai.md "ATTACK, PUT_PERSON_IN_DT
+  and the vehicle tasks"). The orders go to the drivers, so the route is driven once, `m1` to `m4`; `num` counts
+  firewarriors, in ceil(`num` / seats) vehicles; with too few vehicles the errand never ends and keeps its task
+  slot (rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)"). The examples alternate two of them. Ours (`ai_vehicles.rs` `VehiclePatrol`): as the
+  original, ceil(num / seats) of the tribe's free empty parked vehicles of the type (none: nothing, ours not keeping
+  a stuck slot) take the `num` firewarriors nearest home (`ai_pick`), who board; then each vehicle drives the
+  markers given (a negative one left out) once, in order, and the errand ends.
 - `SET_BASE_MARKER m` sets the centre of the base, and `SET_BASE_RADIUS r` its radius, as the computer watches
   its base for intruders (the counter-attack and guard posts); without them the centre is its home point and the
   radius 7 cells, then its settlement's radius (half the farthest building's distance plus `DEFENSE_RAD_INCR`).
@@ -774,24 +828,29 @@ confirmed as task 24").
 
   Ours (`ai_marker.rs`): `CONVERT_AT_MARKER` as the original (`GameMap::ai_convert_at`: the one-shot target), its
   task as `WildHunt` (`tend_ai_wild_hunts`, every turn): started with `STATE_SHAMAN_GET_WILDS` on, a wildman on
-  the map and the shaman idle in the open; the target the marker's, else the wildman nearest home [guess], snapped
-  to walkable land (`rally_point`); she walks there; each turn the target takes whichever of itself and its four
-  neighbours 6 cells off (x first) has the most wildmen in a 7x7-cell square [6 marker units read as cells]; she
+  the map and the shaman idle in the open; the target the marker's, else amid the wildmen of the 16 x 16-cell block with
+  the most of them within `INT_ATTR_EXPANSION` half cells of home, nearest on a tie (`wild_block`), snapped
+  to walkable land (`rally_point`); she walks there, a tribe with no vehicle only where a route leads from her
+  (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"); each turn the target takes whichever of itself and its four
+  neighbours 3 cells off (x first) has the most wildmen in a 7x7-cell square; she
   casts Convert through the AI's cast path (charged, bucket, `ai_cast_at`) once it is in range after arriving, or on
   the way at more than 4 wildmen round her with at most 3 at the target; she stops with none left or after 600 turns
   [ours: one a turn, the original counts busy task slots]. The station search waits while it runs. Not modelled:
   the vehicle and reachability check before starting.
   `PREACH_AT_MARKER` as task 11 (`ai_marker.rs`, `GameMap::ai_preach_at`): `STATE_PREACH`, nobody of the
   tribe preaching on the marker cell or a preacher walking there; the eligible preacher (idle in the open, resting
-  in a hut, or preaching; not in a tower or another building, not a ghost) first within 18 cells on both axes in
-  list order, else the nearest, comes out of its hut and walks there; its own scan starts each sermon
+  in a hut, or preaching; not in a tower or another building, not a ghost) first within 9 cells on both axes in
+  list order, else the nearest by the computer's worker pick (`ai_pick_one`), comes out of its hut and walks there; its own scan starts each sermon
   (`start_sermons`), as many as come, until re-tasked. Not modelled: the task-slot gate (ours has no slots), the
   attack-a-place walk and the sermon-at-a-place order (a plain walk, the scan does the rest);
   `SEND_ALL_PEOPLE_TO_MARKER` as the original (`ai_marker.rs`, `GameMap::ai_send_all_to`): every person of the
-  tribe but the drowning and ghosts, one point (`GameMap::rally_point`: the first of 23 cells along an outward
-  square spiral round the marker cell with no corner at sea level, a gentle quarter, no wall and no blocker; its
+  tribe but the drowning and ghosts, one point (`GameMap::rally_point`: the first of 23 cells along the original's
+  square spiral round the marker cell, ring 1 from (-1, +1) then ring 2, never the marker's own (`ai_site::spiral`),
+  with no corner at sea level, a gentle quarter, no wall and no blocker; its
   centre, the 2x2 snap read as a cell centre [guess]), then a player's right click to it (`move_orders`: each to
-  its own standing spot round it). Those inside a building come out at its door first [guess].
+  its own standing spot round it). Those inside a building come out at its door first [guess]. Those aboard
+  stay aboard, their vehicle driven to the point (rev/vehicles.md "Vehicle passengers given an order", corrected
+  and measured [exe, live]: a move keeps its rider aboard to the end).
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
   `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`). [measured] Live on level 25, red builds
@@ -801,11 +860,21 @@ confirmed as task 24").
   cells from it and not standing on one of its guard slots' markers, walk back there.
 - `BUILD_DRUM_TOWER x z` places a tower plan. `BUILD_AT x z model ?` places any plan; the last parameter may be
   the facing.
-- `PUT_PERSON_IN_DT model x z` puts a follower of that model in the tower at x z. **Implemented**
-  (`GameMap::put_person_in_tower`): one idle follower of the script's tribe, the nearest, walks into its built drum
-  tower within 2 cells of the point [guess], while it has room. The tutorial calls it every 16 turns for red's
+- `PUT_PERSON_IN_DT model x z` puts a follower of that model in the tower at x z. [exe] It finds this tribe's
+  own finished drum tower nearest the point (a small search, about 2 cells round it); nothing when there is none,
+  when all task slots are busy, or when the tower already holds one of that model or the shaman. Otherwise it puts
+  out any occupant neither of that model nor the shaman, and sends the nearest follower of that model in; no
+  result reaches the script (rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"). **Implemented**
+  (`GameMap::put_person_in_tower`, `ai_man_tower`): as the original, the tower its built drum tower within 2 cells
+  of the point [guess], the follower picked by the computer's worker pick (`ai_pick_one`). The tutorial calls it every 16 turns for red's
   preacher.
-- `SET_BUILDING_DIRECTION d` sets the facing of new buildings, random otherwise (?).
+- `SET_BUILDING_DIRECTION d` does not set the facing [exe]: it keeps the computer's own building sites on one
+  side of its home point, 0 any, 1-4 a half (one sign of z or x), 5-8 a diagonal half, other values none at all
+  (rev/ai.md "Worker selection and building sites"). The facing is random, one draw per search. **Implemented**
+  (`ai_site.rs`): the site is the first cell on a fixed square spiral out from the home point (its rotation random
+  only with `INT_ATTR_RANDOM_BUILD_SIDE`) on the allowed side where the plan fits and a route leads from home, up to
+  2000 cells (3500 for a boat hut, trying the four facings), 40 cells (10) and 5 route tests a call [ours: a boat
+  hut's 100-water-cell launch test is left to `placement::can_plan`].
 - `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
   variable written, a `var_field`, as `$v` says, not a plain field).
@@ -819,8 +888,11 @@ confirmed as task 24").
   (red warriors left, no blue preacher), before a `TRIGGER_THING` sets the lesson up again. **Implemented**
   (`ai_script.rs` `people_in_area`): any tribe's followers and shamans out in the open, the followers removed at the
   end of the turn, a shaman sent straight to her wait for reincarnation [guess: the original's shaman case].
-  `FIX_WILD_IN_AREA`, `CLEAR_STANDING_PEOPLE`, `DELETE_SMOKE_STUFF`, `MARVELLOUS_HOUSE_DEATH` and
-  `SET_WOOD_COLLECTION_RADII` are unknown (?).
+  `FIX_WILD_IN_AREA`, `CLEAR_STANDING_PEOPLE`, `DELETE_SMOKE_STUFF` and `MARVELLOUS_HOUSE_DEATH` are unknown (?).
+- `SET_WOOD_COLLECTION_RADII inner outer x z` [exe]: where the `EXTRA_WOOD_COLLECTION` wood parties look for
+  trees: rings `inner` to `outer` of the spiral round (x, z), the AI home point when (x, z) is (0, 0); never
+  given, the whole map nearest first (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)").
+  Ours: `ai_wood::Wood::radii`, (x, z) read as other script points (`script_point`).
 
 ### Level events (campaign scripts)
 - Gifts:
@@ -881,7 +953,10 @@ confirmed as task 24").
     - `FLYBY_SET_EVENT_POS x z start duration`
     - `FLYBY_SET_EVENT_ANGLE angle start duration` (shortest way)
     - `FLYBY_SET_EVENT_ZOOM z start duration`, with z from -100 (out) to 100 (in)
-    - `FLYBY_SET_EVENT_TOOLTIP x z idx start duration`
+    - `FLYBY_SET_EVENT_TOOLTIP x z idx start duration`: the tooltip of what stands on the point's own cell, no
+      search round it: index 0 a stone head, 1 the building, any tribe's; an empty cell shows nothing (rev/ai.md
+      "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"; ours
+      `flyby::tooltip_at`).
   - `FLYBY_SET_END_TARGET x z angle zoom`: read only when the player skips the flyby (allowed by
     `FLYBY_ALLOW_INTERRUPT`, on by default): position, angle and zoom glide to it over 2-3 s (rev/ai.md "AI script
     opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). In the one occurrence decoded below its
@@ -929,90 +1004,31 @@ confirmed as task 24").
     the human (messages, dialogs, user input lock, marker entries, this one). The tutorial (red's script) uses it to
     walk her to two markers next to the red people left in the Blast lesson's line of targets.
 
-### Worked example: level 1's opening flyby (cpscr010, red) [files]
-Decoded word-for-word (own decoder built from the grammar/token tables above, not checked in anywhere - see the
-clean-room note at the top of this repo's `AGENTS.md`). Level 1's `.hdr` gives red script 010, yellow 004 (a
-stub), 2 tribes; `cpscr010.dat`'s turn-0 setup block (see "Code" for its first few words) opens with
-`DO SET_REINCARNATION OFF` then `DO DISABLE_USER_INPUTS`, before any state is turned on - red starts the level
-with no reincarnation site and the human locked out of giving orders. This is the mechanism behind "red's shaman
-has no reincarnation site on level 1": a script command the AI runs for itself at turn 0, not a level-file flag or
-a missing shaman thing (level 1's `.dat` places a shaman thing for red like any other tribe - `SET_REINCARNATION`
-is a pure runtime switch, independent of whether a shaman/site thing exists).
-- The lock is lifted and the flyby fires from one `EVERY 7` block, gated by `IF (INT_GAME_TURN > 70) { IF ($57
-  == 0) { ... SET $57 1 } }` - a once-only latch 70+ turns in (about 6 s at the exe's 12 turns/s, ai-scripts.md
-  "How a script runs"):
-  ```
-  DO CREATE_MSG_INFORMATION 78
-  DO SET_MSG_AUTO_OPEN_DLG
-  DO SET_MSG_DELETE_ON_OK
-  DO ENABLE_USER_INPUTS
-  SET $57 1
-  DO FLYBY_CREATE_NEW
-  DO FLYBY_ALLOW_INTERRUPT ON
-  DO FLYBY_SET_EVENT_POS 8 28 4 80
-  DO FLYBY_SET_EVENT_POS 2 28 81 44
-  DO FLYBY_SET_EVENT_POS 252 254 126 45
-  DO FLYBY_SET_EVENT_POS 12 238 181 30
-  DO FLYBY_SET_EVENT_POS 20 216 221 45
-  DO FLYBY_SET_EVENT_ANGLE 0 5 35
-  DO FLYBY_SET_EVENT_ANGLE 1072 46 40
-  DO FLYBY_SET_EVENT_ANGLE 681 87 45
-  DO FLYBY_SET_EVENT_ANGLE 744 134 35
-  DO FLYBY_SET_EVENT_ANGLE 54 170 48
-  DO FLYBY_SET_EVENT_ANGLE 1438 219 45
-  DO FLYBY_SET_EVENT_ZOOM -100 10 35
-  DO FLYBY_SET_EVENT_ZOOM 10 67 25
-  DO FLYBY_SET_EVENT_ZOOM 80 165 36
-  DO FLYBY_SET_EVENT_ZOOM 0 202 63
-  DO FLYBY_SET_EVENT_TOOLTIP 12 26 1 60 71
-  DO FLYBY_SET_EVENT_TOOLTIP 2 250 1 132 60
-  DO FLYBY_SET_EVENT_TOOLTIP 18 246 0 193 60
-  DO FLYBY_SET_END_TARGET 20 216 1438 0
-  DO FLYBY_START
-  ```
+### Worked example: level 1's opening flyby (red's script) [files]
+Read from the compiled script with a decoder to stdout, not transcribed (clean-room note in pop3-rev's
+`AGENTS.md`). What it shows about the engine and the level, as behaviour:
+- At turn 0 red's script turns its own reincarnation site off and locks the human's input, before any state is
+  turned on: red starts with no reincarnation site and the player cannot give orders. `SET_REINCARNATION` is a
+  runtime switch, independent of whether a shaman or site thing exists in the level (level 1 places a shaman for
+  red like any other tribe).
+- A few seconds in, a once-only `EVERY` block gated on the game turn shows an intro message (auto-opened, deleted on
+  OK), unlocks input, and builds and starts the opening flyby: `FLYBY_CREATE_NEW`, `FLYBY_ALLOW_INTERRUPT ON`,
+  then timed position, angle, zoom and tooltip events, an end target, and `FLYBY_START`.
 - Reading order is build-then-start: every `FLYBY_SET_EVENT_*` after `FLYBY_CREATE_NEW` queues one timed keyframe
-  (own `start`/`duration` pair, in tenths of a second - not turns as first read, see "Turn rate" - independent per channel - 5 position waypoints, 6 angle keyframes, 4 zoom
-  keyframes, 3 tooltip pop-ins), and nothing animates until `FLYBY_START`; `FLYBY_ALLOW_INTERRUPT ON` is set once,
-  before the first event, and is what lets Space cancel this specific flyby (shortcuts.md) - the engine likely
-  owns the blinking "press space to skip" prompt itself (shown whenever an interruptible flyby is running), since
-  no script command here writes any such text.
-- The info message (idx 78, into `language/lang00.dat`) is queued, auto-opened and deletes on OK *before*
-  `ENABLE_USER_INPUTS` and the flyby commands - so the sequence at turn 70+ is: the turn-0 lockout ends, a
-  one-off dialog the player must dismiss appears, then the camera tour runs (or is skipped) while input stays
-  enabled throughout.
-- Red's own raid is gated on a land connection, not on turn count or provocation alone. Turn 0 also sets
-  `STATE_AUTO_ATTACK ON`, `INT_ATTR_MAX_ATTACKS 1` (one scripted raid total), `INT_ATTR_AWAY_WARRIOR 34`,
-  `STATE_DEFEND ON`/`STATE_DEFEND_BASE ON` and `ONLY_STAND_AT_MARKERS` with a 3-entry marker table - so red's
-  own people are meant to stay confined to their assigned markers until the script itself sends them out.
-  An `EVERY 32 3` block repeatedly sums `GET_HEIGHT_AT_POS` over two marker clusters near the map's edges
-  (35..40, then 25..29 once the first sum is positive) into `$50`; while that strip reads as submerged `$50`
-  stays 0. Two later blocks read `$50` as the raid's own go/no-go flag:
-  ```
-  EVERY 256 55 {
-    IF ($50 > 0) IF (INT_M_PERSON_WARRIOR > 2) IF (INT_B_PERSON_WARRIOR > 0) IF ($2 == 0) {
-      DO COUNT_PEOPLE_IN_MARKER BLUE 3 7 $8        -- blue people within 7 cells of marker 3
-      IF ($8 > 0) DO ATTACK BLUE 3 MARKER 3 999 ... NORMAL 0 -1 -1 0   -- 3 units raid marker 3
-    }                                               -- then a $0/$2 cooldown-and-retry state machine
-  }
-  EVERY 256 175 {
-    IF ($3 == 0) IF ($50 == 1) IF (INT_M_PERSON_WARRIOR == 0) IF (INT_BLUE_PEOPLE > 2 * INT_MY_NUM_PEOPLE) {
-      -- a one-off, all-in last stand: every remaining person (AWAY_* all set to 100/1) sent at blue
-      DO ATTACK BLUE INT_MY_NUM_PEOPLE BUILDING NO_SPECIFIC_BUILDING 999 ... NORMAL 0 -1 -1 0
-    }
-  }
-  ```
-  So on `levl2001.dat` (level 1) red never launches either scripted attack while the two marker clusters it
-  samples stay below water - reading those marker coordinates off the level header (`markers 25:(1,4)..29:(5,4)`,
-  `35:(1,117)..40:(6,117)`, `3:(3,125)`) against the terrain would confirm which edge this is, but the shape of
-  the check (height-sum over a short straight run, re-armed every 32 ticks) reads as "is there now land/a bridge
-  across this stretch" rather than a timer or aggro check - consistent with red staying passive until the human
-  crosses to its side. `INT_ATTR_MAX_ATTACKS 1` then caps the scripted side to that one raid (plus the separate
-  last-stand once `$50 == 1` exactly and red is wiped down to 0 warriors). **Confirmed live** (rev/ai.md
-  "Level 1, live: when red trains, and what the bridge really triggers"): a Land Bridge across a strip makes its
-  sum positive at the next 32-turn check, and the second bridge set `$50` (616). But neither attack ever fires in
-  practice: red never has more than 2 warriors (its `PREF_*_PEOPLE` are all 0, and the 128-turn
-  `TRAIN_PEOPLE_NOW` rule only refills it from 0, to 2 in both measured cases), and `$50` is in the hundreds,
-  never exactly 1. What reacts when the human crosses is red's base defence (`STATE_DEFEND_BASE`, radius 7).
+  (own `start`/`duration` pair, in tenths of a second, see "Turn rate"; each channel independent), and nothing
+  animates until `FLYBY_START`. `FLYBY_ALLOW_INTERRUPT ON` is what lets Space cancel it (shortcuts.md); the engine
+  likely owns the "press space to skip" prompt, since no script command writes such text.
+- The message is queued before input is unlocked and the flyby built, so the player first dismisses a dialog, then
+  the camera tour runs (or is skipped) with input enabled.
+- Red's raid is gated on a land connection, not on a timer or on provocation alone. Its script turns on auto
+  attack (one scripted raid at most), base defence, and confines its people to a few markers. A periodic block sums
+  `GET_HEIGHT_AT_POS` over short runs of cells near the map's edge into a user variable, which stays 0 while that
+  strip is under water; the raid and a separate all-in "last stand" read that variable as their go/no-go flag,
+  along with warrior counts. **Confirmed live** (rev/ai.md "Level 1, live: when red trains, and what the bridge
+  really triggers"): a Land Bridge across the strip makes the sum positive at the next check, but neither attack
+  fires in practice, since red never has enough warriors (its `PREF_*_PEOPLE` are all 0 and its script only
+  refills warriors from none) and the last stand's exact condition is never met. What reacts when the human crosses
+  is red's base defence (`STATE_DEFEND_BASE`).
 
 ### Flyby camera: the traced channels and our client [exe, measured]
 Traced in rev/camera.md "Camera flyby state (tribe_struct)", "The AI-script POS and ANGLE channels", "The
@@ -1041,8 +1057,8 @@ over `GameMap::active_flyby`.
   bounded -100..100.
   - Pitch: script zoom 0 is the idle pitch (about 20.4°, `camera::GROUND_PITCH_DEG`), not the middle of
     `PITCH_RANGE`. Measured (zoom, pitch below the horizon), tight across two captures: (-100, 55.37°), (10, 19.51°),
-    (80, 12.70°), (0, 20.56°). `zoom_to_pitch` is piecewise linear through them (`KNOTS`; 80..100 extrapolated, no
-    script goes past 80), pinned within 6° by `zoom_is_calibrated_against_real_flyby_pitch_traces`. The old linear
+    (80, 12.70°), (0, 20.56°). `zoom_to_pitch` is piecewise linear through them (`KNOTS`; no script goes past 80,
+    and z = 100 is the zoomed-in preset exactly, 10.55° at 640 × 480), pinned within 6° by `zoom_is_calibrated_against_real_flyby_pitch_traces`. The old linear
     span over `PITCH_RANGE` was 5.6-33.2° off on every point, and the older `zoom_to_distance` drove the distance out
     to 220 cells with pitch frozen (the "almost sky view"). `camera::adjust_view` (the player's zoom) also drives
     pitch at constant distance now, and the sky/space fade (`camera::space_fade`) keys off pitch.
@@ -1051,8 +1067,9 @@ over `GameMap::active_flyby`.
     `zoom_to_fov` (sharing `piecewise_deg` with `zoom_to_pitch`), `FOV_KNOTS` (-100, 21.6°), (0, 21.3°), (80, 12.3°),
     (100, 10.05°, extrapolated) as vertical FOV; tests `zoom_is_calibrated_against_real_flyby_fov_traces` (within 1°)
     and `zooming_in_narrows_the_fov_not_widens_it`. The old `DEFAULT_FOV` 35° was matched by eye, never traced. The
-    preset table itself is a data file decoded in the trace (`data/VCONFIG0.DAT`); what advances the current preset
-    during a zoom is not traced, so 80..100 cannot be read off it yet.
+    preset table is a data file (`data/VCONFIG0.DAT`); nothing advances a preset during a zoom: the script zoom
+    blends the normal preset with the zoomed-out or zoomed-in one of the resolution's row, so z = 100 is the
+    zoomed-in sub-record 3 (rev/camera.md "Flyby zoom presets (VCONFIG0.DAT)").
   - The bend/K blend is not applied: `terrain_mesh::CurveParams::curvature` stays fixed (the preset fields are not
     identified well enough, and it would rebuild the terrain mesh far more often).
   - The screen origin is traced: Y matches live, X has an unexplained constant offset of about 50 px (nothing of ours
@@ -1391,7 +1408,9 @@ internal index used by the 12 552-byte files (140 distinct) is in this table, an
 Bytes 80-135 have the same layout as the level header's first 56 bytes (`PLAYERTHINGS`).
 The editor names attribute byte i after internal `1000 + i` (`INT_ATTR_EXPANSION`, ...), but the values fit poorly
 (byte 0 is 36 in every file, byte 10 always 64, byte 21 always 182): **unverified**. Every real script sets its
-attributes in its turn-0 block anyway, so whether the game reads `cpatr` at all is unknown.
+attributes in its turn-0 block anyway. Bytes 80-135 are read (single player): they are the computer tribe's own
+starting spell record, its learned-spell mask and its charges (bytes 100-131, 0 in every shipped file), rev/economy.md
+"Start".
 
 ## Which scripts the levels use [files]
 Level header bytes 89, 90, 91 = script number for red, yellow, green, byte 99 = blue (always 0); 0 = none
@@ -1490,9 +1509,11 @@ end
     (`crates/game-client/src/flyby.rs`) poses `CameraRig` from its keyframes each frame, shows a
     "Flyby"/"Cancelled flyby" banner, and sends `Command::CancelFlyby` for Space when
     `FLYBY_ALLOW_INTERRUPT` is on — camera only, matching the worked example's own
-    `ENABLE_USER_INPUTS` before `FLYBY_CREATE_NEW` (nothing else locks). `FLYBY_SET_EVENT_TOOLTIP` is
-    resolved but nothing draws it yet.
-  - Other real `DO` commands (`ai_script.rs`'s module doc keeps the exact list): `SET_NO_BLUE_REINC` (always owner
+    `ENABLE_USER_INPUTS` before `FLYBY_CREATE_NEW` (nothing else locks). `FLYBY_SET_EVENT_TOOLTIP`
+    holds up the tooltip of the head (index 0) or building (index 1) on its point's own cell for its duration
+    (`flyby::tooltip_now`; ours searches 6 cells, the original only that cell: rev/ai.md "Rally details, the
+    wildmen task's start check, the drum tower garrison, the flyby tooltip").
+  - Other real `DO` commands (`ai_script.rs`'s module doc keeps the exact list): `CALL_TO_ARMS` (buildings.md "Towers"), `SET_NO_BLUE_REINC` (always owner
     0, whichever tribe's script calls it), every `STATE_*` toggle (`crate::ai::state::bit_for` -> `NativeAi`'s
     bitset), `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER` (a drum tower plan placed or topped up at once,
     `GameMap::ai_build_at`), `DELAY_MAIN_DRUM_TOWER`/`BUILD_MAIN_DRUM_TOWER` (gate the engine's own),
@@ -1537,14 +1558,13 @@ end
     training hut itself (room for one, the rest queue at the door, huts-and-training.md "Training huts"); the
     attribute is not read. `TRAIN_PEOPLE_NOW`'s every-128-turns refill on level 1 gives 2 warriors because the
     script's warrior count (`INT_M_PERSON_WARRIOR`) rises only when a warrior comes out, which ours does too.
-  - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
-    fighters first gather (`ai_muster.rs`) at the `SET_DRUM_TOWER_POS` spot, else the reincarnation site, unless
+  - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The fighters
+    are each type's `AWAY_*` share of `num`, the nearest the home point first, then any type for the rest
+    (`ai_recruit`; free followers, not the shaman), and set off with however many there are. They first gather (`ai_muster.rs`) at the `SET_DRUM_TOWER_POS` spot, else the reincarnation site, unless
     `INT_ATTR_DONT_GROUP_AT_DT` > 0; they set off once all are within `GATHERED_CELLS` (3) of it or after `MUSTER_WAIT`
     (20 s), both guesses. With an `m1` marker the force then gathers again at its cell centre the same way
-    (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,
-    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once dealt or the target is dead): hit points
-    against a person, wear against a building (`GameMap::wear`, from hacking, firewarrior bolts and
-    `WorldEvent::Wear`'s `from`) [guess: the original's unit for a building is not traced].
+    (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. `damage` tracks a `Sortie` per force, its kill score (`GameMap::ai_credit_kill`,
+    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once reached or the target is dead).
   - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by
     `tend_ai_spellcasting`/`ai_cast_if_ready`: she casts the first slot with `min_people` enemies within the spell's
     `cast_range` whose `base` flag matches whether she is within the base watch (`ai_base_watch`:
@@ -1555,8 +1575,9 @@ end
     from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
   - Garrisons (`ai_garrison.rs`), vehicle building and attacks by vehicle (`ai_vehicles.rs`) are guesses (the
     `POPULATE_DRUM_TOWER` and `BUILD_VEHICLE` rows, `ATTACK`'s `attack_type`, `VEHICLE_PATROL`). Not modelled: the
-    original's worker-selection/site-search tie-breaks (ours: a bounded random site search, idle braves in
-    id order).
+    original's worker search and site search (rev/ai.md "Worker selection and building sites": the nearest by
+    availability tier, and a fixed spiral out from home; ours: a bounded random site search, idle braves in id
+    order).
   - `GameMap::markers` holds the header's `Markers[256]` (`marker_cell`/`marker_pos`). With it, level 1's two
     scripted raids wait on their `GET_HEIGHT_AT_POS` land-connection check as in the original (regression test
     `a_level_1_shaped_script_withholds_its_raid_until_its_marker_cluster_is_land_bridged`).

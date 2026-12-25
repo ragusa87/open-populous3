@@ -6,10 +6,6 @@ undone.
 
 - [ ] A hover cursor when units are selected over one of the player's camp fires (no cursor shapes in the client
   yet: [ui.md](ui.md)).
-- [ ] [spec] The guard post's circle radius (rev/orders.md "Guard posts (the camp fire)": emergent, guards all aim
-  at its centre): how far out do guards end up standing, for 1, 4 and 12 guards? Ours keeps `campfire::RING` (400,
-  a guess) with 16 fixed points.
-- [ ] [spec] How far the people on a newly lit guard post's cell run off it (rev/orders.md "Guard posts (the
-  camp fire)": a 12-turn state, its target or speed not traced): ours walks them `campfire::SCATTER` (768, a guess)
-  away from its centre. Which units (own tribe only? those already guarding?) and where to (a fixed distance, a
-  random point, the nearest free cell)?
+- [ ] The guard ring's dance wave drawn (rev/orders.md "Guard posts (the camp fire)": each guard in slot order plays
+  its kind's dance once, 2 turns apart): `campfire::Ring::step` returns the slot dancing, nothing keeps it for the
+  client yet.

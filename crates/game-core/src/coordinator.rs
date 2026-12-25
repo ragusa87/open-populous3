@@ -166,6 +166,7 @@ pub(crate) mod tests {
                     amount: 1 + (rng.next_u32() % 3) as u16,
                     kind: DamageKind::Blast,
                     from: None,
+                    by: None,
                 }));
             }
             let finished = self.left.tick();

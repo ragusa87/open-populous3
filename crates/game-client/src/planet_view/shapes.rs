@@ -240,7 +240,7 @@ fn sign(look: Look) -> Option<Pixels> {
         Look::Boat => Box::new(|x, y| {
             y >= 4.5 && (x - 3.5).abs() <= 3.5 - (y - 4.5)
                 || (x - 3.5).abs() <= 0.5 && y < 4.5
-                || (x > 3.5 && y >= 0.5 && y < 4.0 && x - 3.5 <= (y - 0.5))
+                || (x > 3.5 && (0.5..4.0).contains(&y) && x - 3.5 <= (y - 0.5))
         }),
         Look::Balloon => Box::new(|x, y| {
             (x - 3.5).powi(2) + (y - 2.5).powi(2) <= 6.3 || y >= 5.5 && (x - 3.5).abs() <= 1.0
@@ -321,7 +321,8 @@ pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
     }
     let hull = |x: f32, y: f32| y >= 10.0 && (x - 7.5).abs() <= 6.5 - (y - 10.0);
     let mast = |x: f32, y: f32| (x - 7.5).abs() <= 0.5 && y >= 1.0;
-    let sail = |x: f32, y: f32| x > 8.0 && y >= 2.0 && y < 9.0 && x - 8.0 <= (y - 2.0) * 0.8 + 0.5;
+    let sail =
+        |x: f32, y: f32| x > 8.0 && (2.0..9.0).contains(&y) && x - 8.0 <= (y - 2.0) * 0.8 + 0.5;
     let mut p = Pixels::shape(15, 14, WHITE, 255, |x, y| {
         hull(x, y) || mast(x, y) || sail(x, y)
     });
@@ -383,6 +384,9 @@ pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
         }
         StandIn::Head(HeadLook::Pole) => Pixels::shape(9, 12, POLE, 255, |x, y| {
             (x - 4.5).abs() <= 1.0 && y >= 1.5 || (y - 3.5).abs() <= 1.0 && (x - 4.5).abs() <= 3.5
+        }),
+        StandIn::Swamp => Pixels::shape(7, 9, STONE, 255, |x, y| {
+            (x - 3.5).abs() <= 2.0 && y >= 3.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 4.5
         }),
         StandIn::Campfire => Pixels::shape(7, 7, FIRE, 255, |x, y| {
             (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 5.0

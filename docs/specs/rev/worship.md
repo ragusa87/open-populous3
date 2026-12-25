@@ -151,8 +151,8 @@ depth 0:     one last damage pass; the head switches to its normal per-turn stat
 
 The tutorial (`levl2079`) chains its totems this way [files]. A walk-in trigger with no thing on its cell (one of
 the markers the tutorial script fires) creates the first head and its shaman-only trigger (`PrayTime` 10); being
-a trigger target, this first head rises out of the ground too. The script (`cpscr057`) fires that marker from its
-`EVERY 64 4` block, once its opening steps are done, long past the level's first 2 turns, so the first head rises
+a trigger target, this first head rises out of the ground too. The script fires that marker from a periodic block
+once its opening steps are done, long past the level's first 2 turns, so the first head rises
 exactly like the three after it, and the flyby started on the same line shows it coming up.
 Praying there creates three more heads at once, rising the same way, each with its own shaman-only trigger
 (`PrayTime` 15). Each of those teleports the shaman (effect 88) elsewhere when it fires; one also gives a small
@@ -339,7 +339,11 @@ stage 4, up to 101 frames (to the panel): sound 0xCD; side panel to the building
 
 Spell (0x4841B0 init, 0x484320 per frame):
 ```text
-sprite = the spell's panel glyph (spell table +0xE, hfx 1057-1074), drawn as one rotated, scaled quad
+sprite = the spell's reward glyph (spell table +0xE, 0x484870): hfx0-0.dat (bank 0x9910E8, the effect sprite
+       bank) 1057-1073 for spells 1-17, 1056 for 18, 414 Shield (19), 415 Bloodlust (20), 1074 Teleport (21) -
+       not the panel tile's glyph (+0x10: 354-371 and their faded/bright copies, Shield 408, Bloodlust 411);
+       drawn as one rotated, scaled quad (0x47E070, flags argument 0), its own pixels in the sprite palette,
+       untinted: these indices are outside the alpha ranges (1090-1499, 1538-1592), so no tint table applies
 start: sound 0x71 (circling the listener); position = start point, scale 52/32 (1.6×), rotation 0
 stage 1, 1 frame: aim at the screen centre
 stage 2, 13 frames (to the centre): speed = distance × 36/256 a frame for frames 0-4, then × (11 − t)/7
@@ -382,7 +386,7 @@ fires there).
 
 | Effect | Level | What it does |
 |---|---|---|
-| 5 burn cell | 9 | each turn sets the flammable scenery on its cell alight; placed on the trees around the totem, so praying burns them |
+| 5 burn cell | 9 | on its first turn (0x50C510) sets every unlit flammable scenery on its cell alight (type flag 0x20: trees, plants, wood piles), then deletes itself whatever it found: it lives one turn (corrected 2026-12-23, not "each turn"); placed on the trees around the totem, so praying burns them |
 | 39 explosion 2 | 21 | cosmetic: hfx 1108 at ground height, 12 turns, sound 0xB2, a light; no damage |
 | 91 statue to AoD | 5 | claims the look-5 (winged death) head on its cell; spawns a fully initialised angel of the effect's tribe (the **praying** tribe with `CreatePlayerOwned`) 600 above it, facing away; the totem shatters 2-3 faces a turn while the angel sways (sound 0xC5 every 4 turns), then sound 0xB2 and 24 turns of the angel rising; the angel then cruises 18 turns and launches a 5-angel squadron (raw 12) before hunting; no head on the cell: a lone angel at the effect, effect ends; multiplayer: nothing (rev/angel-of-death.md "The statue angel and its squadron (effect 91)") |
 | 92 fill spell one-shots | 22 | the owner's learned spells all get full charges (human tribe), or the bank is set to `MAX_MANA` (computer tribe) |
@@ -554,12 +558,30 @@ every tick:  cells = the cells within the levelling radius R (R grows 160 a turn
                                                            + a "conversion flash" (7/0x3A, 8 turns)
                enemy person (type 2..6, other tribe, not already state 26), if flag 2:
                                                            person state 26 + half its type's LIFE as damage
-               tree whose scenery flags have 0x20:         a burn cell (7/0x05)
+               scenery whose type flags (0x5A79C4) have 0x20 but not 0x200, not already lit (+0x90 bit 0x4):
+                                                           a burn cell (7/0x05) of the effect's tribe
                effect 7/0x12:                              deleted
              each sparkle steps 91/2048 of a turn round the site (16°) and 160 outward (ring radius
              capped at 2048, 4 cells), and drops one "small sparkle" (7/0x3D) where it stands
 after 20 ring steps: clear the busy bit (tribe+0x93D bit 0); the effect and its 32 sparkles go
 ```
+
+**The two flags** (effect `+0x76`, read 2026-12-23): bit 0x1 (convert wildmen) is set by 0x50C820, bit 0x2 (hurt
+enemies) by 0x50C830, each right after the effect is created, by its spawner:
+
+| Spawner | Flags | So |
+|---|---|---|
+| the shaman's build/rebuild order (order kind 18, its state 2, 0x433D58) | 1 | wildmen converted, enemies untouched |
+| the level-start site rebuild at the shamans (0x41C58D, "landscape-shaping mode start and end") | 1 | the same |
+| the RC intro's ground phase (0x41C2DA) | none | neither (and a no-op when the tribe's busy bit is already set) |
+| a dead shaman's spirit, 5 turns before its 300-turn hidden wait ends (0x502D51), when the tribe has no living shaman (`+0x89D` 0) and still has people (`+0x91D` != 0) | 2 | enemies on the site panic and lose half their `LIFE`, no wildman converted |
+
+So no levelling does both: the site build converts, the levelling that comes just before a shaman's rebirth hurts.
+
+**Which scenery burns** (type flags at 0x5A79C4, 24 bytes a type, exe table): 0x20 is set for trees 1-6, plants
+7-8, the fire 10 and the wood pile 11; the fire is excluded by its 0x200. So every tree and plant on a levelled
+cell, and every wood pile, gets a burn cell, with no test of its wood, unless already burning.
+The burn cell lights them on its first turn and is gone (gift effects, "Worship: ... gift effects").
 
 So the visible effect is a spiral: a ring of 32 sparkles (0.6 cell out at first) that turns slowly and widens by
 160 a turn to 4 cells in 11 turns, then turns in place until the end, each sparkle leaving a trail of small sparkles that

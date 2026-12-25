@@ -179,6 +179,27 @@ for each strip cell:
 So 0, 1 or 2 flows, each on a 50 % roll at an all-land end cell, each growing for **24 turns** (not 192), then the
 volcano flow's 16-turn fade.
 
+**Which of the 4 ways** (traced 2026-12-23, init `0x50D910`, per turn `0x50D9A0`): a plain random roll, `rand & 3`
+from the game's random number generator when the earthquake effect is created (`+0x74`); nothing about the
+terrain, the caster or the camera enters it. The same value picks the half of the sink and the fissure, relative
+to the cast cell `c` (offsets in cells along the map's x and z axes):
+```text
+way  sunk half (also within 8 cells of c)   fissure strip (lava squares)   flow ends (cell pair)
+0    z in -10..-1, x in -10..9               x -5..4, z -1..0               (-5, 0), (4, 0)
+1    x in 0..9,   z in -10..9                x -1..0, z -5..4               (0, -5), (0, 4)
+2    z in 0..9,   x in -10..9                x -5..4, z -1..0               (-5, -1), (4, -1)
+3    x in -10..-1, z in -10..9               x -1..0, z -5..4               (-1, -5), (-1, 4)
+```
+So the fissure always lies along the straight edge (diameter) of the sunk half-disc, centred on the cast cell;
+its flows start from the long edge on the unsunk side for ways 0 and 2 and on the sunk side for ways 1 and 3.
+
+**Flow directions after a height edit**: every height change queues the cells of a square around it for the
+landscape recompute (`land_level_processing_1` 0x44DDF0, `(2r + 1)²` cells, `r` by the caller: 3 for a lava
+spread step, 6 for Flatten, 10 for the earthquake's sink), and the queue is processed once a turn by the main loop
+(`0x4EC9F5`, or as soon as 1024 cells are queued). That recompute rewrites each queued cell's downhill direction
+("Volcano lava flow" above), so the cells around an edit have fresh directions from the next turn on; only a cell
+whose 3 × 3 neighbourhood was never touched keeps its load-time direction, which is still correct for it.
+
 ### Firestorm fireballs [exe]
 Per-turn (state 23, per-turn 0x511640 - Ghidra's own name `process_firestorm` is correct here; init pushes
 state 23 then loads `FIRESTORM_DURATION` straight from its named address into the duration counter +0x6C, a
@@ -342,8 +363,9 @@ every fire context in the game - a bare-ground patch (Lightning's or Firestorm's
 Components, "Fireball impact" above), a newly-ignited tree/plant, and a burning building alike. It is entered
 three ways: created directly for a bare-ground strike; spawned once, on its very first tick, by a flammable
 scenery object (tree/plant) that has just caught fire (scenery state 5, entered through the shared "ignite"
-trigger - `docs/scenery_states.csv`), at that object's own position; or spawned once by a building entering its
-own burning state (state 4, "Burning building" above), at the building's own door-adjacent point. Neither the
+trigger - `docs/scenery_states.csv`), at that object's own position; or spawned by a building entering its
+own burning state (state 4, "Burning building" above), one per fire point of its shape (corrected 2026-12-23,
+"A burning building's fire points" below; not one at its door). Neither the
 tree's own mesh nor the building's own mesh changes pose or texture while burning - the whole visible fire is
 this one companion object, placed once and otherwise independent of what it is burning.
 
@@ -357,11 +379,33 @@ ticks <= 0 or ticks >= 38:  flat intensity, no decay (left at whatever created i
 ```
 Concretely, every known trigger in the exe: Firestorm's own bare-ground impact patch, 22 turns (~1.83 s, band
 3); Lightning's own bare-ground strike patch, 24 turns (~2.0 s, band 3); an ignited tree/plant's own companion
-fire, a FIXED 76 turns (~6.33 s, band 1) regardless of which spell lit it; a burning building's own door-point
-companion fire, assumed to share the building's structural 127-turn fire (not separately re-armed by a traced
-call - the one other `0x4A8C60` caller found, `0x4089AC`/band 1/135 turns, writes these same fields directly
-onto the BUILDING object itself, not this companion fire, and was not resolved as render-affecting - see
-"Burning building" above).
+fire, a FIXED 76 turns (~6.33 s, band 1) regardless of which spell lit it; a burning building's fires, 135
+turns each (band 1, `0x4089AC` arms each new fire object, not the building; corrected 2026-12-23), 8 more than
+the building's own 127-turn burn.
+
+#### A burning building's fire points [exe, files]
+Traced 2026-12-23 (0x408840, the building's state-4 entry). The shape is byte +0x2C + facing (`+0x26` / 512) of the
+building's object record (`objs0` record of `+0x33`; four bytes, one per facing; rev/buildings.md "Shape records"); the shape record is the 48-byte record
+of that index in `objects/shapes.dat` (from offset 0, as the footprint masks).
+```text
+base = building anchor (+0x7A, +0x7C) - shape origin (bytes +2, +3) x 256      # the shape grid's corner
+for k in 0..5: point = shape bytes +0x1A + 3k: (x, mult, z), unsigned
+    all three 0 -> no fire for this point
+    fire at (base.x + x x 32, base.z + z x 32), ground height there (0x44E940)
+    scenery 5/0xA, tribe = the building's, queued record {first: 1 for k = 0 else 0, snap 0, mult + 1, 1, 0}
+        first -> the fire's light/flare call (0x4010B0, only the first fire)
+        mult + 1 -> its intensity: +0x7E = (mult + 1) x objs0[fire look].+0xC / 16 (spell fires pass 32)
+        4th field 1 -> +0x90 bit 0x10; then +0x90 |= 0x1 | 0x4 (no smoke puffs)
+    countdown 135 turns (0x4A8C60)
+    every own-tribe person on the point's cell, not of a type with person flag 0x1 (0x5A7091): panic
+        (state 26, previous state kept, +0xA4 = 8 + rand & 7)
+```
+- Offsets are 32-unit steps (16 per cell) from the grid corner. In the shipped file the house shapes have 4-6
+  points with multipliers about 17-86: the 3 x 3-grid shapes (1-4) 5 points, the 4 x 4 (5-8) 4, the 5 x 5 (9-12)
+  6; some shapes have none (13, 14, 19-22, 27-34, 59-62: no fire), 51-54 one. Read them from the file; do not
+  transcribe them.
+- The fires are independent objects: they outlive the building's 127-turn burn by 8 turns, and a building
+  destroyed by its burn leaves them burning; each then ends like any ground fire (final ember, settling).
 
 **The ignited tree/plant's own visible shrink, now fully traced**: the SAME fixed 76 turns above also governs
 the tree/plant object itself, independently of its companion fire - its own ignite trigger runs through the
@@ -518,6 +562,10 @@ cells). `open-populous`'s own `blast::impact_events`/`ground_fire::burn_cell` (T
 already models "a tree there catches fire, or else a short ground fire" at the mechanism level - this doesn't
 change behaviour, it fills in exactly how the original decides "is there something flammable here" (a per-tick
 occupant scan, not an instant check) and confirms the smoke is two layered effects, not one.
+Re-read 2026-12-23: the burn cell runs ONCE (one scan of its cell's occupants, then it deletes itself the same
+turn) and never lights a fire on bare ground. The only bare-ground fires are Lightning's own strike (24 turns, when
+it lit nothing on its target cell) and every Firestorm fireball landing on land (22 turns, whatever stands there,
+plus the building on that cell set burning): a Blast on bare ground leaves no ground fire.
 
 ### Blast panic flag and burning people [exe]
 Traced 2026-12-08.

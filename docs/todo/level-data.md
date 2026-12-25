@@ -12,9 +12,6 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 - [ ] No guest spells (0x10): read by `pop3-format`, unused by the game (level-format.md "Level flags"). No
   reincarnation time (0x20) needs nothing: the original never reads it (rev/people.md "Shaman reincarnation
   timing").
-- [ ] `NoAccessSquares` (levl2002: 40 cells, levl2079: 174 cells, rev/people.md "Walkable slope"): the
-  original's "no access" cell flag: feed them to the `path` blocked mask (all four quarters unwalkable, walk steps
-  refused) and refuse building and guard-post placement there.
 
 ## Fog of war
 - [ ] Fog-exempt "level 99" (same section): it is level 54, a pseudo-level the game loads to return to the star
@@ -38,10 +35,9 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   with `just shot`/`just video` at varied `YAW`/`PITCH`/`AERIAL` over each (needs an install).
 
 ## Texts
-- [ ] Level names instead of the header's "Level N": the text numbers come from a switch, not a formula (table in
-  rev/levels.md "Level header tribes, level 54 and level names": level 1 = 610 ... 25 = 718, shown as
-  "%02d : %s"; multiplayer maps 720-734); then pick the language (a setting, English by default; the client already
-  finds `language/` next to `data/` and loads lang00, `hud/panel_tooltip.rs`).
+- [ ] Level names in a game (the save list and the dev line show the header's "Level N"; the level page has them,
+  `levels::name_text`), the multiplayer maps' (rev/levels.md "Level header tribes, level 54 and level names"); then
+  pick the language (a setting, English by default; `language/` is found next to `data/`, lang00 loaded).
 - [ ] Our own texts in Fluent (`assets/lang/<lang>.ftl`, named keys), a key -> original text number table, lookup from
   `langNN.dat` with the original files and our `.ftl` otherwise (language.md "Our texts and the fallback"); due when
   the game first shows translatable text of its own.

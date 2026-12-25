@@ -6,8 +6,6 @@ Part of the original engine analysis ([index](README.md)).
 - Object face shading ("Object face shading"): `facs` bytes 56..57 (read by no model renderer); what 0x897987
   (grey vs white hover highlight, also a UI text colour switch) is set by; a screenshot to confirm the darkening
   table (a building at the focus vs near the bottom of the screen).
-- Side panel resolution ("Side panel: layout, spell tiles, followers row, tooltips"): whether the 3D view is drawn
-  under the panel or starts at its right edge.
 - Build panel buttons ("Build panel building buttons"): what the tribe's third building mask (availability 3,
   the one that adds the blinking sparkle) stands for; how the renderer's blend flag makes a disabled button's
   frame quads vanish while its sprites stay opaque.
@@ -36,7 +34,7 @@ Part of the original engine analysis ([index](README.md)).
 - Mana: a live check that a human tribe's bank stays 0 and that a cast leaves `poured` untouched ("Mana
   distribution and cast cost").
 - Messages ("Messages: icons and the message dialog"): the exact click rules behind the unused `SET_MSG_*` RMB/LMB
-  flags; the alerts' tribe-colour bar shape; which key maps Return to the dialog's OK.
+  flags; which key maps Return to the dialog's OK.
 - Encyclopaedia: the button and scroll-bar sprite ids; the title font; the counter that turns the 3D pictures.
 - Front-end menus: what Esc on the main menu does when its two game flags are set (starts the last level?).
 - Notifications: `0x44D7F0` is now read in full (10 categories - "Notifications" above); still open: whoever reads
@@ -114,23 +112,22 @@ Part of the original engine analysis ([index](README.md)).
   water-authored rows (a row floor for land cells, or a smaller jitter near the shore); the traced formula has none
   ("Terrain land colour: the bigfade row and brightness").
 - Attacking a building: what sets building +0x9C bit 0x40. Flying faces: the gravity of 0x4E7A80.
-- Angel of Death ("Angel of Death mechanics" above): the literal `AOD_KILL_COUNT`/`AOD_DURATION` expiry check
-  (not found in its hunting AI, state 28/0x4DB980 - plausibly inside the per-kill self-damage cost charged by
-  0x4E0A30, or one of the still-unopened outer `+0x2D` sub-states); any building-type exclusion for its attack
-  (prison/pyramid/totem reported immune); whether it can pull a person out of a vehicle the way it grabs one in
-  the open; the selection/order-eligibility check that makes it unselectable and unorderable; and whether a
-  grabbed victim's carried position is parented to a fixed mouth/claw offset on the angel (confirmed NOT a
-  separate pose, but the position-sharing mechanism itself wasn't traced). Resolved: the visible flying body
-  is the companion object, a 3D "winged death" mesh whose wings beat by vertex morphing, with a beating and a
-  gliding pose and a 3-frame transition - see "Angel of Death flight pose, wing beat and dive", whose own "Not
-  traced" lists what is left there (position interpolation between turns, the draw frame rate). The victim's
-  `+0x1C` grab-height offset, the climb-out's trigger (the statue set-piece only), the tilt stepper and the
-  scripted approach are now traced there. The class-7
-  type `0x5b` ("statue to AoD") effect is traced: a level gift released by a trigger, giving the praying tribe a
-  5-angel squadron ("The statue angel and its squadron (effect 91)"). Left open there: how many turns the totem's
-  shatter takes (object 157's face groups, not counted); what draw class 10 renders and whether object 157 is the
-  winged death head's breakable twin; the head's +0x7C = 1 and how the head's own sink overlaps the shatter; whether
-  the new angel first ticks on the firing turn or the next, and whether the climb-out angel moves horizontally.
+- Angel of Death ("Angel of Death mechanics" above): the literal `AOD_KILL_COUNT`/`AOD_DURATION` expiry check (not
+  found in its hunting AI, state 28/0x4DB980 - plausibly inside the per-kill self-damage cost charged by 0x4E0A30,
+  or one of the still-unopened outer `+0x2D` sub-states); any building-type exclusion for its attack
+  (prison/pyramid/totem reported immune); whether it can pull a person out of a vehicle the way it grabs one in the
+  open; the selection/order-eligibility check that makes it unselectable and unorderable. Resolved (2026-12-23): a
+  grabbed victim is moved each turn to the companion's mouth point, lowered by 46 ("Angel of Death mechanics",
+  state 40). Resolved: the visible flying body is the companion object, a 3D "winged death" mesh whose wings beat
+  by vertex morphing, with a beating and a gliding pose and a 3-frame transition - see "Angel of Death flight pose,
+  wing beat and dive", whose own "Not traced" lists what is left there (position interpolation between turns, the
+  draw frame rate). The victim's `+0x1C` grab-height offset, the climb-out's trigger (the statue set-piece only),
+  the tilt stepper and the scripted approach are now traced there. The class-7 type `0x5b` ("statue to AoD") effect
+  is traced: a level gift released by a trigger, giving the praying tribe a 5-angel squadron ("The statue angel and
+  its squadron (effect 91)"). Left open there: how many turns the totem's shatter takes (object 157's face groups,
+  not counted); what draw class 10 renders and whether object 157 is the winged death head's breakable twin; the
+  head's +0x7C = 1 and how the head's own sink overlaps the shatter; whether the new angel first ticks on the
+  firing turn or the next, and whether the climb-out angel moves horizontally.
 - Firewarrior fire: the line-of-fire test, whether a building stops the bolts (5 throws at a still preacher did nothing), what sets the reload
   byte to 252-255 (third capture), what the +0x10 bit 0x400000 set on own people under a passing shot does,
   whether hfx 1124-1127 is the shot's fade, and the approach sub-states (10, 11) before the throw.
@@ -140,7 +137,8 @@ Part of the original engine analysis ([index](README.md)).
   caller passes which mode was not checked), the ground test of a fight's place (0x51E4B0, its own body unread -
   only its usage, "called periodically, false means relocate", is confirmed), the attacker's sub-state 8 when
   its target is already in a pre-fight, and the firewarriors' ranged attack (attack-order sub-states 10, 11).
-- Training buildings: which test holds the queue head back while one trains (measured one at a time 2026-12-15,
+- Training buildings: which test holds the queue head back while one trains (static: not in the order's test;
+  live check at 0x434AB6; measured one at a time 2026-12-15,
   every term of the static admission test true; candidates building `+0x14` bit 0x800000 and `+0x9C` bit 0x80,
   both set exactly while a trainee is inside, or a capacity of 1 read somewhere; rev/buildings.md "The queue at
   the door"); the "specialist inside, brave waiting" put-out, live (send a warrior into the empty warrior hut,
@@ -149,8 +147,7 @@ Part of the original engine analysis ([index](README.md)).
   receives 32 or less; also hut growth's "no wood nearby"), the reconversion building (type 9). Answered: one at
   a time, 66-68 turns inside for a human warrior, ~100 turns between specialists.
 - Hut growth and repairs (rev/buildings.md "Who builds the next size", "Repairs: who rebuilds a damaged
-  building"): where pre-gathered wood goes (kept in the carry and handed to the new site, or dropped at the
-  door); whether a non-brave occupant really stops the growth dispatch of the braves after it; whether damage
+  building"): whether a non-brave occupant really stops the growth dispatch of the braves after it; whether damage
   leaves the occupants inside (no eviction found); the old hut's removal skip on `+0x14` bit 0x40; what kind 10
   does on a building with `+0x9C` bit 0x8000 (0x497A30).
 - AI marker commands (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"): what a housed or
@@ -180,8 +177,7 @@ Part of the original engine analysis ([index](README.md)).
   panel byte set after it is command-replay only, "Vault order, guard-post groups and the
   multiplayer flag".)
 - Round 3/4 (2026-12-08): the level-15 prison execution live (a non-local Lightning kills the imprisoned shaman);
-  the angel's velocity-limit row (+0x30); whether the native AI ever gives kind 33; the
-  guard ring's radius and angular speed live; level 2's
+  the angel's velocity-limit row (+0x30); whether the native AI ever gives kind 33; level 2's
   training timeline live. (Answered 2026-12-15: the human training pass-2 split; both passes run every income
   turn, and the 100 turns add the leave gate and the walk in, rev/buildings.md "Training speed and shaman
   stationing".)
@@ -216,7 +212,9 @@ Part of the original engine analysis ([index](README.md)).
   boarding range check and the unloading path (0x4659D0, 0x466190, 0x465C50); the 4 neighbouring points of the boat landing flag 0x1000000; cell flag 0x4;
   `+0xC` bit 0x100000 (no stranding, no destruction); the movement passes and the state-7 destination
   searches (0x464AE0, 0x4651B0); 0x466FC0; table +0x6 (838 / 839); whether a parked balloon's passengers can be
-  hit; what a passenger put out over water does (drowns?). Live check of the 5000-turn abandon life.
+  hit; what a passenger put out over water does (drowns?). Live check of the 5000-turn abandon life. Where the
+  exit point 0x466190 lands beyond a coast cell; where the route of a boat driven by a state-38 shaman ends at
+  the shore (live).
 - Volcano lava flow: the unnamed type-0x40 effect's (state 51) own role - spawned deterministically by the
   controller throughout cast-turns 120-240 (`ebp` 40-160, "Volcano rocks") as well as probabilistically by the
   lava spread, but what it actually does once alive is still untraced.
@@ -247,3 +245,23 @@ Part of the original engine analysis ([index](README.md)).
   at a time (the 100 turns are explained, the gate is not: see "Training buildings" above); whether anything
   ever puts a vehicle in state 9. What the AI shaman's state flag 0x8 means (task 14 only re-orders her to the marker while it is set) and where `0x4F6020`'s "home point" comes
   from (the walk back after a scripted cast); level 10's erosion chain, live (timings, the island's end state).
+- Lightning on a building (spells.md "Range"): whether a plan's cells carry its id. The person hover test
+  (0x4697C2-0x4697CC): the role of `+0x35` bit 0x80 and `0x89C663` bit 0x40 is not traced.
+- Pre-fight throw out of a building (combat.md "Pre-fight", "Attacking a building"): measured a steady ~130 units
+  a turn for 17-19 turns (~4.7 cells), not the traced 100 decaying by 12/16 over 6 turns: what really moves the
+  thrown person. Why an occupant that went out on its own goes back in after a won duel (kind 8) and a pulled one
+  stays outside (inferred: the kept order). The occupant that left once on kind 8 and came back the next turn.
+- Native AI (rev/ai.md "Worker selection and building sites", "ATTACK, PUT_PERSON_IN_DT and the vehicle
+  tasks"): what 0x48C680 tests before code 5; whether tribe+0x5B2 (the build direction) resets at level start;
+  the screen direction of +z for SET_BUILDING_DIRECTION; ATTACK sub-states 9-16 and 18-23.
+- Computer players' vehicles (rev/vehicles.md "Computer players' vehicles"): what tasks 18 / 19 (0x4CA320,
+  0x4CAAC0) do with vehicles; the attack's time budget +0x3A; the uninitialised flag in 0x432260's aboard branch
+  with land ahead (maybe "click several times to unload"); a VEHICLE_PATROL short of vehicles never ends and
+  keeps its task slot (sub-state 18, never handled).
+- Campaign bonus objectives (rev/levels.md "Campaign bonus objectives"): reward kind 3's word 0x96073E, kind 5's
+  global 0x89BC76; whether a reward persists into the next level (live: meet one, start the next level, look at
+  the panel).
+- Keys and orders (rev/ui.md): the setters of person states 11 / 12; the readers of "Autocast Spell"; the keymap
+  flag 0x1 rule.
+- Vehicle tasks 18/19 (vehicles.md): what clears vehicle `+0x92` bit 0x200 (0x433420, 0x465823); how task 18's
+  walker gets from the ferry to the lost vehicle; `0x421DA0`'s return values.

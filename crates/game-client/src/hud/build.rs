@@ -6,6 +6,7 @@
 //! after the other.
 
 use super::panel::{DARK_BROWN, INK, TabContent};
+use crate::audio::{PlaySound, SoundCue};
 use crate::blueprint::Plan;
 use crate::ui_button::Interaction;
 use crate::world::CurrentMap;
@@ -408,6 +409,7 @@ fn tile_clicks(
     mut schedule: ResMut<crate::units::GameSchedule>,
     mut blueprint: ResMut<crate::blueprint::Blueprint>,
     mut spell: ResMut<crate::hud::spells::SelectedSpell>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     let tiles = player_tiles(&map.0);
     for (interaction, tile) in &q {
@@ -426,6 +428,7 @@ fn tile_clicks(
         } else if let Some(plan) = t.plan() {
             blueprint.pick(plan);
             spell.0 = None;
+            sounds.write(PlaySound::flat(SoundCue::BuildButton));
         }
     }
 }

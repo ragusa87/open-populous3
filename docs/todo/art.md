@@ -12,6 +12,8 @@ CC0 trees and unit sheets, the generated building kit and 14 of 20 spell icons a
   "Spell UI / cursors").
 - [ ] Ritual scenery (totems, stone heads, discovery marker) and the reincarnation stones (8 tinted cuboids today).
 - [ ] Vehicles: model/sprite sets for boat and balloon (generated hull and balloon today).
+- [ ] The encyclopaedia's inline pictures (`encyclopaedia/markup.rs` `picture_sprite`: figures, wood piles, the
+  12-step bar) without the original files: text bars and nothing today.
 - [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
 

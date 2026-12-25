@@ -36,6 +36,7 @@ const HIDDEN_DEPTH: f32 = 1.2;
 const RISE_DEPTH: f32 = 256.0 / 512.0;
 const RISE_TURNS: f32 = 16.0;
 const SINK_TURNS: f32 = 32.0;
+const SINK_EVERY: f32 = 8.0;
 
 /// Whether a site's stones are drawn: enabled, or sinking since its tribe went out.
 fn site_drawn(site: &ReincarnationSite) -> bool {
@@ -274,7 +275,8 @@ fn respawn_markers(
 /// landed (`ReincarnationSite::pillar_built`, "Build/rebuild ritual"); from its build turn it climbs from
 /// `RISE_DEPTH` below a sixteenth at a time, at once on its first turn, to `lift` after `RISE_TURNS`. A non-animated
 /// site's pillars stand at `lift` at once, skipping the rise rather than playing it from tick zero at map load.
-/// Sinking (its tribe gone out), every standing pillar goes down `RISE_DEPTH` over `SINK_TURNS`, then is hidden.
+/// Sinking (its tribe gone out), one more pillar every `SINK_EVERY` turns, from the last slot, goes down `RISE_DEPTH`
+/// over `SINK_TURNS`, then is hidden.
 fn pillar_height(site: &ReincarnationSite, slot: u8, lift: f32, now: SimNow) -> f32 {
     let turns = |since| now.secs_since(since) / crate::sim_time::TICK_SECS;
     let hidden = lift - HIDDEN_DEPTH;
@@ -288,11 +290,15 @@ fn pillar_height(site: &ReincarnationSite, slot: u8, lift: f32, now: SimNow) -> 
         Some(_) if !site.animated => lift,
         Some(at) => lift - RISE_DEPTH * (1.0 - ((turns(at) + 1.0) / RISE_TURNS).clamp(0.0, 1.0)),
     };
-    match site.sunk {
-        None => standing,
-        Some(sunk) if turns(sunk) >= SINK_TURNS => hidden,
-        Some(sunk) => standing.min(lift - RISE_DEPTH * (turns(sunk) / SINK_TURNS).clamp(0.0, 1.0)),
+    let Some(sunk) = site.sunk else {
+        return standing;
+    };
+    let last = game_core::site::SLOTS.len() as u8 - 1;
+    let sinking = turns(sunk) - SINK_EVERY * last.saturating_sub(slot) as f32;
+    if sinking >= SINK_TURNS {
+        return hidden;
     }
+    standing.min(lift - RISE_DEPTH * (sinking / SINK_TURNS).clamp(0.0, 1.0))
 }
 
 /// Poses each pillar mesh at `pillar_height`, every frame.
@@ -352,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gone_out_tribes_pillars_sink_32_turns_then_are_gone() {
+    fn a_gone_out_tribes_pillars_sink_one_after_the_other() {
         let mut site = ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0);
         site.enabled = false;
         site.sunk = Some(game_core::time::Tick::from_wire(12));
@@ -361,15 +367,12 @@ mod tests {
             frac: 0.0,
         };
         assert!(site_drawn(&site));
-        assert_eq!(pillar_height(&site, 0, 0.3, at(12)), 0.3);
-        assert!(
-            (pillar_height(&site, 0, 0.3, at(12 + 16)) - (0.3 - RISE_DEPTH / 2.0)).abs() < 0.01
-        );
-        assert_eq!(
-            pillar_height(&site, 0, 0.3, at(12 + 32)),
-            0.3 - HIDDEN_DEPTH,
-            "gone"
-        );
+        let height = |slot: u8, n: u32| pillar_height(&site, slot, 0.3, at(12 + n));
+        assert_eq!(height(7, 0), 0.3);
+        assert!((height(7, 16) - (0.3 - RISE_DEPTH / 2.0)).abs() < 0.01);
+        assert_eq!(height(7, 32), 0.3 - HIDDEN_DEPTH, "gone");
+        assert!((height(0, 56) - 0.3).abs() < 1e-4, "the last to go");
+        assert_eq!(height(0, 88), 0.3 - HIDDEN_DEPTH, "gone after 88 turns");
     }
 
     #[test]

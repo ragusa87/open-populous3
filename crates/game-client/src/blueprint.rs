@@ -2,8 +2,8 @@
 //! draped on the ground, snapped to cell corners like the levels' buildings, with an arrow out of
 //! its door side (local -z, the land side of the levels' boat huts); red where it cannot be built
 //! (`game_core::placement`: sea, another building, a site, a tree with wood; all of it when the
-//! ground is too steep, a boat hut is not on the shore, or it would wall shut a door - its own or a
-//! standing neighbour's, `door_blocked`, or stand wall to wall with another building, `walls_touch`). A boat hut turns itself to put its
+//! ground is too steep, a boat hut is not on the shore, or it is too close to another building or too far from the
+//! tribe's own, `placement::plan_refused`). A boat hut turns itself to put its
 //! jetty over the water when it can (`best_facing`). Space turns it a quarter turn, right click
 //! puts it away, left click places it where it can stand (`Command::PlaceBuilding`), sends the
 //! selected braves to build it (`GameMap::build_orders`) and puts it away. Meanwhile clicks do not
@@ -25,9 +25,7 @@ use game_core::building::{Building, BuildingKind};
 use game_core::campfire;
 use game_core::command::Command;
 use game_core::map::GameMap;
-use game_core::placement::{
-    best_facing, blocked_at, can_place, door_blocked, shore_ok, too_steep, walls_touch,
-};
+use game_core::placement::{Refusal, best_facing, blocked_at, can_plan, plan_refused};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Height above the ground (render units), and grid lines per cell: the mark's grid follows the
@@ -93,7 +91,7 @@ pub fn place_command(map: &GameMap, kind: BuildingKind, facing: u8, cell: Vec2) 
         facing: best_facing(map, &b, facing),
         ..b
     };
-    can_place(map, &b, None).then_some(Command::PlaceBuilding {
+    can_plan(map, &b).then_some(Command::PlaceBuilding {
         player: PLAYER,
         kind,
         at: (b.x, b.z),
@@ -161,6 +159,24 @@ pub fn grid_lines(lo: f32, hi: f32) -> Vec<f32> {
 #[derive(Resource, Default)]
 pub struct PinnedAt(pub Option<Vec2>);
 
+/// Where the last click was refused (the plan's corner cell): its reason is shown while the pointer stays on that
+/// cell, forgotten once it leaves (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
+/// add-ons" [exe]).
+#[derive(Resource, Default)]
+struct RefusedAt(Option<(i32, i32)>);
+
+impl RefusedAt {
+    /// Whether the reason shows with the pointer's plan corner at `at`; it is forgotten when not.
+    fn shown_at(&mut self, at: Option<Vec2>) -> bool {
+        let cell = at.map(|c| (c.x.floor() as i32, c.y.floor() as i32));
+        let shown = self.0.is_some() && self.0 == cell;
+        if !shown {
+            self.0 = None;
+        }
+        shown
+    }
+}
+
 #[derive(Component, Default)]
 struct BlueprintMark {
     /// The mesh last written (docs/todo/performance.md "Mesh allocator"): `draw_blueprint` skips the GPU re-upload
@@ -174,7 +190,9 @@ impl Plugin for BlueprintPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Blueprint>()
             .init_resource::<PinnedAt>()
+            .init_resource::<RefusedAt>()
             .add_systems(Startup, spawn_mark)
+            .add_systems(PostStartup, spawn_refusal_label)
             .add_systems(
                 Update,
                 blueprint_input
@@ -182,6 +200,10 @@ impl Plugin for BlueprintPlugin {
                     .in_set(crate::menu::Gameplay),
             )
             .add_systems(PostUpdate, draw_blueprint)
+            .add_systems(
+                PostUpdate,
+                say_why_refused.before(bevy::ui::UiSystems::Prepare),
+            )
             .add_systems(OnExit(crate::menu::AppState::Playing), hide_mark);
     }
 }
@@ -255,8 +277,8 @@ pub(crate) fn cursor_on_map(
 }
 
 /// The cells a plan held over map position `at` (cells) takes, each with whether it can go there: a camp fire's
-/// one cell (`campfire::can_place`); a building's walled cells, none of them when the ground is too steep, a boat
-/// hut is off the shore or a door or wall would be blocked, else each but where something stands or the player
+/// one cell (`campfire::can_place`); a building's walled cells, none of them when the whole plan is refused
+/// (`placement::plan_refused`), else each but where something stands or the player
 /// has not explored (the same rules as the mark on the ground).
 pub fn plan_cells(map: &GameMap, plan: Plan, facing: u8, at: Vec2) -> Vec<((i32, i32), bool)> {
     let kind = match plan {
@@ -271,10 +293,7 @@ pub fn plan_cells(map: &GameMap, plan: Plan, facing: u8, at: Vec2) -> Vec<((i32,
         facing: best_facing(map, &b, facing),
         ..b
     };
-    let all_red = too_steep(map, &b)
-        || !shore_ok(map, &b)
-        || door_blocked(map, &b, None)
-        || walls_touch(map, &b, None);
+    let all_red = plan_refused(map, &b);
     let fits = |(x, z): (i32, i32)| {
         let mid = world_units(Vec2::new(x as f32 + 0.5, z as f32 + 0.5));
         !all_red && blocked_at(map, mid, None).is_none() && !crate::fog::hidden_world(map, mid)
@@ -342,6 +361,7 @@ fn blueprint_input(
     mut schedule: ResMut<crate::units::GameSchedule>,
     mut blueprint: ResMut<Blueprint>,
     selection: Res<crate::units::selection::Selection>,
+    mut refused: ResMut<RefusedAt>,
 ) {
     if !blueprint.is_active() {
         return;
@@ -385,6 +405,7 @@ fn blueprint_input(
             sounds.write(crate::audio::PlaySound::flat(
                 crate::audio::SoundCue::PlanRefused,
             ));
+            refused.0 = Some((cell.x.floor() as i32, cell.y.floor() as i32));
             return;
         };
         let orders = map.0.place_orders(&place, &selection.units);
@@ -430,6 +451,97 @@ fn blueprint_input(
             ));
         }
     }
+}
+
+/// Why the plan cannot stand there, in our words.
+pub fn refusal_text(why: Refusal, kind: BuildingKind) -> &'static str {
+    match why {
+        Refusal::TooMany => "Too many buildings",
+        Refusal::TooClose => "Too close to a building",
+        Refusal::TooFar => "Too far from your buildings",
+        Refusal::Water if kind == BuildingKind::BoatHut => "Needs a shore",
+        Refusal::Water => "Too close to the water",
+        Refusal::TooSteep => "Too steep",
+        Refusal::Obstacle => "Something is in the way",
+        Refusal::Site => "On a reincarnation site",
+        Refusal::Ashes => "On damaged ground",
+        Refusal::Fog => "Not explored yet",
+    }
+}
+
+/// The words by the pointer.
+#[derive(Component)]
+struct RefusalLabel;
+
+fn spawn_refusal_label(
+    mut commands: Commands,
+    overlay: Single<Entity, With<crate::camera::OverlayCamera>>,
+) {
+    commands.spawn((
+        RefusalLabel,
+        Text::default(),
+        TextFont {
+            font_size: FontSize::Px(14.0),
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 0.55, 0.45)),
+        TextShadow::default(),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        Visibility::Hidden,
+        UiTargetCamera(*overlay),
+        Pickable::IGNORE,
+    ));
+}
+
+/// By the pointer, after a refused click and while it stays on that cell (`RefusedAt`), why the plan held cannot be
+/// placed there (`refusal_text`); always on a pinned screenshot plan.
+#[allow(clippy::too_many_arguments)]
+fn say_why_refused(
+    mut refused: ResMut<RefusedAt>,
+    blueprint: Res<Blueprint>,
+    state: Res<State<crate::menu::AppState>>,
+    windows: Query<&Window>,
+    ui: Query<&Interaction>,
+    cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    rig: Res<CameraRig>,
+    (map, pinned): (Res<CurrentMap>, Res<PinnedAt>),
+    mut label: Query<(&mut Text, &mut Node, &mut Visibility), With<RefusalLabel>>,
+) {
+    let why = match blueprint.plan {
+        Some(Plan::Building(kind)) if *state.get() == crate::menu::AppState::Playing => {
+            let under_mouse =
+                ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
+            let clicked = refused.shown_at(under_mouse);
+            let at = pinned.0.or(under_mouse.filter(|_| clicked));
+            at.and_then(|at| {
+                let b = blueprint_at(kind, blueprint.facing, at);
+                let facing = best_facing(&map.0, &b, blueprint.facing);
+                game_core::placement::refusal(&map.0, &Building { facing, ..b })
+                    .map(|why| refusal_text(why, kind))
+            })
+        }
+        _ => None,
+    };
+    // With no mouse (a screenshot's pinned plan), anywhere on the map.
+    let pointer =
+        cursor_on_map(&windows, &ui, panel.0).or(pinned.0.map(|_| Vec2::new(panel.0 + 40.0, 40.0)));
+    let shown = why.zip(pointer);
+    let Ok((mut text, mut node, mut vis)) = label.single_mut() else {
+        return;
+    };
+    let Some((why, at)) = shown else {
+        vis.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    if text.0 != why {
+        text.0 = why.to_string();
+    }
+    (node.left, node.top) = (px(at.x + 24.0), px(at.y + 20.0));
+    vis.set_if_neq(Visibility::Inherited);
 }
 
 fn hide_mark(mut mark: Query<&mut Visibility, With<BlueprintMark>>) {
@@ -513,10 +625,7 @@ fn draw_blueprint(
     let unit = WORLD_UNITS_PER_CELL as f32;
     let (cx, cz) = b.centre();
     let centre = Vec2::new(cx as f32, cz as f32) / unit;
-    let all_red = too_steep(&map.0, &b)
-        || !shore_ok(&map.0, &b)
-        || door_blocked(&map.0, &b, None)
-        || walls_touch(&map.0, &b, None);
+    let all_red = plan_refused(&map.0, &b);
     // A map position (cells) -> render position and colour.
     let vertex = |at: Vec2| {
         (
@@ -622,6 +731,23 @@ pub fn mark_material() -> StandardMaterial {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_shows_on_its_cell_until_the_pointer_leaves_it() {
+        let mut r = RefusedAt::default();
+        assert!(!r.shown_at(Some(Vec2::new(10.0, 12.0))), "no click yet");
+        r.0 = Some((10, 12));
+        assert!(r.shown_at(Some(Vec2::new(10.0, 12.0))));
+        assert!(
+            r.shown_at(Some(Vec2::new(10.0, 12.0))),
+            "kept while it stays"
+        );
+        assert!(!r.shown_at(Some(Vec2::new(11.0, 12.0))), "moved");
+        assert!(!r.shown_at(Some(Vec2::new(10.0, 12.0))), "forgotten");
+        r.0 = Some((10, 12));
+        assert!(!r.shown_at(None), "off the map");
+        assert_eq!(r.0, None);
+    }
 
     #[test]
     fn snaps_to_the_nearest_corner_and_wraps() {
@@ -744,27 +870,13 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_that_would_wall_a_neighbours_door_shut_is_refused_and_shows_red() {
-        // Same ground rule as `game_core::placement::nothing_may_wall_a_door_shut_either_ones`, exercised
-        // through the client's own entry points: the preview must agree with what `place_command` (and so
-        // the real click) actually allows, not just with the older, narrower checks (`too_steep`/`shore_ok`/
-        // `blocked_at`) that predate the door rule and would otherwise leave a door-blocking spot looking
-        // white (buildable) right up until the click silently does nothing.
+    fn a_plan_touching_a_neighbour_is_refused_and_shows_red() {
         let mut map = GameMap::sandbox_buildings();
         let hut = BuildingKind::Hut { size: 1 };
         map.add_building(Building::new(hut, PLAYER, 40 * 512, 40 * 512, 0));
-        // The hut's door opens two cells south of its own corner (facing 0, local -z): a second one placed
-        // right there would wall it shut.
-        let blocking = blueprint_at(hut, 0, Vec2::new(40.0, 37.0));
-        assert!(
-            door_blocked(&map, &blocking, None),
-            "test setup: this spot really does block the door"
-        );
-        assert_eq!(
-            place_command(&map, hut, 0, Vec2::new(40.0, 37.0)),
-            None,
-            "refused, not just visually red"
-        );
+        let at = Vec2::new(40.0, 37.0);
+        assert!(plan_refused(&map, &blueprint_at(hut, 0, at)));
+        assert_eq!(place_command(&map, hut, 0, at), None);
     }
 
     #[test]

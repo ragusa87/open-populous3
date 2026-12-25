@@ -18,13 +18,11 @@ and buildings).
   edge cases, fire sound and stats, the landing dust and totem smoke as world views.
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
   slide), vehicle extras, building selection, unidentified anims, CC0 clips.
-- [Spells](docs/todo/spells.md): every spell as a shot (homing, shield deflection), Lightning's struck status,
-  thrown units bouncing off buildings, Angel of Death leftovers, Armageddon's client and tuning, Volcano fireballs,
-  Swamp leftovers, Whirlwind leftovers, Flatten/Land Bridge looks.
+- [Spells](docs/todo/spells.md): Angel of Death leftovers, Armageddon's client and tuning,
+  Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
-- [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, units trapped
-  behind a sealed door, per-part generated kit, reincarnation-site leftovers,
+- [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, per-part generated kit, reincarnation-site leftovers,
   atlantis effects, ashes and debris polish.
 - [Wood](docs/todo/wood.md): the chop drain, the shadow under wood on the ground.
 - [Worship](docs/todo/worship.md): the level-15 prison checks, the
@@ -52,7 +50,7 @@ Level and world correctness that is mostly stable already rather than blocking a
 ## Priority 4 — presentation and UX polish
 Additive and mostly independent of the tiers above: chip away at these alongside anything else.
 
-- [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia, minimap leftovers, original panel
+- [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia leftovers, minimap leftovers, original panel
   and keymap leftovers, editor save and smooth brush.
 - [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
 - [Menu and sandboxes](docs/todo/menu.md): original look leftovers (in-game slider set, font over a game), star map,

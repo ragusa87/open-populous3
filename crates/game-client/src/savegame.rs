@@ -20,6 +20,10 @@ pub const EXTENSION: &str = "opsave";
 const QUICK: &str = "quick";
 /// The longest typed save name.
 pub const NAME_MAX: usize = 32;
+/// The autosave's own slot.
+const AUTO: &str = "autosave";
+/// Turns between two autosaves (rev/turn.md "Order of work inside a turn" item 23).
+const AUTOSAVE_EVERY: u32 = 64;
 const MESSAGE_SECS: f32 = 2.5;
 
 #[derive(Serialize, Deserialize)]
@@ -254,6 +258,10 @@ pub struct PendingSave(pub Option<Box<SaveFile>>);
 #[derive(Component)]
 pub struct SaveNameField;
 
+/// The options' Autosave: the game in progress saved to its own slot every `AUTOSAVE_EVERY` turns.
+#[derive(Resource, Default)]
+pub struct Autosave(pub bool);
+
 #[derive(Component)]
 struct SaveMessage;
 
@@ -269,6 +277,7 @@ impl Plugin for SaveGamePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Message>()
             .init_resource::<SaveToLoad>()
+            .init_resource::<Autosave>()
             .init_resource::<PendingSave>()
             .add_message::<SaveGameTo>()
             .add_message::<QuickSave>()
@@ -277,7 +286,7 @@ impl Plugin for SaveGamePlugin {
             .add_systems(
                 Update,
                 (
-                    (save_at_frame, quick_keys)
+                    (save_at_frame, quick_keys, autosave)
                         .chain()
                         .in_set(crate::menu::Gameplay),
                     show_message,
@@ -487,6 +496,46 @@ fn save_at_frame(mut frames: Local<u32>, mut game: Game) {
     }
 }
 
+/// Whether an autosave is due: `AUTOSAVE_EVERY` turns since the last one, or since the game (re)started.
+fn autosave_due(last: &mut u32, now: u32) -> bool {
+    if now < *last || now - *last >= 2 * AUTOSAVE_EVERY {
+        *last = now; // another game, or the option just turned on
+        return false;
+    }
+    let due = now - *last >= AUTOSAVE_EVERY;
+    if due {
+        *last = now;
+    }
+    due
+}
+
+/// The game copied, then encoded and written on a worker thread, so play does not stop for it. Never in the tutorial,
+/// which has no saves, nor once the match ended.
+fn autosave(
+    on: Res<Autosave>,
+    game: Game,
+    mut last: Local<u32>,
+    mut writing: Local<Option<bevy::tasks::Task<()>>>,
+) {
+    let now = game.install.map.0.now.to_wire();
+    let playing = *game.state.get() == AppState::Playing && !game.install.map.0.tutorial;
+    if !on.0 || !playing || writing.as_ref().is_some_and(|t| !t.is_finished()) {
+        return;
+    }
+    if !autosave_due(&mut last, now) {
+        return;
+    }
+    let Some(path) = saves_dir().map(|d| file_in(&d, AUTO)) else {
+        return;
+    };
+    let file = game.save_file();
+    *writing = Some(bevy::tasks::AsyncComputeTaskPool::get().spawn(async move {
+        if let Err(e) = crate::user_settings::write_atomic(&path, &save::encode(&file)) {
+            warn!("autosave: {e}");
+        }
+    }));
+}
+
 fn spawn_message(mut commands: Commands) {
     commands
         .spawn((
@@ -536,6 +585,17 @@ fn show_message(
 mod tests {
     use super::*;
     use game_core::map::GameMap;
+
+    #[test]
+    fn an_autosave_comes_every_64_turns_of_a_game() {
+        let mut last = 0;
+        let due: Vec<u32> = (1..=200).filter(|&t| autosave_due(&mut last, t)).collect();
+        assert_eq!(due, [64, 128, 192]);
+        assert!(!autosave_due(&mut last, 5), "a new game counts afresh");
+        assert!(!autosave_due(&mut last, 68) && autosave_due(&mut last, 69));
+        assert!(!autosave_due(&mut last, 5000), "a loaded one too");
+        assert!(autosave_due(&mut last, 5064));
+    }
 
     #[test]
     fn saves_go_to_the_override_else_the_data_dir() {

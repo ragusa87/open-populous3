@@ -8,19 +8,9 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Settling after a tumble ([units.md](../specs/units.md), the `Settling` row): relocate to a nearby clear spot
   before settling (48/216-unit thresholds, an 8-direction offset table, rev/combat.md "Tumbling and ground
   recovery"); the original's open-ended per-32-turn reroll (ours: one round plus at most one more).
-- [ ] Settling with wood (rev/combat.md "Pre-fight waits, settling and juggling"): a carrier walks back
-  with the walk-with-wood pose, waits with the holding pose, and 10 turns after arriving drops all its wood as
-  `ceil(wood / 100)` wood piles with sound 0x0B each (not a debris puff). Juggling: no immunity in the original
-  either (a unit can be re-pushed indefinitely), as ours.
 - [ ] Wildmen: state 34 ("noticing" a person, a
-  head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
+  head or a vehicle nearby); a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Wildmen leftovers (rev/preach.md "Sermon and wildmen timings"): the idle wander between searches (a random
-  heading 32-63 turns, then standing 64-127 re-facing every 32), arriving at the shore within 56 units, the drink's
-  prop toggle and sounds 0x04/0xBF.
-- [ ] Wildman respawn (rev/people.md "Wildman respawn and hut-growth wood"): a non-shaman spirit's end makes
-  a wildman at a random walkable spot when wildmen + tribes' people < wildmen at load + 6 per tribe; inert in
-  shipped levels, but ours never respawns.
 - [ ] Spies (units.md "Spies"): check ours against the traced player arson rule (spies alone selected: a click on
   a complete foreign building sets it on fire, on a tree too; a mixed selection or a site gives the ordinary
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
@@ -28,21 +18,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   generated punch badge); the throw sound (0x36).
 
 ## Statuses and physics
-- [ ] Statuses (units.md, spells.md): invisibility
-  flickering faster near its end (timer >= 24 steady, then blink masks 4 / 2 / 1 at 14-23 / 6-13 / 1-5, one step
-  per 8 turns); the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
+- [ ] Statuses (units.md, spells.md): the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
   bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
-  bottom, at 1:1). Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
-  a firewarrior shot and on entering a fight (both fighters), not on attack only (rev/spell-art.md "Poses,
-  invisibility, cursors and spell art").
-- [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): spinning 26° per turn in the
-  air and a scream on take-off; dust and a sound on landing at vertical speed <= -100, and the shape-class skip of
-  the fall damage; facing the slide (`Tumble` pose); landing on a cliff
+  bottom, at 1:1).
+- [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): landing on a cliff
   (stands up meanwhile); bumping into buildings and cliffs in flight.
-- [ ] Physics after a fling (rev/people.md "Knockback and landing"): two firebolt pushes add up (64
-  horizontal + 110 vertical each, caps 192/512), matching ours; a living warrior or preacher is not flung, its
-  vertical speed is set to 36 instead. The order is kept: on settling the person returns to its type's default
-  state, which re-runs its current order.
 
 ## Vehicles
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).
@@ -50,15 +30,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
-- [ ] Casting from a vehicle (rev/vehicles.md "Vehicle huts: crew and wood trips"): every spell but Land
-  Bridge; nothing while she is still climbing aboard; she waits for the target to come in range and skips her cast
-  pose.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
-- [ ] Vehicle huts (same section): no per-turn increment; replace `LAUNCH_WORK` with crew wood trips (100 per trip,
-  boat 600, balloon 1000), crew 4 (boat) / 6 (balloon), one sent per turn while (n + 1) / 2 > busy, a lone crew
-  member after 80 turns idle; no door queue for types 13-16; a computer hut evicts its crew after each launch.
-
-## Pathfinding
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").
@@ -78,24 +50,15 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   Vehicles: a click with nothing selected selects the people aboard (vehicles.md).
 
 ## Views and animation
-- [ ] A unit up a drum tower is drawn over the tower instead of inside it (rev/camera.md "Draw order:
-  faces and sprites, and a person up a tower" [exe, files]). `PERCH_PULL` (0.7 cell) pulls the sprite out to the
-  drum's near rim or past it, so no part of the tower is in front of it any more. The original leaves the person
-  in the tower's middle on slot 1 (the cell's middle, assuming its anchor is the cell corner; 64 units off it for three of the four rotations). Against the drum's faces it counts as only
-  about 0.55 cell nearer, so the near half of the parapet (about 0.88 cell out) covers its lower body and only the
-  head and shoulders show. Pull the lookout by about 0.55 cell, as much as an ordinary sprite's `PULL_TO_EYE`
-  (0.6) at most and less than the rim's drawn radius, and check against a capture of the original.
+- [ ] Check a unit up a drum tower against a capture of the original (`PERCH_PULL` 0.55 cell: the near half of the
+  parapet should cover its lower body, only the head and shoulders showing; rev/camera.md "Draw order: faces and
+  sprites, and a person up a tower").
 - [ ] Unit views are indexed by position and rebuilt whenever a unit leaves the map: key them by unit id.
 - [ ] The shaman's climbing spirit pose (VSTART 45; she gets `Dead`, not `Spirit`, today); re-examine `DYING_TICKS`
   (the fall before the spirit).
 - [ ] Drowning splash leftovers: the splash on building debris landing in water (debris is client-only,
   `explosion.rs`), the landing routine that picks dust or splash, the drowning cry (0x11) and splash sound (0x2C).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
-- [ ] Original poses (rev/spell-art.md "Poses, invisibility, cursors and spell art"): stranded = plain idle
-  (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; anim 16 is the pre-fight kick only, the whirlwind uses 19
-  (wildman 31, shaman 61). Replace our stand-ins.
-- [ ] Bored poses (rev/preach.md "Sermon and wildmen timings"): warriors and firewarriors do push-ups only
-  when alone on their standing spot (shared-spot count <= 1).
 
 ## CC0 art (needs Blender authoring and `just bake-units`)
 - [ ] Models closer to the original look (feathers and staff for the shaman, tribal outfits); a prayer clip
@@ -106,6 +69,3 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Bored clips (scratch, push-ups; `Pose::fallback` to `Idle`), eat/drink for wildmen.
 - [ ] `just bake-units` is not bit-reproducible (1-2 edge pixels differ in a few frames, GPU rasterisation), so
   there is no `--check`: render on the CPU or compare with a tolerance.
-- [ ] [spec] Patrol points of the attack type on buildings (`pop3-rev` docs/for-open-populous.md §11): the engine can
-  target a building (confirmed), whether the original's UI lets a player set one is open; port to units.md's open
-  gap without overstating it.

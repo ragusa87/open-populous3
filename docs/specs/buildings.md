@@ -133,6 +133,21 @@ changes: a firewarrior throws `firebolt::TOWER_CELLS` (4) cells farther, reloadi
 ("Firewarrior fire" [exe]); the shaman casts a third farther (`cast_range::range`); a preacher preaches over 5 x 5
 cells round its door instead of 3 x 3 (combat.md "Sermon").
 
+What it watches (`game_core::tower`, rev/ui.md "Alerts, group numbers and tower coverage", "Watchtower sentry scan and
+alarm", "Call to arms: who answers"): the cells within `coverage_radius` (`<TYPE>_DT_RADIUS` of its occupant, up to
+half more with the height it stands at) of it: the disc dx² + dz² < (radius + 1)² round the tower's cell, wrapping
+round the map, cells holding a building included.
+- Each person is looked at every 16 turns: another tribe's, alive, not allied, not invisible, in the local player's
+  coverage (a spy disguised as the player's only in a spy's tower) is the tower alert (`GameMap::tower_alert`) for 96
+  turns. A new sighting moves an alert still up to the new person (the one it holds never renews it); it ends early
+  when the held person is gone or fighting.
+- Call to arms (`B`, `Command::CallToArms`; the scripts' `CALL_TO_ARMS`): around each of the tribe's towers with a
+  warrior up it, the tribe's people on its covered cells, and the people inside huts there, go to the tower's door
+  as one attack group and pick the fight there. Any person type answers (the shaman too, not the tower's own
+  warrior); not those fighting, burning or dying, inside other buildings, or carrying out an attack, preach or vault
+  order. Ours (`GameMap::call_to_arms`) takes the same people but sends each at the enemy nearest the tower [ours: no
+  attack order on a place].
+
 ## Construction
 Only these are built and taken apart by braves: villager hut (placed at size 1, it grows later), drum tower, the
 training huts (warrior, firewarrior, temple = preachers, spy), boat hut and airship hut. The reincarnation site,
@@ -162,26 +177,30 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - Space turns it a quarter turn (facing + 2).
 - On the planet view it follows the globe's cell under the pointer instead, drawn as cells over the globe and
   placed by a left click the same way (ui-and-editor.md "Planet view").
-- Parts of the footprint that cannot be built on are drawn red: sea, ground too steep (height spread inside the
-  footprint over a threshold to tune; smaller unevenness is fine, the braves flatten it), another building or
-  construction site, a tree that still has wood (size > 0). Any red part blocks placement. A boat hut is also all
-  red unless its jetty side is over the sea and its door side on land; its blueprint turns itself to fit. All red
-  too, the same as too-steep ground, where it would wall shut a door - its own (an existing building already
-  covers where its door would open) or a standing neighbour's (`placement::door_blocked`, kept in step with
-  `can_place`'s own refusal, "Doors" below - fixed 2026-11-10, having been added to `can_place` after the
-  blueprint's own red-or-white preview was written, so it used to show white right up until a click there
-  silently did nothing). All red as well where its walls would share a side with another building's or plan's
-  (`placement::walls_touch`): a free cell always runs between two buildings, so walkers pass between them. In the
-  original levels, no two of the 593 buildings within 3 cells of each other stand wall to wall (284 with exactly
-  one cell between, 4 touching only at a corner, allowed too); the original's own placement rule is not traced
-  (a candidate: the ring bit 0x4 of the per-type shape mask, rev/buildings.md "The queue at the door"; nor
-  whether it keeps the walls or the whole footprints apart).
+- Parts of the footprint that cannot be built on are drawn red: sea, another building or construction site, a tree
+  that still has wood (size > 0), unexplored land. Any red part blocks placement. All of it is red when the plan as
+  a whole is refused (`placement::plan_refused`, rev/buildings.md "Building placement: spacing, facing, footprints,
+  styles, add-ons" [exe]):
+  - a footprint cell's corners differ by more than 160 in height (smaller unevenness is fine, the braves flatten it);
+  - a footprint cell would be, or touch, even by a corner, another building's or plan's (another tribe's drum tower
+    plan may be touched): a free cell always runs between two buildings, so walkers pass and no door is walled shut;
+  - no own complete building (or medium or large hut still building) nor own reincarnation site exactly 4 cells
+    from a footprint cell (7 too for a boat hut); drum towers and walls may stand anywhere;
+  - the tribe already has 80 buildings and plans;
+  - a boat hut has its jetty side off the sea or its door side off the land (its blueprint turns itself to fit); any
+    other kind has sea in the cells around its footprint.
+
+  The sandboxes skip the distance to an own building and the 80 [ours, `GameMap::build_anywhere`]. A hut growing in
+  place checks only the ground and the spacing.
 - A left click on a valid spot places it (`Command::PlaceBuilding { player, kind, x, z, facing, braves }`): the
   blueprint stays drawn on the ground as a construction site, a `Building` with a `stage` (Blueprint / Under
   construction / Built / Dismantling) and its wood counts. A size-0 tree under it stays invisible and does not grow back while covered.
 - As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
-  refused spot plays the "wrong" buzz (0x25) and keeps it; a placed one the stamp (0x24), a turn (Space) its sound
+  refused spot plays the "wrong" buzz (0x25) and keeps it, and why it is refused stands by the pointer at once,
+  until the pointer leaves that cell (`placement::refusal`, the original's reasons and order, our words;
+  `blueprint::RefusedAt`; rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"); a placed one the stamp
+  (0x24), a turn (Space) its sound
   (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
   removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
   section: the guard post's own marks.
@@ -206,14 +225,8 @@ Done:
 - `game_core::placement`: `blocked_at(map, point)` (Sea: drawn height < 1; Building: `Building::covers` its turned
   footprint; Site: within `SPAWN_FLAT_RADIUS` of a reincarnation site; Tree: a cell with a tree that has wood; Campfire: its cell; Totem: within
   `worship::TOTEM_MARGIN` of a totem not sunk yet, `GameMap::totem_at`),
-  `too_steep` (height points under the footprint spread more than `STEEP_SPREAD` = 200, placeholder; the original
-  tests each footprint cell's own corner spread against `BUILD_ALT_DIFF2` 160, rev/buildings.md "Building
-  placement: spacing, facing, footprints, styles, add-ons"), `shore_ok`,
-  `door_blocked` [ours: not traced as a rule from the original's own placement code - a one-off check this
-  session over every original level's own layout found none of its 598 standing buildings, over 43 levels, with
-  its door already walled by another, consistent with this being how the original avoids the same stuck-worker
-  bug, though it was never traced at the exe level; refine or drop if a spec session finds otherwise] (neither the
-  new building nor any standing one may end up with its door cell walled by the other), `walls_touch`, `can_place`.
+  `too_steep`, `shore_ok`, `too_close`, `too_far`, `at_most`, `plan_refused` (all of them), `can_place` (the ground
+  and the spacing) and `can_plan` (a new plan: those, near enough, not too many).
 - Boat hut (`shore_ok`): its jetty is local +z, its door local -z (all 11 boat huts of the levels: only sea within
   2.5 cells past +z, land past -z). A cell past the jetty side, the middle and at least one corner must be sea (a
   loaded level's levelling lifts one corner of level 10's hut off the sea); a cell past the door side, no sea.
@@ -264,35 +277,31 @@ the building shows it at once.
 - Braves are assigned with `Order::Build { site }` (`site`: the stored corner) through `Command::OrderUnit` /
   `QueueOrder`, as `Unit::work` (the building's id). `GameMap::build_orders` makes them for a click: braves in id order (the first
   ones up to `max_braves` are assigned, the others walk to the door unassigned), other kinds walk to the door.
-  Any other order to an assigned brave (direct or chained, when it starts) unassigns it; a piece it was building
-  goes back on the pile. Dying unassigns too.
+  Any other order to an assigned brave (direct or chained, when it starts) unassigns it, with the piece it carries. Dying unassigns too.
 - Each tick, every assigned brave that is free (idle or holding wood, nothing chained) goes on (`GameMap::work`):
   1. Carrying wood: walks to the door (`Building::door`, `DOOR_GAP` past the middle of the local -z side) and
-     puts it on the pile (`stock`) once within a cell of it.
-  2. Plan (not flat): while wood is wanted (`wood_wanted`: 1 piece before flat, as in the game, then the rest of
-     the cost) and fewer braves bring wood than missing pieces, fetches wood (`Order::FetchWood`'s rule). Else
-     walks to the nearest footprint height point not done (each needs one jump at least, `Building::jumped`, and
-     must be at the site's level) that no other brave is on or going to, and jumps on it (`Action::Flattening`, `JUMP_TICKS` 8, the jump pose: original anim 12): the point moves `JUMP_STEP` (32)
-     towards the level. A brave with no point free (all taken by others) hammers where it stands by the site
-     (`wait_at_site`: within `AROUND` of the footprint or a cell of the door, else it walks back to the door)
-     rather than idling, free to take the next point or piece that comes up [ours]. With no point left, the plan is flat: the ring around is blended
+     holds it `HAND_OVER` turns once within a cell of it (`Action::Building`, the carrying pose), then it is `stock`,
+     built in at once where the building is made (`build_in`).
+  2. Plan (not flat): gathers and idles first (`Gather`, below). Then while wood is wanted (`wood_wanted`: 1 piece before
+     flat, as in the game, then the rest of the cost) and fewer braves bring wood than missing pieces, fetches wood
+     (`Order::FetchWood`'s rule). Else walks to the nearest footprint height point off the site's level that no other
+     brave is on or going to, and jumps on it (`Action::Flattening`, the jump pose: original anim 12). With nothing to do
+     he idles where he stands by the site (`wait_at_site`: within `AROUND` of the footprint or a cell of the door, else
+     walks back to the door). With no point left and the first wood there, the plan is flat: the ring around is blended
      (`Building::flatten`) and it is under construction: walled (see "Walking around buildings"). Wood lying in
      its walls is moved out in front of its door (`clear_wood_under`); braves never go for wood or trees
      behind walls (`GameMap::behind_walls`). Walls going up stop anyone walking to a spot behind them (they go
-     on with their next order or task); a walk whose target is behind walls ends idle, never stranded. Ground
-     already level still takes one jump per point: the flattening step always shows.
-  3. Under construction: with wood on the pile, walks to the door, in (`Unit::enter`, `Action::Entering`,
-     straight to a work point a third of a cell apart per brave around the centre) and builds the piece from
-     inside (`Action::Building`, `BUILD_TICKS` 5 s, the hammer pose); with no pile, fetches wood under the
-     dispatch rule below (out by the door first; with nothing to fetch it goes on as below); else walks in by the door and hammers (`Action::Hammering`,
-     open-ended, free for the next step) until there is wood or the building is done. No brave stands idle.
+     on with their next order or task); a walk whose target is behind walls ends idle, never stranded.
+  3. Under construction: fetches wood under the dispatch rule below (out by the door first); with nothing to fetch,
+     hammers by it, or walks in by the door and hammers there when away from it (`Action::Hammering`, open-ended, free for
+     the next step). No brave stands idle.
   4. Built: the moment the last piece is in, the braves who worked on it (`GameMap::release_builders`: whoever is
      inside AND still assigned, `work == Some(site)`) walk out by the door to a free spot around it
      (`slots::dispatch` from the door), released (`work` cleared), and stand idle. Anyone else inside stays put: a
      damaged building keeps its occupants housed throughout its repair ("Damage and repair" below); a growing hut
      has nobody inside but its builders (huts-and-training.md rule 6).
-  Braves bringing wood (`wood_on_the_way`): carrying, fetching or cutting, or building a piece taken off the
-  pile; not one stranded on its way. A hammering brave is free, so the moment a fetcher is lost (killed, ordered
+  Braves bringing wood (`wood_on_the_way`): carrying, fetching or cutting;
+  not one stranded on its way. A hammering brave is free, so the moment a fetcher is lost (killed, ordered
   elsewhere, stranded) one of those waiting goes for the wood instead.
 - `Command::CancelBuilding { player, at }`: the player's plan (not flat) whose footprint holds `at` is removed,
   its braves stop, the wood brought is lost. Once flat it can only be dismantled.
@@ -303,7 +312,7 @@ the building shows it at once.
   Building views are redone whenever a building changes. Units standing inside a built building are not
   drawn nor picked (`units::hidden_inside`), except up a lookout (`buildings::lookout`: a drum tower's
   platform, at 0.56 of the drawn model's height, `ModelHeights`), where they stand in its middle, pulled
-  `PERCH_PULL` (0.7 cell) towards the camera, their head and shoulders seen over the drum's rim (the height is
+  `PERCH_PULL` (0.55 cell) towards the camera, their head and shoulders seen over the drum's rim (the height is
   world cells, divided by the units' drawing scale inside their view); inside a building under construction (open frame), and walking in
   or out, they are. Dev: `BUILD=hut@90,62 BUILD_TICKS=150` places a plan
   with all the player's braves and runs that many ticks before the shot.
@@ -324,39 +333,51 @@ instead of 326).
 The original's pace (rev/buildings.md "Building construction and wear" [exe]) is NOT a per-worker timer: the
 building's 0-4 visual stage follows a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100
 wood by kind, as listed there), `stage = clamp((stock × 4 - 1) / (cost - 1), 0, 3)` - the client draws it so
-(`construction::construction_stage`), the simulation still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP`, which
-likely match nothing in the original. Its wood-fetch throttle: a separate "plan" controller per site recruits at most
+(`construction::construction_stage`), and so does the simulation: a delivered load is held `HAND_OVER` (7) turns by the
+door, then is part of the building at once (`work::build_in`), the last one finishing it; nobody builds it in from the
+pile. Its wood-fetch throttle: a separate "plan" controller per site recruits at most
 half of the site's currently assigned braves (rounded down, at least one), minus those already out fetching, clamped
 to how much is still needed - not on a 16-turn cycle (that rhythm is the huts' growth check), and not where "each kind
 has only a maximum" is enforced. Ours follows it (`work::fetch_budget`): a free assigned brave goes for wood only
 while fewer than `min(max(1, assigned / 2), pieces still needed)` of the others bring some (`wood_on_the_way`:
-carrying, fetching, cutting or building a piece in); every turn, with no startup delay [ours: the plan's one-time
+carrying, fetching or cutting); every turn, with no startup delay [ours: the plan's one-time
 startup countdown is not modelled]. The others wait in reserve: with nothing on the pile to build with, one
 within `RESERVE_AROUND` (2 cells) of the footprint hammers where he stands instead of walking in by the door
 [guess: the original's reserve role is not identified]. Vehicle-hut crews keep their own rule (vehicles.md). A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
 and the stage following the formula. Measured on level 1 (rev/buildings.md "Measured on level 1: a warrior hut
 built by 6 braves"): 6 braves built a warrior hut in 600 turns, levelling one jump per about 25 turns per brave, each
 jump setting a footprint cell straight to the target height; up to 4 of the 6 in the wood sub-state at once (more
-than the half budget). Whether braves gather and watch first before flattening is not traced.
+than the half budget).
+
+Before that, at a plan (rev/buildings.md "Flattening jobs, levelling and plans" [exe]; `work::Gather`): each brave walks
+up to a random point on a circle round its middle (`gather_radius`: 128 huts, gate and vehicle huts, 256 temple and
+training huts, 16 tower and wall; the middle is the original's too, the footprint's middle from the shape
+file), faces it and idles 8 to 15 turns, then takes a job: the first piece of wood (one brave),
+or a height point more than 1 off the level, which a jump (`JUMP_TICKS`) moves 40 at a small hut, 24 elsewhere
+(`jump_step`); with nothing to do he idles 8 to 15 turns again. The original's jump (rev/buildings.md "Flattening
+jobs, levelling and plans"): a 3-turn wait, a 4-turn jump (4 frames, one a turn), the pull on the next turn, so 8
+turns a pull, as ours (`JUMP_TICKS` 8; the shaman's and a wood carrier's 6-turn wait and one-turn hop also come
+to 8, ours draws them all the same jump). Once every point is level and the first wood has
+come, the building is made. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
+crowded door.
 
 ### Building it (design, deterministic, integer state)
-1. Gather: assigned braves walk to the site edge and stand looking at it for a short while.
-2. Flatten (stage Blueprint): each brave walks onto a footprint point, jumps, which moves that point's height
-   toward the target height (average of the footprint, at least 64, as `Building::flatten`), then moves to the next
-   point not yet flat. Done when every point is at the target. Meanwhile the first piece of wood is brought to the
-   site (as in the game); it is lost if the blueprint is cancelled.
+1. Gather: assigned braves walk up to the plan and idle a short while (above).
+2. Flatten (stage Blueprint): each brave walks onto a footprint point off the target height (average of the footprint, at
+   least 64, as `Building::flatten`), jumps, which moves that point toward it, until it is there, then goes to the next.
+   Done when every point is at the target and the first piece of wood, brought meanwhile, is there; it is lost if the
+   blueprint is cancelled.
 3. Flat: the braves leave the footprint and spread around the building; the stage becomes Under construction
    (no cancel any more) and it is drawn as a wooden structure. From here they work around it and can also go
    inside it to work.
 4. Wood: each brave fetches one piece at a time: the nearest wood piece lying on the ground within range, else the
-   nearest tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It drops the piece on
-   the ground next to the door. First dispatch rule: a brave only goes for wood if delivered + claimed < needed, where
+   nearest tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It brings the piece to
+   the door. First dispatch rule: a brave only goes for wood if delivered + claimed < needed, where
    claimed = pieces being fetched or carried by other braves; so at most needed - delivered braves are out at once
-   (a hut needing 3 sends at most 3, one piece each). The others wait at the site and build from the pile. When a
-   piece is used, nothing changes (it counts as delivered). To revisit (nearest brave per piece, gatherers vs
+   (a hut needing 3 sends at most 3, one piece each). The others wait at the site. To revisit (nearest brave per piece, gatherers vs
    builders).
-5. Build: a brave picks a piece up from the door pile, works on the building (around or inside it) for a while, and
-   progress grows by one piece. The tooltip shows wood provided (pile + used) and needed.
+5. Build: a piece brought is part of the building at once; those with nothing to fetch hammer by it. The tooltip shows
+   wood provided and needed.
 6. Done when all the wood is used: the stage becomes Built, assigned braves are released (idle).
 
 On screen (as in the game):
@@ -396,7 +417,8 @@ training units (not the temple), vehicle huts and the prison (`SANDBOX_BLASTS`, 
 stands 2 s, blows up, and is built again (new ids, so each round flies its own way) once the explosion is over.
 Started by that loop, the dev hook `EXPLODE=building:N`, and for real by a building's own foundation check
 shattering it on uneven ground ("Foundation" below).
-Not done: the original's dust puff and sound 0x13 where a piece lands (a splash in water).
+Up to 14 of an explosion's pieces [ours] raise a puff of dust and clatter (sound 0x13) where they land on ground. Not
+done: the splash of one landing in water.
 
 ### Damage and repair
 The level files store every building as a finished one (level-format.md, building union), but in level 10 the
@@ -442,16 +464,11 @@ collapses:
 - **Flooding** (ordinary buildings only): before the per-point pass, if more than `FLOOD_FRACTION` (5/8) of the
   footprint's fine cells (`Building::walled_cells`) are at or below sea level, it starts sinking
   (`Collapse::Sinking`, `foundation::SINK_TICKS` = 80 turns) instead - a water-sited kind is immune, it just sits
-  there. Drawn client-side (`buildings.rs`'s `sink_and_rock`), `[ours]` throughout (the original's own compass-
-  histogram lean target and oscillator formula are not confirmed, rev/spell-effects.md "Building sinking
-  (flooded destruction)", and its own "units" don't translate cleanly to ours): it drops on an accelerating curve
-  to `SINK_DEPTH` (2.4 cells, enough to clearly go under) and shrinks to `SINK_SHRINK` of its size, both by the
-  time it is gone; rather than the trace's own back-and-forth oscillation (read as mere shaking in practice), it
-  keels steadily towards its footprint's own lowest, most-flooded side (`lean_direction`, weighted by how far
-  each height point sits below its base) up to `TILT_MAX` (0.45 rad); a ripple (`Ripple`, a soft generated ring)
-  pulses outward and fades around it, looping on `RIPPLE_PERIOD` seconds, standing in for the original's own
-  "something spawned along the final spiral path - plausibly a splash/bubble" (not independently confirmed
-  either).
+  there. Drawn as the original (`building_sink.rs`, rev/combat.md "Burning, flooding, attacks and moving ground"
+  [exe]): it leans to the one of 8 directions with the most land by its walls (neighbours counted), sinks 1 unit a
+  turn, 2 more every 8 turns up to 20, swings about itself (+2 a turn towards the lean, -6 away, at most 56), tilts 8
+  a turn along the lean up to 625 per axis, and past 56 slides that way too, 2 to 26 units a turn. No splash. The
+  lean's own angle does not turn from anywhere first [guess].
 - Otherwise, every point within range is pulled `PULL_RATE` (2) towards its target each time the check fires - a
   water-sited building's own water-side footprint points target sea level instead of its base.
 
@@ -466,10 +483,8 @@ notices, against the original's own likely-reactive design.
 
 Attackers wear buildings down and burnt or worn-down buildings leave ashes: combat.md "Attacking a building",
 "Ashes". Blasts (40, `blast::DAMAGE_BLDG`) and firewarrior bolts (100, `firebolt::TARGET_DAMAGE`) add wear too.
-Only Blast's own `SimpleBlast` wears buildings, once per building it ever reaches (confirmed - not every turn as for
-people and vehicles); `panicking_blast` (Firestorm's fireball blast) does not: the trace's "blasts
-(BLAST_DAMAGE_BLDG 40)" names the constant after the Blast spell, and nothing confirms Firestorm's variant does the
-same, so it is left out rather than guessed. Lava and earthquake ground share the ashes' mark (`lava.rs`'s
+Blast's own `SimpleBlast` wears each building it ever reaches once (confirmed - not every turn as for people and
+vehicles), a Firestorm fireball (`PanickingBlast::wear`) those it reaches on its first turn, by the same 40. Lava and earthquake ground share the ashes' mark (`lava.rs`'s
 `WorldEvent::Scorch`, both `Mode::Static` and `Mode::Flowing`).
 
 Model: damage takes wood out of a building (its used count drops below the kind's wood cost, the pieces are lost,
@@ -490,7 +505,9 @@ turns, outside, within 16 cells, 48 for a computer tribe, while its roster is be
 player sends braves by clicking an own damaged building with braves selected (`GameMap::site_at` takes any
 building not built, ahead of `shelter_at`; a click on an intact one houses them instead); hand-sent braves fill the
 roster up to the larger cap (`max_braves`), beyond it they only walk there. Computer tribes add their construct
-task (`ai_send_builders`); their slow sweep (about every 1024 turns) is not done. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
+task (`ai_send_builders`, rev/ai.md "Worker selection and building sites"): the 2 braves nearest the site, idle or
+housed (out of their hut), by the computer's worker pick (`ai_pick`: wrapped Manhattan distance, ties to the more
+available); then 2 more after 16 checks in a row with fewer than 2 on it. Their slow sweep (about every 1024 turns) is not done. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
 rule 6, done).
 
 Fire (done: `game_core::fire`, `WorldEvent::SetFire`, set by lightning): a building past its plan, not already
@@ -500,24 +517,23 @@ runs out by the door in panic (a `Panic` each, `Action::Panicking`), builders in
 damage smoke (a `smoke::damage` effect, 3 s, drawn by `smoke::SmokeView` as dark puffs), and with none left it is
 removed. A kind with no blueprint (guard post, gate...) has no wood to lose. While it burns,
 its braves only fetch wood and nobody builds in it. The library (vault) and the prison never burn
-(`BuildingKind::fireproof`). Drawn (rev/fire.md "Ground fire, ignited trees, and a burning building's
-flame"; client `burning_buildings.rs`): one independent companion fire (`fire_flame::CompanionFire`, shared with
-burning trees, trees.md), spawned once at the building's door (`Building::door`), not parented to its model - this
-replaced an earlier footprint grid of 9 flame boards over the building (`fire_bases`, removed). Its size is the camp
-fire's (`campfire::SIZE`, 0.3125 cell: the ground-fire object is drawn with a camp-fire sibling mesh of the same
-160 × 160-unit flame boards). Its visual life is assumed to be the building's structural fire (`fire::BURN_TICKS`,
-127 turns; assumed, no separate re-arming traced): full height throughout (band 1, flat, confirmed for a fire this
-long), drifting ground smoke the whole time, one brighter ember exactly `EMBER_BEFORE_END` (4 turns, confirmed)
-before it ends, then a settling-ash sink (`fire_flame::height`, `SETTLE_TICKS` [ours]: the trace only confirms the
-sink happens, not its length) - all within the building's burning window, no game-core change. Smoke
-(`fire_flame::smoke_pattern(original, visual_secs)`): with the original files the traced emission
-(`fire_smoke_traced`: a new short puff almost every turn - gap 1 turn, life about 7 turns, a near-flat spread, rising
-20 world units a turn - for the fire's own visual length, 76 turns for a tree, 127 for a building); without them our
-own looser loop (`FIRE_SMOKE_OURS`, 4 puffs drifting 2.4 s, not traced). Open: whether a second, not yet identified
-mechanism (same section, "Components") also drives a building-local flame intensity besides this door-point object.
+(`BuildingKind::fireproof`). Those of its own people standing outside on the cell of one of its
+fires panic when it is lit (`GameMap::set_fire`). Drawn (rev/combat.md "Burning, flooding, attacks and moving ground"
+[exe]; client `burning_buildings.rs`): a companion fire (`fire_flame::CompanionFire`, shared with burning trees,
+trees.md) without smoke puffs on each fire point (`GameMap::building_fires`): with the install, the points of its shape
+(`building_shape::ShapeTable`, loaded with the level: the shape its object (`building_object`, `objs0-0.dat` byte
+44 + its quarter facing) names in `objects/shapes.dat`, up to 6, none for some shapes), counted in 32-unit steps
+from the shape grid's corner (the corner of its cell less the shape's origin in half cells), each flame sized by its
+multiplier + 1 against a spell fire's 32 (rev/fire.md "A burning building's fire points", rev/buildings.md "Shape
+records: anchor, origin, points (objects/shapes.dat)" [exe, files]); without it, `Building::fire_points`' guesses (6
+round a large footprint, 2 across a small one) at a spell fire's size, the camp fire's (`campfire::SIZE`, 0.3125
+cell). Each fire is its own object (`EffectKind::BuildingFire { size }`, `fire::building_fire`, spawned by
+`GameMap::set_fire`), burning `fire::FIRE_TICKS` (135 turns, 8 more than the building's own burn) whether its building
+still stands or not [exe]. A fire grows to its full height in 10 turns, holds, fades over its last 28, with one
+brighter ember `EMBER_BEFORE_END` (4 turns) before the end. No other building flame.
 Dev: `LIGHTNING=x,z` on a building (`POP3_START=sandbox-buildings`, a hut at 52.5,70.5).
 
-`Building::ignite` (lightning, firestorm/volcano's own fireball landings, lava, a firewarrior's bolt) now also
+`Building::ignite` (lightning, firestorm's fireball landings, lava, a firewarrior's bolt) now also
 takes the lighting tribe, kept on `Building::ignited_by` past the fire itself (never cleared back to `None`, same
 persistence as a unit's own `last_attacker`/`death_cause`, "Health"). When a fire finishes a building off
 (`fire::tend_fires`'s `FireTurn::Hit { destroyed: true }`), that tribe's `GameMap::fires_put_out` is tallied
@@ -528,6 +544,15 @@ owner: `burn_down`/`ashes.rs` itself stays cause-agnostic and untouched, so an e
 
 ### Doors
 Units enter and leave a building only through its door (the facing's side, local -z), the same way in and out:
+- Where (`Building::door`, `Building::middle`): with an install, its shape's own door and walk-in points
+  (rev/buildings.md "Shape records: anchor, origin, points (objects/shapes.dat)"; `ShapeTable::entry_of`, kept as
+  `Building::entry` when the building is added or its hut grows). Read from the file [files]: the door is on the
+  facing's side for every kind (0 -z, 1 -x, 2 +z, 3 +x), one cell outside the footprint, 896-960 from the centre
+  for a hut, 1024 for a boat hut and a vault, about 1408 for a temple and a firewarrior hut; aside of the middle by up
+  to 192 for the warrior and firewarrior huts, 768 for the balloon hut. The walk-in point is not always the middle:
+  up to 640 towards the back for a warrior hut and one hut style. Without an install, or for a kind with no shape:
+  `DOOR_GAP` past the middle of the footprint's -z side (further for the boat hut, vault and prison, whose door would
+  fall in their own walls at some facings), and the footprint's middle.
 - Entering: walk to the door, then from the door to the building's centre.
 - Leaving: walk from where they are to the building's centre, then to the door, then on along their route.
 A blueprint is not a building yet: braves walk on and off its footprint freely to flatten it. As soon as it turns
@@ -549,9 +574,10 @@ clears (someone else steps off the door cell), a dead end for one that never doe
 only cell outside the door): `placement::can_place` (below) now stops a *new* placement from sealing a door this
 way (`nothing_may_wall_a_door_shut_either_ones`; the blueprint's red preview checks it too,
 `a_plan_that_would_wall_a_neighbours_door_shut_is_refused_and_shows_red`), but a door already sealed some other way
-(a layout already on the map, or two plans placed before either has a door) still traps whoever is inside for good:
-`Unit::tick`'s inside-a-building branch always retries the door (repro, ignored:
-`work::tests::a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out`; [backlog](../todo/buildings.md)).
+(a layout already on the map, or two plans placed before either has a door) would trap whoever is inside: anyone ordered
+away from such a building is put down on the nearest open cell outside, and walks on from there `[ours]`
+(`GameMap::free_the_walled_in`). A plan nobody has worked on for 50 checks 128 turns apart is taken away, its wood
+lost (`GameMap::drop_unattended_plans`; rev/buildings.md "Flattening jobs, levelling and plans").
 Units inside a building are hidden but can still be selected with a box (what the original allows is not checked).
 Into a building only `Unit::enter`: straight from the door. Design notes:
 Buildings and construction sites block walking over their footprint (`BuildingKind::footprint` turned with the
@@ -602,21 +628,24 @@ units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build
   ring's (another tint) - not a lightning bolt. Not pursued: its exact 20-point density and slight per-sub-step wobble.
 - Ours: `ReincarnationSite::height` is captured once from the real terrain when the site is made (the original keeps
   a fixed height too, measured 127-128 there) and `flatten_for_spawn` levels to it (`MIN_SPAWN_HEIGHT` only a
-  last-resort floor) - it used to recompute a live average each time, which on some sites read as water. The
-  levelling is instant, radius 3 with a blend to 4 (`SPAWN_FLAT_RADIUS`/`SPAWN_BLEND_RADIUS`), not the growing 5-cell
-  disc. Widening to 5/6 was tried and reverted: on `levl2010.dat` the player's site is 5 cells from an unrelated boat
-  hut's shore only across the torus wrap, and the wider disc levelled dry land over the sea that hut's dock needs
-  (`placement::the_original_levels_boat_huts_fit_the_shore_rule`). Not known: whether the original's disc reaches
-  across the wrap; if not, growing it over 21 turns may fix both that and a house seen standing on water nearby.
+  last-resort floor) - it used to recompute a live average each time, which on some sites read as water. That one is
+  instant, radius 3 with a blend to 4 (`SPAWN_FLAT_RADIUS`/`SPAWN_BLEND_RADIUS`), for sites without the ritual only.
+- The ritual's own levelling (`level_growing`, [exe] rev/buildings.md "Flattening jobs, levelling and plans"): its disc
+  grows 160 a turn over 21 turns, but only the 45 cells of distance rings 0-3 take part, each moving at most 128 a
+  turn (`LEVEL_STEP`) towards the site's height, twice for a ring's first cell; it wraps at the map's edge. What it
+  reaches (`GameMap::sweep_levelling`, rev/worship.md "Levelling", "The two flags"): wildmen become the tribe's braves,
+  enemies untouched; every tree, plant and wood piece not already burning catches fire, whatever its wood; swamps
+  go. The levelling a dead shaman's spirit makes 5 turns before her rebirth (`UnitEvent::LevelSiteSoon`, her tribe
+  still with people) does the same but hurts instead of converting: enemies but the shaman panic and lose half
+  their kind's life, no wildman converted (`site::Levelling::Rebirth`).
 - `ReincarnationSite::animated` (real levels, `sites_from_level`; false for sandboxes, generated maps and dev sites,
   which keep an instantly usable shaman) gates `Action::BuildingSite`/`SiteBuildState` on the shaman (`site.rs`):
   settle 12 turns, the levelling, then one `SiteShot` (standard shot, 1400 units a turn) per slot a turn apart in
   order 7..0, each slot's pillar built (`ReincarnationSite::pillars`) the instant its shot lands, a burst
   (`blast::explosion_effect`) first if one stood there. It runs at level load and on every reincarnation, and aborts
   to idle with no pillars if the site gets disabled. Not done: relocation (the site stays where it is, every
-  reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, not as a smaller version;
-  wildmen in the levelling are converted (`GameMap::convert_in_levelling`) but enemies, trees and swamps are not
-  touched, and the conversion flash is not drawn.
+  reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, as the
+  original's.
 - Client: each pillar rises as traced (rev/worship.md "Pillars"): from 256 world units (half a cell) below its
   resting height, 16 a turn from its build turn on, that first turn included, for 16 turns; before that it is hidden
   (`HIDDEN_DEPTH` below); a gone-out tribe's pillars go down 8 a turn for 32 turns, then are hidden
@@ -648,27 +677,35 @@ it (instead of walking there).
   the multiplayer flag"). A post is put out, its guards going on with their next post or order, when it is
   removed, burns out, or its cell can no longer be guarded (`campfire::still_usable`: a corner in the sea, a
   quarter-cell too steep, a building, plan or site platform on it), checked every turn.
-- Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
-  `RING_POINTS` points), spread evenly from the point nearest the first one, then guard it (`Action::AroundFire`,
-  rev/orders.md "Guard posts (the camp fire)"): they stand on their point (within `unit::GUARD_ARRIVE`, 12 units),
-  idle, facing along the ring (a quarter turn from the bearing to the fire); pushed off, they step back (the walk
-  animation; the next point if theirs is blocked); `unit::GUARD_STRAY` (2048) from the fire, they walk back by a
-  route. [ours: the original's guards all aim at its centre and the circle is emergent; ours keeps fixed ring
-  points, and the walk back at 6 units off is folded into the 12-unit arrival.]
+- Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to its ring, then guard it (`Action::AroundFire`).
+  The ring is the post's own controller (`campfire::Ring`, `GameMap::tend_guard_rings`, every turn before the units
+  move; rev/orders.md "Guard posts (the camp fire)" [exe, measured]): it counts its guards (its tribe's people
+  guarding it within 4 cells), holds `RING_HOLD` (6) turns, then rolls 32: under 2 with 6 or more guards a dance
+  wave (the next slot every 2 turns, slot by slot; ours records it, nothing is drawn yet), under 4 with 4 or more a
+  shrink (`RING` 608 down to `RING_SMALL` 152 by 57 a turn, then back up), else a turn (`RING_TURN` 45/2048 a turn
+  for 6 turns); it turns while shrinking and growing too. Its m = min(n, 100) points sit at the ring's angle +
+  i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`ring_side`: by the
+  direction's larger axis [ours: the original blends between sides]); laid out when the count changed or the ring
+  moves, shared out again when the count changed, each guard taking the nearest free point (`share_points`; more
+  than 100 share [ours: the original draws one at random]). A guard steers at its point (lagging behind a turning
+  ring, as measured: a loose crowd round the fire), stands within `unit::GUARD_ARRIVE` (12) of it facing along the
+  ring (a quarter turn from the bearing to the fire), and `unit::GUARD_STRAY` (2048) from the fire walks back by a
+  route.
 - It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"). Its age grows a turn at a time and
   past `BURN_OUT` (3000 turns, about 250 s) it goes out (removed), as it does once a corner of its cell is sea;
   every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
   guarded one never goes out. A tribe keeps at most `MAX_POSTS` (64): lighting one more puts out its oldest (ties:
   the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
-  age deletes the farthest]. Its tribe's people standing on its cell when it is lit, not going
-  to a fire already, run off it (`GameMap::scatter_from`: a walk `campfire::SCATTER`, 1.5 cells, away from its
-  centre [ours: the original's is a 12-turn run]). Only its own tribe sees it, on the ground
+  age deletes the farthest]. Its tribe's idle people standing on its cell when it is lit run off it
+  (`GameMap::scatter_from`, `Action::Scattering`): straight on a random heading at their walk speed for
+  `campfire::SCATTER_TICKS` (12) turns or until a step is refused, then idle where they stand; those carrying out an
+  order stay [ours: the original also spares the selected ones, the simulation does not know the selection]. Only its own tribe sees it, on the ground
   (`campfire::view_changes`) and on the globe (`planet_view::marks`), as the original creates the marker for the
   local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
   camp fire on its cell]. It puffs smoke, the original's short trail puff 7/3 (the ground fire's, `fire_flame`), one
   every 2 turns while its tribe has up to 12, every 4 up to 21, every 8 up to 32, none above
-  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the ring size (emergent in
-  the original) ([todo](../todo/campfire.md)).
+  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the original's ring (608, turning
+  and pulsing) ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.

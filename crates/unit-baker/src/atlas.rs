@@ -93,9 +93,9 @@ fn layout(rgba: &[u8]) -> Layout {
     if let Some(p) = palette(rgba) {
         return Layout::Indexed(p);
     }
-    let keyed = rgba.chunks_exact(4).all(|px| {
+    let keyed = rgba.as_chunks::<4>().0.iter().all(|px| {
         if px[3] == 0 {
-            px == [0; 4]
+            *px == [0; 4]
         } else {
             px[3] == 255 && px[..3] != [0; 3]
         }
@@ -114,7 +114,9 @@ pub fn encode_png(rgba: &[u8], width: usize, height: usize) -> Vec<u8> {
     let layout = layout(rgba);
     let data: Vec<u8> = match &layout {
         Layout::Indexed(p) => rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|px| {
                 if px[3] == 0 {
                     0
@@ -124,7 +126,9 @@ pub fn encode_png(rgba: &[u8], width: usize, height: usize) -> Vec<u8> {
             })
             .collect(),
         Layout::KeyedRgb => rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|px| [px[0], px[1], px[2]])
             .collect(),
         Layout::Rgba => rgba.to_vec(),
@@ -175,7 +179,7 @@ pub fn encode_png(rgba: &[u8], width: usize, height: usize) -> Vec<u8> {
 /// Palette index of every opaque colour (0 is transparent), if there are fewer than 256.
 fn palette(rgba: &[u8]) -> Option<BTreeMap<[u8; 4], u8>> {
     let mut colours = BTreeMap::new();
-    for px in rgba.chunks_exact(4).filter(|px| px[3] != 0) {
+    for px in rgba.as_chunks::<4>().0.iter().filter(|px| px[3] != 0) {
         colours.insert([px[0], px[1], px[2], px[3]], 0u8);
         if colours.len() > 255 {
             return None;

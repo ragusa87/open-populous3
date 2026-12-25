@@ -11,19 +11,22 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Cells tried round a marker for a rally point (task 25's 23 tries).
 pub const RALLY_TRIES: usize = 23;
-/// A preacher this close to the marker on both axes, in cells, is taken at once (task 11's nearest search).
-pub const NEAR_ENOUGH_CELLS: i32 = 18;
 /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE`.
-const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
+pub(crate) const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
     pop3_ai_script::field::InternalVar(1031);
-/// The preacher patrol's radius round home, cells (task 11 from task 9: 24 when the original's term is 0; the term
-/// itself is not identified, so always 24 here [guess]).
+/// The preacher patrol's radius round home before the tribe has any building, cells (task 11 from task 9); then
+/// twice its farthest building's distance (`GameMap::ai_farthest_building`).
 pub const PATROL_RADIUS: i32 = 24;
+
+/// `INT_ATTR_EXPANSION`: how far from home, in half cells, the get-wildmen task looks for wildmen (task 2).
+const EXPANSION: pop3_ai_script::field::InternalVar = pop3_ai_script::field::InternalVar(1000);
+/// The blocks it counts them in, cells a side (task 2).
+pub const WILD_BLOCK: i32 = 16;
 
 /// The square round a point the get-wildmen task counts wildmen in, cells either side (task 2).
 pub const WILD_RADIUS: i32 = 3;
-/// How far the get-wildmen target moves at a try, cells (task 2's 6 marker units, read as cells).
-pub const WILD_STEP: i32 = 6;
+/// How far the get-wildmen target moves at a try, cells (task 2).
+pub const WILD_STEP: i32 = 3;
 /// The get-wildmen task gives up once its counter passes this (task 2).
 pub const WILD_GIVE_UP: u16 = 600;
 /// More wildmen than this round her or at the target: the walk is cut short (task 2).
@@ -37,33 +40,6 @@ pub const WILD_FEW: usize = 3;
 pub struct WildHunt {
     pub target: (u16, u16),
     pub counter: u16,
-}
-
-/// The first `n` offsets of an outward square spiral: the centre, then legs of 1, 1, 2, 2, 3, 3... cells turning
-/// east, +z, west, -z [the original's turn order is not given: rev/ai.md names only an outward square spiral].
-pub fn square_spiral(n: usize) -> Vec<(i32, i32)> {
-    let mut out = Vec::with_capacity(n);
-    let (mut x, mut z) = (0i32, 0i32);
-    let mut leg = 1;
-    let dirs = [(1, 0), (0, 1), (-1, 0), (0, -1)];
-    let mut d = 0;
-    out.push((0, 0));
-    while out.len() < n {
-        for _ in 0..2 {
-            let (dx, dz) = dirs[d % 4];
-            for _ in 0..leg {
-                if out.len() >= n {
-                    return out;
-                }
-                x += dx;
-                z += dz;
-                out.push((x, z));
-            }
-            d += 1;
-        }
-        leg += 1;
-    }
-    out
 }
 
 fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
@@ -94,13 +70,15 @@ impl GameMap {
             && ground.blocked(cell).is_none()
     }
 
-    /// The rally point round `at`: the centre of the first cell of `RALLY_TRIES` along the square spiral round its
-    /// cell that is plain walkable land (`rally_ground`).
+    /// The rally point round `at`: the centre of the first cell of `RALLY_TRIES` along the original's square spiral
+    /// round its cell (`ai_site::spiral`: ring 1 from (-1, +1), then ring 2, never the cell itself; rev/ai.md "Rally
+    /// details, the wildmen task's start check, the drum tower garrison, the flyby tooltip") that is plain walkable
+    /// land (`rally_ground`).
     pub fn rally_point(&self, at: (u16, u16)) -> Option<(u16, u16)> {
         let (cx, cz) = cell_of(at);
         let size = self.terrain.size() as i32;
-        square_spiral(RALLY_TRIES)
-            .into_iter()
+        (0..RALLY_TRIES as u32)
+            .map(|i| crate::ai_site::spiral(i, 0))
             .map(|(dx, dz)| (cx + dx, cz + dz))
             .find(|&c| self.rally_ground(c))
             .map(|c| centre_of(c, size))
@@ -109,7 +87,9 @@ impl GameMap {
     /// `SEND_ALL_PEOPLE_TO_MARKER`: every living person of the tribe but the drowning and ghosts (the shaman, the
     /// busy, the housed and the boarded too) is sent to one rally point round `at` (`rally_point`; none: nobody
     /// moves). No state gate and no return: each call is one more rally. Those inside a building come out at its
-    /// door first [guess: what the original's held move does to them is not traced].
+    /// door first [guess: what the original's held move does to them is not traced]. Those aboard stay aboard, their
+    /// vehicle driven to the point (rev/vehicles.md "Vehicle passengers given an order", corrected and measured
+    /// [exe, live]: a move keeps its rider aboard to the end).
     pub(crate) fn ai_send_all_to(&mut self, owner: TribeId, at: (u16, u16)) {
         let Some(point) = self.rally_point(at) else {
             return;
@@ -133,7 +113,26 @@ impl GameMap {
                 self.units[i].action = Action::Idle;
             }
         }
-        for command in self.move_orders(owner, &people, point) {
+        let mut vehicles: Vec<crate::vehicle::VehicleId> = Vec::new();
+        for &id in &people {
+            if let Some(v) = self.unit(id).and_then(|u| u.aboard)
+                && !vehicles.contains(&v)
+            {
+                vehicles.push(v);
+            }
+        }
+        for v in vehicles {
+            self.apply(&crate::command::Command::MoveVehicle {
+                player: owner,
+                vehicle: v,
+                to: point,
+            });
+        }
+        let on_foot: Vec<UnitId> = people
+            .into_iter()
+            .filter(|&id| self.unit(id).is_some_and(|u| u.aboard.is_none()))
+            .collect();
+        for command in self.move_orders(owner, &on_foot, point) {
             self.apply(&command);
         }
     }
@@ -170,8 +169,9 @@ impl GameMap {
     }
 
     /// Task 9's preacher patrol (rev/ai.md "Rally, preach and convert at a marker"): with `STATE_PREACH` on and
-    /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE` set, on a 1-in-2 roll, the nearest eligible preacher walks to preach at a
-    /// random point of plain land within `PATROL_RADIUS` of home (23 tries). Whether it went; on the other half the
+    /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE` set, no intruder in its base watch, on a 1-in-2 roll, the nearest eligible preacher walks to preach at a
+    /// random point of plain land within twice its farthest building's distance of home (`PATROL_RADIUS` with none;
+    /// 23 tries). Whether it went; on the other half the
     /// caller posts a spare defender instead (task 15, `ai_post_defender`).
     pub(crate) fn ai_preacher_patrol(&mut self, owner: TribeId) -> bool {
         let Some(i) = self.ai_index(owner) else {
@@ -179,7 +179,7 @@ impl GameMap {
         };
         if !self.ai[i].state(crate::ai::state::PREACH)
             || self.ai[i].attr(USE_PREACHER_FOR_DEFENCE) == 0
-            || self.rng.next_u32() % 2 == 1
+            || self.ai_intruder(owner).is_some()
         {
             return false;
         }
@@ -188,11 +188,15 @@ impl GameMap {
         };
         let (hx, hz) = cell_of(home);
         let size = self.terrain.size() as i32;
-        let span = (2 * PATROL_RADIUS + 1) as u32;
+        let radius = match self.ai_farthest_building(owner) {
+            0 => PATROL_RADIUS,
+            cells => 2 * cells,
+        };
+        let span = (2 * radius + 1) as u32;
         let mut point = None;
         for _ in 0..RALLY_TRIES {
-            let dx = (self.rng.next_u32() % span) as i32 - PATROL_RADIUS;
-            let dz = (self.rng.next_u32() % span) as i32 - PATROL_RADIUS;
+            let dx = (self.rng.next_u32() % span) as i32 - radius;
+            let dz = (self.rng.next_u32() % span) as i32 - radius;
             let cell = ((hx + dx).rem_euclid(size), (hz + dz).rem_euclid(size));
             if self.rally_ground(cell) {
                 point = Some(centre_of(cell, size));
@@ -206,7 +210,7 @@ impl GameMap {
     }
 
     /// `PREACH_AT_MARKER` as task 11: with `STATE_PREACH` on and nobody of the tribe preaching at or bound for the
-    /// marker's cell, the nearest eligible preacher (`preacher_for_task`; the first within `NEAR_ENOUGH_CELLS` on both
+    /// marker's cell, the nearest eligible preacher (`preacher_for_task`, `send_preacher`; the first within 9 cells on both
     /// axes, in list order) walks to `at` and preaches there: its own scan starts a sermon with whoever comes near
     /// (`start_sermons`), again and again, until something re-tasks it; it does not come back. Ours has no task
     /// slots, so the "more than 4 of the 10 slots free" gate is not modelled; the original's attack-a-place walk and
@@ -219,41 +223,16 @@ impl GameMap {
         self.send_preacher(owner, at);
     }
 
-    /// Task 11's walk: the eligible preacher (`preacher_for_task`) first within `NEAR_ENOUGH_CELLS` of `at` on both
-    /// axes in list order, else the nearest, comes out of its hut and walks to `at`. Whether one went.
+    /// Task 11's walk: the eligible preacher (`preacher_for_task`) the computer's worker pick takes for `at`
+    /// (`ai_pick_one`: the first of the best tier within 9 cells, else the nearest) comes out of its hut and walks to
+    /// `at`. Whether one went.
     fn send_preacher(&mut self, owner: TribeId, at: (u16, u16)) -> bool {
-        let size = self.terrain.size() as i32;
-        let gap = |a: i32, b: i32| {
-            let d = (a - b).rem_euclid(size);
-            d.min(size - d)
-        };
-        let target = cell_of(at);
-        let mut best: Option<(i64, UnitId)> = None;
-        for u in self
-            .units
-            .iter()
-            .filter(|u| u.owner == owner && self.preacher_for_task(u))
-        {
-            let pos = u.inside.map_or((u.x, u.z), |i| i.door);
-            let (cx, cz) = cell_of(pos);
-            if gap(cx, target.0) <= NEAR_ENOUGH_CELLS && gap(cz, target.1) <= NEAR_ENOUGH_CELLS {
-                best = Some((0, u.id));
-                break;
-            }
-            let d = crate::map::torus_dist2(pos, at);
-            if best.is_none_or(|(b, _)| d < b) {
-                best = Some((d, u.id));
-            }
-        }
-        let Some((_, unit)) = best else {
+        let Some(unit) = self.ai_pick_one(at, crate::ai_pick::Skip::default(), |u| {
+            u.owner == owner && self.preacher_for_task(u)
+        }) else {
             return false;
         };
-        if let Some(i) = self.unit_index(unit)
-            && let Some(inside) = self.units[i].inside.take()
-        {
-            (self.units[i].x, self.units[i].z) = inside.door;
-            self.units[i].action = Action::Idle;
-        }
+        self.ai_bring_out(unit);
         self.apply(&crate::command::Command::OrderUnit {
             player: owner,
             unit,
@@ -312,13 +291,43 @@ impl GameMap {
         let free = self
             .shaman_of(owner)
             .is_some_and(|s| s.walking_to_cast().is_none() && s.casting().is_none());
-        free && self.ai_charged(owner, crate::spell_book::SpellKind::Convert)
+        free && self.has_cast(owner, crate::spell_book::SpellKind::Convert)
             && self.ai_bucket_allows(owner, crate::spell_book::SpellKind::Convert)
     }
 
+    /// The middle of the wildmen of the block of `WILD_BLOCK` cells a side holding the most of them, the nearest to
+    /// `home` on a tie, of those whose centre lies within `reach` half cells of it [guess: in a straight line].
+    fn wild_block(&self, home: (u16, u16), reach: i32) -> Option<(u16, u16)> {
+        let block = |v: u16| cell_of((v, 0)).0 / WILD_BLOCK;
+        let half = (WILD_BLOCK as u32 * WORLD_UNITS_PER_CELL / 2) as i32;
+        let centre = |b: i32| (b * 2 * half + half) as u16;
+        let reach = (reach.max(0) as i64 * WORLD_UNITS_PER_CELL as i64 / 2).pow(2);
+        let mut blocks: std::collections::BTreeMap<(i32, i32), (i64, i64, i64)> =
+            Default::default();
+        for u in self
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
+        {
+            let sum = blocks.entry((block(u.z), block(u.x))).or_default();
+            *sum = (sum.0 + 1, sum.1 + u.x as i64, sum.2 + u.z as i64);
+        }
+        blocks
+            .into_iter()
+            .map(|((bz, bx), sum)| {
+                let d = crate::map::torus_dist2(home, (centre(bx), centre(bz)));
+                (d, sum)
+            })
+            .filter(|&(d, _)| d <= reach)
+            .min_by_key(|&(d, (n, ..))| (-n, d))
+            .map(|(_, (n, x, z))| ((x / n) as u16, (z / n) as u16))
+    }
+
     /// The get-wildmen task's start: with `STATE_SHAMAN_GET_WILDS` on and a wildman on the map, the target is the
-    /// `CONVERT_AT_MARKER` cell (taken once) or else the wildman nearest home [guess: the original's search is not
-    /// traced], snapped to walkable land (`rally_point`); her at rest (idle in the open), she walks there.
+    /// `CONVERT_AT_MARKER` cell (taken once) or else amid the wildmen of the fullest block (`wild_block`), snapped to
+    /// walkable land (`rally_point`); her at rest (idle in the open), she walks there. A tribe owning no vehicle
+    /// sends her only where a route leads; owning any, without that test (rev/ai.md "Rally details, the wildmen
+    /// task's start check, the drum tower garrison, the flyby tooltip" [exe]).
     fn start_wild_hunt(&mut self, i: usize) {
         let owner = self.ai[i].owner;
         if !self.ai[i].state(crate::ai::state::SHAMAN_GET_WILDS)
@@ -330,24 +339,34 @@ impl GameMap {
             return;
         }
         let home = self.ai_home(owner);
-        let wanted = self.ai[i].convert_target.take().or_else(|| {
-            let home = home?;
-            self.units
-                .iter()
-                .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
-                .min_by_key(|u| (crate::map::torus_dist2(home, (u.x, u.z)), u.id))
-                .map(|u| (u.x, u.z))
-        });
+        let wanted = self.ai[i]
+            .convert_target
+            .take()
+            .or_else(|| self.wild_block(home?, self.ai_attr(owner, EXPANSION)));
         let Some(target) = wanted.and_then(|w| self.rally_point(w)) else {
             return;
         };
-        let Some(shaman) = self
+        let Some((shaman, at)) = self
             .shaman_of(owner)
             .filter(|s| s.is_alive() && s.in_the_open() && s.action == Action::Idle)
-            .map(|s| s.id)
+            .map(|s| (s.id, (s.x, s.z)))
         else {
             return;
         };
+        let has_vehicle = self.vehicles.entries().any(|(_, v)| v.owner == owner);
+        let reachable = || {
+            crate::path::route(
+                &self.ground(),
+                crate::path::Mobility::Walk,
+                at,
+                target,
+                false,
+            )
+            .is_some()
+        };
+        if !has_vehicle && !reachable() {
+            return;
+        }
         self.apply(&crate::command::Command::OrderUnit {
             player: owner,
             unit: shaman,
@@ -413,14 +432,23 @@ impl GameMap {
     pub(crate) fn tend_ai_wild_hunts(&mut self) {
         for i in 0..self.ai.len() {
             let owner = self.ai[i].owner;
-            match self.ai[i].wild_hunt {
-                None => self.start_wild_hunt(i),
-                Some(mut hunt) => {
-                    let goes_on = self.step_wild_hunt(owner, &mut hunt);
-                    self.ai[i].wild_hunt = goes_on.then_some(hunt);
-                }
+            if let Some(mut hunt) = self.ai[i].wild_hunt {
+                let goes_on = self.step_wild_hunt(owner, &mut hunt);
+                self.ai[i].wild_hunt = goes_on.then_some(hunt);
             }
         }
+    }
+
+    /// The goal sweep's get-wildmen goal (task 2): a hunt starts when none runs (`start_wild_hunt`); whether one did.
+    pub(crate) fn ai_get_wildmen(&mut self, owner: TribeId) -> bool {
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        if self.ai[i].wild_hunt.is_some() {
+            return false;
+        }
+        self.start_wild_hunt(i);
+        self.ai[i].wild_hunt.is_some()
     }
 }
 
@@ -449,24 +477,14 @@ mod tests {
     }
 
     #[test]
-    fn the_spiral_goes_round_the_centre_ring_by_ring() {
-        assert_eq!(
-            square_spiral(10),
-            [
-                (0, 0),
-                (1, 0),
-                (1, 1),
-                (0, 1),
-                (-1, 1),
-                (-1, 0),
-                (-1, -1),
-                (0, -1),
-                (1, -1),
-                (2, -1)
-            ]
-        );
-        assert_eq!(square_spiral(RALLY_TRIES).len(), RALLY_TRIES);
-        assert_eq!(square_spiral(25).last(), Some(&(2, -2)));
+    fn the_rally_spiral_never_tries_the_marker_s_own_cell() {
+        let tries: Vec<_> = (0..RALLY_TRIES as u32)
+            .map(|i| crate::ai_site::spiral(i, 0))
+            .collect();
+        assert!(!tries.contains(&(0, 0)));
+        assert_eq!(tries[0], (-1, 1));
+        assert_eq!(tries[8], (-2, 2), "ring 2 from its corner");
+        assert_eq!(tries[RALLY_TRIES - 1], (-2, 0), "the last tried");
     }
 
     #[test]
@@ -543,17 +561,20 @@ mod tests {
     }
 
     #[test]
-    fn a_preacher_within_18_cells_is_taken_first_in_list_order() {
+    fn a_preacher_within_9_cells_is_taken_first_in_list_order() {
         let mut map = red_land();
         preach_on(&mut map);
-        let first = map
+        let far = map
             .spawn(TribeId::Red, UnitKind::Preacher, (25 * 512, 25 * 512))
+            .id;
+        let first = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (33 * 512, 33 * 512))
             .id;
         let nearer = map
             .spawn(TribeId::Red, UnitKind::Preacher, (39 * 512, 39 * 512))
             .id;
         map.ai_preach_at(TribeId::Red, (40 * 512, 40 * 512));
-        assert!(moving(&map, first) && !moving(&map, nearer));
+        assert!(moving(&map, first) && !moving(&map, nearer) && !moving(&map, far));
     }
 
     #[test]
@@ -643,6 +664,36 @@ mod tests {
     }
 
     #[test]
+    fn with_no_vehicle_she_goes_only_where_a_route_leads() {
+        for vehicle in [false, true] {
+            let mut map = red_land();
+            for z in 0..64 {
+                for x in (32..36).chain(52..56) {
+                    map.terrain.set(x, z, 0);
+                }
+            }
+            wild_on(&mut map);
+            let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+            map.spawn(
+                crate::tribes::Owner::Wild,
+                UnitKind::Wildman,
+                (45 * 512, 20 * 512),
+            );
+            if vehicle {
+                map.add_vehicle(crate::vehicle::Vehicle::new(
+                    crate::vehicle::VehicleKind::Boat,
+                    TribeId::Red,
+                    (10 * 512, 10 * 512),
+                    crate::angle::Angle::ZERO,
+                ));
+            }
+            map.ai_convert_at(TribeId::Red, (45 * 512 + 256, 20 * 512 + 256));
+            map.ai_get_wildmen(TribeId::Red);
+            assert_eq!(moving(&map, shaman), vehicle, "vehicle {vehicle}");
+        }
+    }
+
+    #[test]
     fn the_target_drifts_toward_the_densest_wildmen() {
         let mut map = red_land();
         for (x, z) in [(46, 20), (47, 20), (46, 21)] {
@@ -658,7 +709,27 @@ mod tests {
             (40 * 512, 20 * 512),
         );
         let (t, n) = map.wild_climb((40 * 512 + 256, 20 * 512 + 256));
-        assert_eq!((cell_of(t), n), ((46, 20), 3));
+        assert_eq!((cell_of(t), n), ((43, 20), 3));
+    }
+
+    #[test]
+    fn the_hunt_goes_amid_the_fullest_block_in_reach() {
+        let mut map = red_land();
+        let mut wild = |x: u16, z: u16| {
+            map.spawn(
+                crate::tribes::Owner::Wild,
+                UnitKind::Wildman,
+                (x * 512, z * 512),
+            );
+        };
+        wild(18, 18);
+        for (x, z) in [(34, 20), (36, 20), (35, 23)] {
+            wild(x, z);
+        }
+        let home = (20 * 512, 20 * 512);
+        assert_eq!(map.wild_block(home, 0), None, "nothing within 0");
+        assert_eq!(map.wild_block(home, 14), Some((18 * 512, 18 * 512)));
+        assert_eq!(map.wild_block(home, 48), Some((35 * 512, 21 * 512)));
     }
 
     #[test]
@@ -677,6 +748,58 @@ mod tests {
         assert_eq!(sent(false, 1), (false, false));
         assert_eq!(sent(true, 0), (false, false));
         assert_eq!(sent(true, 1), (true, true));
+    }
+
+    fn crew(
+        map: &mut GameMap,
+        kind: crate::vehicle::VehicleKind,
+        cell: (u16, u16),
+    ) -> (crate::vehicle::VehicleId, UnitId) {
+        let at = (cell.0 * 512 + 256, cell.1 * 512 + 256);
+        let v = map.add_vehicle(crate::vehicle::Vehicle::new(
+            kind,
+            crate::tribes::Owner::Tribe(TribeId::Red),
+            at,
+            crate::angle::Angle::ZERO,
+        ));
+        let u = map.spawn(TribeId::Red, UnitKind::Brave, at);
+        u.aboard = Some(v);
+        let id = u.id;
+        map.vehicles.get_mut(v).unwrap().seat(id, TribeId::Red);
+        (v, id)
+    }
+
+    #[test]
+    fn people_aboard_stay_aboard_and_their_vehicle_goes() {
+        let mut map = red_land();
+        let (balloon, rider) = crew(&mut map, crate::vehicle::VehicleKind::Balloon, (30, 30));
+        map.ai_send_all_to(TribeId::Red, (40 * 512 + 256, 40 * 512 + 256));
+        map.run(crate::time::Ticks::new(400));
+        assert_eq!(
+            map.unit(rider).unwrap().aboard,
+            Some(balloon),
+            "a move keeps him aboard"
+        );
+        let v = map.vehicle(balloon).unwrap();
+        assert!(v.x / 512 >= 37 && v.z / 512 >= 37, "driven there");
+
+        let mut sea = red_land();
+        for z in 0..64 {
+            for x in 40..64 {
+                sea.terrain.set(x, z, 0);
+            }
+        }
+        let (boat, sailor) = crew(&mut sea, crate::vehicle::VehicleKind::Boat, (55, 30));
+        sea.ai_send_all_to(TribeId::Red, (30 * 512 + 256, 30 * 512 + 256));
+        assert_eq!(
+            sea.unit(sailor).unwrap().aboard,
+            Some(boat),
+            "no way out: aboard"
+        );
+        assert!(matches!(
+            sea.vehicle(boat).unwrap().state,
+            crate::vehicle::State::Moving { .. }
+        ));
     }
 
     #[test]

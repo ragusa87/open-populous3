@@ -52,8 +52,9 @@ const BAR_SIZE: Vec2 = Vec2::new(0.36, 0.045);
 /// How far (cells) sprites are pulled towards the camera: ground rising less than this in front
 /// of the feet does not cut them.
 pub(crate) const PULL_TO_EYE: f32 = 0.6;
-/// How far (cells) a unit up a lookout is pulled towards the camera, out of the tower's middle.
-pub const PERCH_PULL: f32 = 0.7;
+/// How far (cells) a unit up a lookout is pulled towards the camera, out of the tower's middle: short of the drum's
+/// near rim, which covers its lower body (rev/camera.md "Draw order: faces and sprites, and a person up a tower").
+pub const PERCH_PULL: f32 = 0.55;
 
 /// The local player's commands, waiting for the tick they apply on (`game_core::schedule`). Input issues
 /// them here, never to the map; `run_ticks` applies them. A new map starts a new schedule.
@@ -283,10 +284,24 @@ pub struct UnitSprites {
     kinds: Vec<Vec<Vec<Vec<Vec<UnitFrame>>>>>,
 }
 
+/// Whether nobody else stands idle in the unit's cell, its shared standing place.
+fn stands_alone(map: &game_core::map::GameMap, u: &Unit) -> bool {
+    !map.units.iter().any(|o| {
+        o.id != u.id
+            && o.cell() == u.cell()
+            && o.is_alive()
+            && o.inside.is_none()
+            && o.aboard.is_none()
+            && o.action == game_core::unit::Action::Idle
+    })
+}
+
 impl UnitSprites {
     /// The frame showing `unit` from a camera at `yaw`; praying towards `worship` when it
     /// worships its shaman (`worship::worship_facing`).
     /// `still`: the vehicle it is aboard is not under way, so its pedalling holds its first frame.
+    /// `alone`: nobody else stands in its place (`stands_alone`), or no room for push-ups (rev/preach.md "Sermon and
+    /// wildmen timings").
     /// `celebrating`: the match has ended and this unit is on the winning side (`GameMap::on_winning_side`) — an
     /// otherwise-idle unit's victory bounce (`victory_bounce`) is shown arms-up (`Pose::Stranded`) instead of just
     /// standing there, our own stand-in: no real "happy" pose is traced in the original. A unit mid-action keeps its
@@ -303,12 +318,16 @@ impl UnitSprites {
         clock: &SimClock,
         now: SimNow,
         celebrating: bool,
+        alone: impl Fn(&Unit) -> bool,
     ) -> Option<&UnitFrame> {
         let shown = unit.shown_kind(PLAYER);
         let (mut pose, facing) = worship
             .map_or((art::pose_of(unit, shown, now.tick), unit.facing), |f| {
                 (Pose::Pray, f)
             });
+        if pose == Pose::Pushup && !alone(unit) {
+            pose = Pose::Idle;
+        }
         if celebrating && matches!(pose, Pose::Idle | Pose::CarryIdle) {
             pose = if sheets::plays(shown, Pose::Stranded) {
                 Pose::Stranded
@@ -324,12 +343,13 @@ impl UnitSprites {
             .shown_owner(now.tick)
             .tribe()
             .map_or(0, TribeId::as_usize);
-        let frames = self
-            .kinds
-            .get(kind)?
-            .get(tribe)?
-            .get(pose as usize)?
-            .get(art::shown_dir(shown, &unit.action, facing, yaw))?;
+        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(
+            if unit.action == game_core::unit::Action::Tumbling && unit.motion.airborne() {
+                art::spun_dir(facing, now.tick, yaw)
+            } else {
+                art::shown_dir(shown, &unit.action, facing, yaw)
+            },
+        )?;
         let bored = matches!(pose, Pose::Scratch | Pose::Pushup)
             .then(|| art::bored(shown, unit.id, now.tick))
             .flatten();
@@ -969,16 +989,19 @@ pub(crate) fn run_ticks(
     }
 }
 
-/// Space looks at her when nothing before it applies (`keymap::space_action`: turning a plan, skipping a flyby).
+/// Space looks at her when nothing before it applies (`keymap::space_action`: turning a plan, skipping a flyby; a
+/// tower's alert, `stored.rs`).
 fn look_at_shaman(
     keys: crate::keymap::Shortcuts,
     mut rig: ResMut<CameraRig>,
     map: Res<CurrentMap>,
     clock: Res<SimClock>,
     blueprint: Res<crate::blueprint::Blueprint>,
+    answered: Res<crate::stored::Answered>,
 ) {
     let other = crate::keymap::space_action(blueprint.is_active(), crate::flyby::skippable(&map.0))
-        == crate::keymap::SpaceAction::Other;
+        == crate::keymap::SpaceAction::Other
+        && (!keys.dev() || answered.pending(&map.0).is_none());
     if keys.just_pressed(crate::keymap::Shortcut::LookAtShaman)
         && other
         && let Some(cell) = player_shaman_cell(&map.0, &clock)
@@ -1384,6 +1407,7 @@ fn animate_views(
                 &clock,
                 *now,
                 map.0.on_winning_side(u.owner),
+                |u| stands_alone(&map.0, u),
             )
         });
         if let Some(f) = frame {
@@ -1399,7 +1423,8 @@ fn animate_views(
         // on a tick whose mesh (its own small UV quad) doesn't - `set_if_neq` keeps this cheap either way.
         if let Some(f) = frame {
             let translucent = unit.is_some_and(|u| {
-                u.owner == PLAYER && (u.statuses.invisible.is_on() || u.statuses.ghost)
+                u.owner == PLAYER
+                    && (u.statuses.invisible.seen_through(now.tick) || u.statuses.ghost)
             });
             let material = if translucent {
                 ghost_material(&f.material, &mut ghosts, &mut sprite_mats)
@@ -1561,7 +1586,7 @@ fn pull_to_eye(
         // Grabbed by an Angel of Death: hanging from its mouth as drawn (`angel_of_death::Mouth`), else at its
         // glided flight height.
         let mouth = u
-            .and_then(|u| held_by(u))
+            .and_then(held_by)
             .and_then(|by| mouths.iter().find(|(m, _)| m.of == by))
             .map(|(m, root)| {
                 root.transform_point(m.at) - Vec3::Y * HANG * sizes.get(ObjectGroup::Units) - feet
@@ -1639,6 +1664,23 @@ fn pull_to_eye(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_in_a_cell_do_not_stand_alone() {
+        use game_core::tribes::TribeId;
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        map.units.clear();
+        let ids = [100, 300, 700].map(|x| {
+            map.spawn(
+                TribeId::Blue,
+                UnitKind::Warrior,
+                (30 * 512 + x, 30 * 512 + 100),
+            )
+            .id
+        });
+        let alone = ids.map(|id| stands_alone(&map, map.unit(id).unwrap()));
+        assert_eq!(alone, [false, false, true]);
+    }
 
     #[test]
     fn health_bars_over_own_damaged_people_with_the_option() {

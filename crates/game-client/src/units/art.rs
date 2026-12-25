@@ -3,7 +3,6 @@
 //! everything else generated (`procedural`). Which frame to show is decided here from the simulated action.
 
 use crate::sim_time::{SimNow, progress};
-use game_core::effect::DamageKind;
 use game_core::idle;
 use game_core::map::Lcg;
 use game_core::time::{TICKS_PER_SECOND, Tick, Ticks};
@@ -201,7 +200,7 @@ impl Pose {
             Pose::Idle | Pose::Stranded | Pose::Chop | Pose::CarryIdle | Pose::Hammer => {
                 ShamanAnim::Idle
             }
-            Pose::Walk | Pose::CarryWalk | Pose::Panic => ShamanAnim::Walk,
+            Pose::Walk | Pose::CarryWalk | Pose::Panic | Pose::Drown => ShamanAnim::Walk,
             Pose::Pray
             | Pose::Pedal
             | Pose::Listen
@@ -212,7 +211,7 @@ impl Pose {
             Pose::Cast | Pose::Jump => ShamanAnim::Cast,
             Pose::Fall | Pose::Spirit => ShamanAnim::Fall,
             Pose::Flung => ShamanAnim::Flying,
-            Pose::Drown | Pose::Tumble => ShamanAnim::Tumble,
+            Pose::Tumble => ShamanAnim::Tumble,
             Pose::Strike | Pose::Trade => ShamanAnim::Strike,
             Pose::Kick => ShamanAnim::Kick,
             Pose::Reel | Pose::Shoved | Pose::Hack => ShamanAnim::Idle,
@@ -260,7 +259,7 @@ fn challenge_pose(role: game_core::challenge::Role, carrying: bool) -> Pose {
         Role::Charging { .. } if carrying => Pose::CarryWalk,
         Role::Charging { .. } => Pose::Walk,
         Role::Shoving { .. } => Pose::Strike,
-        Role::Shoved => Pose::Shoved,
+        Role::Shoved | Role::Carried { .. } => Pose::Shoved,
     }
 }
 
@@ -268,8 +267,8 @@ fn challenge_pose(role: game_core::challenge::Role, carrying: bool) -> Pose {
 /// of the shortest of the 3 original anims (animations.md 48-50) at an ordinary 6 fps.
 const TAUNT_DISPLAY: Ticks = Ticks::new(12);
 
-/// The pose `u` is drawn in: aboard a vehicle and idle or waiting to throw, pedalling it; killed by
-/// lightning, carbonized until its spirit rises; waiting in a challenge and recently taunted, one of 3;
+/// The pose `u` is drawn in: aboard a vehicle and idle or waiting to throw, pedalling it; struck by
+/// lightning, carbonized a turn before it tumbles (rev/fire.md "Lightning, from cast to corpse"); waiting in a challenge and recently taunted, one of 3;
 /// else by its action (`pose_for`). `kind`: the kind it is shown as (`Unit::shown_kind`), for its bored pose.
 /// `now`: the drawn moment, for the taunt's own short display window.
 pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
@@ -292,10 +291,10 @@ pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
             Pose::Idle
         };
     }
-    if matches!(u.action, Action::Dying { .. } | Action::Dead { .. })
-        && u.death_cause() == Some(DamageKind::Lightning)
-    {
-        return Pose::Carbonized;
+    match u.struck_for().map(|t| t.get()) {
+        Some(0 | 1) => return Pose::Idle,
+        Some(2) => return Pose::Carbonized,
+        _ => {}
     }
     if let Action::Challenge {
         role: game_core::challenge::Role::Waiting,
@@ -403,6 +402,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
             stepping: false, ..
         } => Pose::Idle,
         Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::AroundFire { stepping: true, .. }
         | Action::Attacking { .. }
         | Action::Guarding { .. }
@@ -411,6 +411,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
             Pose::CarryWalk
         }
         Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::AroundFire { stepping: true, .. }
         | Action::Entering { .. }
         | Action::Attacking { .. }
@@ -429,12 +430,17 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Challenge { role, .. } => challenge_pose(*role, carrying),
         Action::Melee { stance, .. } => melee_pose(*stance, airborne),
         Action::Chopping { .. } | Action::PickingUpWood { .. } => Pose::Chop,
+        // Holding the wood he brought to a building.
+        Action::Building { .. } if carrying => Pose::CarryIdle,
         Action::Building { .. } | Action::Hammering => Pose::Hammer,
         Action::Flattening { .. } | Action::Boarding { .. } | Action::Alighting { .. } => {
             Pose::Jump
         }
         Action::Holding { .. } => Pose::CarryIdle,
-        Action::Stranded { .. } => Pose::Stranded,
+        // Nothing special to show for it, as the original (rev/spell-art.md "Poses, invisibility, cursors and spell
+        // art"); `Pose::Stranded` is the cheer of a won match (`UnitSprites::frame_for`).
+        Action::Stranded { .. } if carrying => Pose::CarryIdle,
+        Action::Stranded { .. } => Pose::Idle,
         Action::Worshipping { .. } => Pose::Pray,
         Action::Casting { .. } => Pose::Cast,
         // The build/rebuild ritual (rev/worship.md "Build/rebuild ritual"): standing through the
@@ -469,7 +475,6 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Hunting
         | Action::Closing { .. }
         | Action::Carrying { .. }
-        | Action::Fighting { .. }
         | Action::Grabbed { .. } => Pose::Idle,
     }
 }
@@ -515,6 +520,15 @@ fn turned_dir(facing: f32, yaw: f32) -> usize {
 
 /// A wildman's climbing spirit spins this much a turn, out of 2048 (rev/people.md "Death and the spirit rise").
 pub const WILD_SPIRIT_SPIN: f32 = 91.0;
+
+/// A thrown person spins this much a turn in the air, out of 2048 (rev/people.md "Person physics").
+pub const FLUNG_SPIN: f32 = 147.0;
+
+/// The drawn direction of a person thrown in the air at `now`, spinning from its `facing`.
+pub fn spun_dir(facing: u8, now: Tick, yaw: f32) -> usize {
+    let turned = now.to_wire() % 2048 * FLUNG_SPIN as u32 % 2048;
+    turned_dir(facing as f32 + turned as f32 * DIRS as f32 / 2048.0, yaw)
+}
 
 /// The drawn direction of a unit of kind `kind` doing `action` (`sprite_dir`), but for a drowning one, always facing
 /// the camera (rev/people.md "Drowning splash": turned every turn to face its tribe's camera, here the
@@ -741,7 +755,11 @@ pub fn alpha_picture_frame(p: &Picture, rgba: &[[u8; 4]; 256]) -> Frame {
 
 /// Whether a frame has see-through pixels that are not fully transparent (drawn blended).
 pub fn has_partial_alpha(f: &Frame) -> bool {
-    f.rgba.chunks_exact(4).any(|px| px[3] != 0 && px[3] != 255)
+    f.rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|px| px[3] != 0 && px[3] != 255)
 }
 
 /// Which original animation shows `kind` in `pose` for `tribe`, with which outfit layer, and
@@ -763,7 +781,7 @@ pub fn original_anim(
                 | Pose::CarryIdle
                 | Pose::Jump
                 | Pose::Hammer => WildmanAnim::Stand,
-                Pose::Walk | Pose::CarryWalk | Pose::Panic => WildmanAnim::Walk,
+                Pose::Walk | Pose::CarryWalk | Pose::Panic | Pose::Drown => WildmanAnim::Walk,
                 Pose::Pray
                 | Pose::Pedal
                 | Pose::Listen
@@ -774,7 +792,7 @@ pub fn original_anim(
                 Pose::Fall | Pose::Tumble | Pose::Carbonized => WildmanAnim::Tumble,
                 // Its death is the spirit's climbing pose, VSTART 31 (rev/spell-art.md "Poses, invisibility,
                 // cursors and spell art"), turned by `shown_dir` as it climbs.
-                Pose::Drown | Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
+                Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
                 Pose::Strike
                 | Pose::Trade
                 | Pose::Kick
@@ -806,10 +824,10 @@ pub fn original_anim(
             let anim = match pose {
                 Pose::Idle | Pose::Cast => PersonAnim::Stand,
                 Pose::Walk => PersonAnim::Walk,
-                Pose::Panic => PersonAnim::RunAway,
+                Pose::Panic | Pose::Drown => PersonAnim::RunAway,
                 Pose::Pray => PersonAnim::Kneel,
                 Pose::Fall => PersonAnim::Fall,
-                Pose::Drown | Pose::Spirit => PersonAnim::Drown,
+                Pose::Spirit => PersonAnim::Drown,
                 Pose::Flung => PersonAnim::Flung,
                 Pose::Tumble => PersonAnim::Tumble,
                 Pose::Stranded => PersonAnim::ArmsUp,
@@ -1023,6 +1041,12 @@ mod tests {
             "camera moved to +x: she faces it"
         );
         assert_eq!(sprite_dir(4, PI / 4.0), 7);
+        assert_eq!(spun_dir(2, Tick::from_wire(2048), 0.0), 2);
+        assert_eq!(
+            spun_dir(2, Tick::from_wire(7), 0.0),
+            sprite_dir(6, 0.0),
+            "half a turn in 7 turns"
+        );
         let drowning = Action::Drowning { sunk: 32 };
         assert_eq!(
             shown_dir(UnitKind::Brave, &drowning, 2, 1.0),
@@ -1253,8 +1277,12 @@ mod tests {
     #[test]
     fn stranded_tribesmen_hold_their_arms_up() {
         assert_eq!(
-            pose_for(&Action::Stranded { to: (0, 0) }, false, false),
-            Pose::Stranded
+            [false, true].map(|carrying| pose_for(
+                &Action::Stranded { to: (0, 0) },
+                carrying,
+                false
+            )),
+            [Pose::Idle, Pose::CarryIdle]
         );
         assert_eq!(
             pose_for(
@@ -1422,9 +1450,15 @@ mod tests {
         );
         assert_eq!(
             original_anim(UnitKind::Spy, Pose::Drown, 0),
-            (40, Some(OUTFIT_SPY), None),
-            "lying, spirit rising"
+            (52, Some(OUTFIT_SPY), None),
+            "running, as in a panic"
         );
+        for kind in [UnitKind::Shaman, UnitKind::Wildman] {
+            assert_eq!(
+                original_anim(kind, Pose::Drown, 1),
+                original_anim(kind, Pose::Walk, 1)
+            );
+        }
         assert_eq!(
             original_anim(UnitKind::Shaman, Pose::Stranded, 1),
             original_anim(UnitKind::Shaman, Pose::Idle, 1)

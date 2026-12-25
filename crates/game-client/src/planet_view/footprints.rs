@@ -38,11 +38,6 @@ const PREACHER_REACH: f32 = 2.5;
 /// A firewarrior's attack reach from a tower on the globe, cells: 11, + 4 at a tower door
 /// (rev/ui.md "What the globe shows"; docs/specs/combat.md "Firebolts").
 const FIREWARRIOR_TOWER_REACH: f32 = 15.0;
-/// A tower's sight radius, cells, from its occupant's `R` and the ground height `h` it stands on (0..1024):
-/// `R + floor(h R / 2048)`, so at most 1.5 R (rev/ui.md "Tower coverage radius").
-pub fn coverage_radius(r: i32, h: i32) -> i32 {
-    r + h.clamp(0, 1024) * r / 2048
-}
 /// A disc's segments, enough for it to follow the globe's curve.
 const DISC_SEGMENTS: usize = 48;
 
@@ -71,7 +66,7 @@ pub fn attack_reach(kind: UnitKind) -> Option<f32> {
 }
 
 /// The sight disc of each finished drum tower the globe shows.
-/// `player`'s own with someone inside: `coverage_radius` of the first occupant's `Detection` radius and the
+/// `player`'s own with someone inside: `tower::coverage_radius` of the first occupant's `Detection` radius and the
 /// ground height under the tower's centre, and its `attack_reach` (empty ones show none). An enemy's (not on
 /// `player`'s side), manned or not: `ENEMY_TOWER_RADIUS`, no outline, once `player` has explored its cell under
 /// fog. An ally's: none.
@@ -89,27 +84,19 @@ pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<TowerDisc> {
                     .fog
                     .as_ref()
                     .is_some_and(|f| f.hides(player, (at.0 as i32, at.1 as i32)));
-                return (!map.tribes.same_team(owner, player) && seen).then_some(TowerDisc {
+                return (!map.tribes.friendly(player, owner) && seen).then_some(TowerDisc {
                     at,
                     radius: ENEMY_TOWER_RADIUS,
                     tribe: owner,
                     reach: None,
                 });
             }
-            let first = map
-                .units
-                .iter()
-                .find(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))?;
-            let h = map
-                .terrain
-                .height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
-            let radius =
-                coverage_radius(map.balance.detection.radius(first.kind)? as i32, h) as f32;
+            let cover = map.coverage(b)?;
             Some(TowerDisc {
                 at,
-                radius,
+                radius: cover.radius as f32,
                 tribe: player,
-                reach: attack_reach(first.kind),
+                reach: attack_reach(cover.lookout),
             })
         })
         .collect()
@@ -436,6 +423,7 @@ pub(super) fn plugin(app: &mut App) {
 mod tests {
     use super::*;
     use game_core::building::Building;
+    use game_core::tower::coverage_radius;
     use game_core::unit::{Inside, UnitKind};
 
     #[test]

@@ -320,6 +320,24 @@ pub(crate) fn load_tribe_scripts(dat: &Path, ai_scripts: [u8; TRIBES]) -> Vec<Tr
         .collect()
 }
 
+/// Each computer tribe's `cpatrNNN.dat`, numbered as its script (rev/economy.md "Where each tribe's starting spell
+/// record comes from" [exe]); a missing or bad file is left out.
+pub(crate) fn load_cpatrs(
+    dat: &Path,
+    ai_scripts: [u8; TRIBES],
+) -> Vec<(TribeId, pop3_ai_script::cpatr::ComputerPlayerAttrs)> {
+    ai_scripts
+        .iter()
+        .enumerate()
+        .filter(|&(_, &n)| n != 0)
+        .filter_map(|(owner, &n)| {
+            let data = std::fs::read(dat.with_file_name(format!("cpatr{n:03}.dat"))).ok()?;
+            let attrs = pop3_ai_script::cpatr::ComputerPlayerAttrs::parse(&data).ok()?;
+            Some((TribeId::from_u8(owner as u8)?, attrs))
+        })
+        .collect()
+}
+
 /// Bridges one tribe's `Interpreter` to the map it's deciding for.
 struct ScriptEnv<'a> {
     map: &'a mut GameMap,
@@ -421,6 +439,10 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "CALL_TO_ARMS" => {
+                self.map.call_to_arms(self.owner);
+                None
+            }
             "SET_NO_BLUE_REINC" => {
                 // The human player's equivalent of `SET_REINCARNATION OFF`: one-way, always targets
                 // blue (owner 0) regardless of which computer tribe's script calls it (ai-scripts.md
@@ -442,6 +464,12 @@ impl Env for ScriptEnv<'_> {
                 if let [Arg::Field(x), Arg::Field(z)] = call.args[..] {
                     self.map
                         .ai_build_at(self.owner, BuildingKind::DrumTower, field_pos(x, z));
+                }
+                None
+            }
+            "SET_BUILDING_DIRECTION" => {
+                if let [Arg::Field(d)] = call.args[..] {
+                    self.map.ai_set_building_direction(self.owner, field_i32(d));
                 }
                 None
             }
@@ -566,7 +594,7 @@ impl Env for ScriptEnv<'_> {
                         .get_mut(player as usize)
                         .map(|t| &mut t.spells)
                     {
-                        crate::worship::one_more_shot(book, kind);
+                        book.one_more_shot(kind);
                     }
                 }
                 None
@@ -1049,6 +1077,31 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "EXTRA_WOOD_COLLECTION" => {
+                // Per tribe: its sweep's wood parties to the home point (rev/ai.md "Wood, housing, converts and
+                // spare defenders (tasks 1, 3, 5, 15)").
+                if let Some(Arg::OnOff(on)) = call.args.first()
+                    && let Some(i) = self.map.ai_index(self.owner)
+                {
+                    self.map.ai[i].wood.extra = *on;
+                }
+                None
+            }
+            "SET_WOOD_COLLECTION_RADII" => {
+                if let [
+                    Arg::Field(inner),
+                    Arg::Field(outer),
+                    Arg::Field(x),
+                    Arg::Field(z),
+                ] = call.args[..]
+                    && let Some(i) = self.map.ai_index(self.owner)
+                {
+                    let at = (field_i32(x) != 0 || field_i32(z) != 0).then(|| script_point(x, z));
+                    let ring = |f| field_i32(f).clamp(0, u8::MAX as i32) as u8;
+                    self.map.ai[i].wood.radii = (ring(inner), ring(outer), at);
+                }
+                None
+            }
             "TURN_PUSH" => {
                 // OFF: no pushing in fights, for every tribe (rev/ai.md "Global idle and push switches").
                 if let Some(Arg::OnOff(on)) = call.args.first() {
@@ -1373,8 +1426,8 @@ fn building_kind_from_model(model: pop3_ai_script::field::Field) -> Option<Build
 const TOWER_SEARCH_CELLS: i64 = 2;
 
 impl GameMap {
-    /// `PUT_PERSON_IN_DT`: one of `owner`'s idle `kind` out in the open, the nearest, walks into its built drum
-    /// tower at `at` while it has room (people inside and on their way counted).
+    /// `PUT_PERSON_IN_DT`: `owner`'s built drum tower by `at` manned by a `kind` (`ai_man_tower`): nothing while it
+    /// holds one or the shaman, else its other occupants put out and the nearest `kind` sent in.
     pub(crate) fn put_person_in_tower(&mut self, owner: TribeId, kind: UnitKind, at: (u16, u16)) {
         use crate::building::Stage;
         let reach = TOWER_SEARCH_CELLS * pop3_format::WORLD_UNITS_PER_CELL as i64;
@@ -1386,33 +1439,11 @@ impl GameMap {
             })
             .filter(|b| crate::map::torus_dist2(at, (b.x, b.z)) <= reach * reach)
             .min_by_key(|b| crate::map::torus_dist2(at, (b.x, b.z)))
+            .map(|b| b.id)
         else {
             return;
         };
-        let (id, site) = (tower.id, (tower.x, tower.z));
-        let coming = self
-            .units
-            .iter()
-            .filter(|u| u.heading_into() == Some(id))
-            .count();
-        if self.people_inside(id) + coming >= tower.kind.capacity() as usize {
-            return;
-        }
-        let person = self
-            .units
-            .iter()
-            .filter(|u| {
-                u.owner == owner && u.kind == kind && u.is_alive() && u.in_the_open() && !u.busy()
-            })
-            .min_by_key(|u| crate::map::torus_dist2(site, (u.x, u.z)))
-            .map(|u| u.id);
-        if let Some(unit) = person {
-            self.apply(&crate::command::Command::OrderUnit {
-                player: owner,
-                unit,
-                order: crate::unit::Order::Enter { site },
-            });
-        }
+        self.ai_man_tower(owner, tower, &[kind]);
     }
 
     /// Runs every computer tribe's own script for the current turn (`self.now`). Called once at
@@ -1424,6 +1455,9 @@ impl GameMap {
         let turn = self.now.to_wire();
         let (mut dirty, mut vanished) = (Vec::new(), Vec::new());
         for ts in tribe_scripts.iter_mut() {
+            if let Some(i) = self.ai_index(ts.owner) {
+                self.ai[i].attack_var = ts.interp.attack_var;
+            }
             let mut env = ScriptEnv {
                 map: self,
                 owner: ts.owner,
@@ -2718,10 +2752,10 @@ mod tests {
         run_marker_call(&mut map, "PREACH_AT_MARKER", 5);
         map.run(crate::time::Ticks::new(400));
         assert!(
-            within(&map, preachers[0], (24, 10), 3),
-            "the first within 18 cells went"
+            within(&map, preachers[1], (24, 10), 3),
+            "none within 9 cells: the nearest went"
         );
-        assert!(!within(&map, preachers[1], (24, 10), 3), "only one");
+        assert!(!within(&map, preachers[0], (24, 10), 3), "only one");
     }
 
     #[test]
@@ -3468,6 +3502,7 @@ mod tests {
             amount: u16::MAX,
             kind: crate::effect::DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_scripts();
         assert!(
@@ -3511,6 +3546,7 @@ mod tests {
             amount: u16::MAX,
             kind: crate::effect::DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_scripts();
         assert!(
@@ -3541,6 +3577,7 @@ mod tests {
             amount: u16::MAX,
             kind: crate::effect::DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_scripts();
         assert!(

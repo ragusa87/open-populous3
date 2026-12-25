@@ -4,7 +4,7 @@
 //! building's flame"). Trees have no id: a tree is known by its cell (one per cell).
 
 use crate::effects::Puff;
-use crate::fire_flame::{CompanionFire, CompanionFireAssets};
+use crate::fire_flame::{CompanionFire, CompanionFireAssets, SETTLE_TICKS, height, smoke_pattern};
 use crate::flame::{self, Flame, FlameFrames};
 use crate::grounded::Grounded;
 use crate::sim_time::{SimNow, TICK_SECS, seed, ticks_f32};
@@ -80,8 +80,10 @@ impl WorldView for BurningTreeView {
             assets,
             frame,
             offset,
-            levels.original,
-            ticks_f32(VISUAL_TICKS) * TICK_SECS,
+            Some(smoke_pattern(
+                levels.original,
+                ticks_f32(VISUAL_TICKS) * TICK_SECS,
+            )),
         )))
     }
 
@@ -94,12 +96,10 @@ impl WorldView for BurningTreeView {
         let Some(lit) = t.lit_at(map.0.now) else {
             return;
         };
-        self.0.update(
-            now.secs_since(lit),
-            ticks_f32(VISUAL_TICKS) * TICK_SECS,
-            flames,
-            puffs,
-        );
+        let (secs, life) = (now.secs_since(lit), ticks_f32(VISUAL_TICKS) * TICK_SECS);
+        let settle = ticks_f32(SETTLE_TICKS) * TICK_SECS;
+        self.0
+            .update(secs, life, height(secs, life, settle), flames, puffs);
     }
 }
 

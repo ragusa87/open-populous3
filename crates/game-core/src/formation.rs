@@ -394,7 +394,7 @@ impl Formation {
             return;
         }
         (self.shape, self.shape_left) = match self.shape {
-            Shape::Grid if rng.next_u32() % WEDGE_ODDS == 0 => {
+            Shape::Grid if rng.next_u32().is_multiple_of(WEDGE_ODDS) => {
                 (Shape::Wedge, Countdown::new(Ticks::new(WEDGE_TURNS)))
             }
             Shape::Grid => (Shape::Grid, grid_timer(rng)),

@@ -173,7 +173,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   not played yet.
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
-  `hud/minimap.rs`), the menu click (`0x6A`;
+  `hud/minimap.rs`), a camera point kept (`0xDD`) and gone back to (`0xDE`), a spell (`0x73`) or a building (`0x60`)
+  picked on the panel, an armed spell cast (`0x6A`), the menu click (`0x6A`;
   the original's menus are silent, it plays 0x6A only in the Encyclopaedia and the message dialog:
   rev/menus.md "Front-end menus"), a reincarnation site's stones rising (`0x9F`, every second stone,
   "Pillars" [exe]) and each stone head talking once per nod as it tips forward (`0xC1`; the original on its
@@ -183,7 +184,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - Game events (`audio_world.rs`), each system comparing the map with what it saw last frame (nothing sounds for
   what is there when a map loads), by the triggers of the id table:
   - People: the death cry, the shaman's own by tribe, a ghost's poof (the Angel of Death none: its roar `0xDC`
-    and wing flaps are not wired); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
+    and wing flaps are not wired, its voice `0xD8` as it appears is); a new brave of the player's (`0x28`); flat, the
+    player's shaman back (`0x6B`) or dead (`0xD1`), another tribe's killed by the player (`0xD0`); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
     others only rising faster than 90) or sucked into a whirlwind; a grunt for a throw ending standing after
     falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe (ours: as her
     cast starts, the original's at the spell's launch); a wildman or a preacher's listener converted (`0x05`, the latter on `Unit::converted`); a preacher's
@@ -196,13 +198,18 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     its sync frame: chopping and hacking at a building (`0x01`), picking up wood (`0x0A`), hammering inside a
     vehicle hut (`0x14`), levelling a foundation (`0x02`). A brave building a site plays `0x14` once per swing of
     its own rhythm instead (units.md "Building").
+  - A statue's angel (`statue_sounds`): rock going under (`0xC5`) every 4 turns, a blast (`0xB2`) as it rises.
   - Effects appearing: a splash, an explosion or a panicking blast (`0xB2`), a simple blast (`0xA1`), lightning,
     ghost army, land bridge (two ids), the angel's cast and meteor launch, its shockwave (`0xDA`), flatten,
     convert, hypnotism, a spy's firebrand, a ground fire catching (`0xB6`). Loops while they live: variety for the
     whirlwind (stopped under 12 turns left), the swarm, the swamp, the ground fire; the same sample for erosion,
     the earthquake, the volcano and the lava (the original stops the lava's once its flow stops growing: not
     modelled). The earthquake cracks (`0x15`) halfway, the volcano's cone rising (`0xB0`) halfway.
-  - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt.
+  - Wood lost by a standing building not burning: a crack under a whirlwind or earthquake within `STORM_REACH`
+    (`0x12`, ours: the simulation does not say which took it), else a creak (`0x34`); half the branches a whirlwind
+    tears off snap (`0xD4`).
+  - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt. A volcano's fireball bursts out (`0xBC`);
+    each of Firestorm's falls with `0xB3`, one going into the sea with `0x55` as well.
   - Vehicles: the moving loop from setting off to parking; going down or up wrecked, or gone without that,
     `boatexp`/`bloonpop`.
   - Buildings: the burning crackle while its countdown is above 79; the bell when one is finished.

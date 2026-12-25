@@ -6,29 +6,19 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
-- [ ] Game alerts: nothing in the simulation raises spell-cast, battle, worship or return-zoom messages yet
-  (`game_core::message` has the kinds). Then a spell-cast alert's picture (the spell's panel icon), the battle
-  variants 179/178, the tribe colour on an alert, and a Return Zoom message on a right-click zoom.
-- [ ] Alert kinds (rev/ui.md "Alerts, group numbers and tower coverage"): spell cast (another tribe's
-  attack-type spell, per-spell timeout), battle (fight start), preaching (a preacher's strike on your people),
-  firebolt hit, worship (someone else prays at a head); battle kinds skip a unit near the camera look point and
-  duplicates within 12 half-cells or a recently dismissed spot. Kind 7's creator is not found.
-- [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): OK/Delete/keyboard OK shrink back into
-  the icon when the dialog grew from one, Exit does not; an icon pushing the one above it (the original passes
-  speed along the stack; ours clamps).
-- [ ] Message dialog (rev/ui.md "Dialog layout"): wrap the text at the 3D view's width × 5/8 (view width minus
-  12/32 of it), block centred in the box, top one button height below the box top. The fill repeated, as ours.
-- [ ] Tower alert (same section): an enemy standing in the player's tower coverage, recorded 96 turns, sound 0x23
-  repeating every 32 turns; Space jumps to it. The "dismiss/clear all notifications" pair is really the
-  group-number display: hold `,` (scan code 0x33) to show grouped units' numbers 1-6.
+- [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
+- [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
+- [ ] [spec] Call to arms (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
+  answers"): the original sends the answerers as one attack group on the tower's door area, the fight picked
+  there (ours: each at the nearest enemy, `GameMap::call_to_arms`). To find first: the order's area byte, which says
+  how far from the door they look for a fight.
 
 ## Panel
-- [ ] Encyclopaedia (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia"): nothing exists. F1,
-  the book button, the panel's "?" mode; topics, markup, locks, history, picture box as the spec lists; pauses
-  single-player. With `--no-original` it needs our own texts (language.md "Our texts").
+- [ ] Encyclopaedia leftovers (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia" "Original look"): the
+  original's fonts, frames, 4 icon buttons and scroll bar with an install; the picture of a follower (animated), a
+  building, vehicle or piece of scenery (the turning model), the site's stones; the bookmark at the welcome page on a new
+  level.
 - [ ] Original panel leftovers (ui-and-editor.md "Original panel"):
-  - the "?" query mode (opens the Encyclopaedia at the widget's help id, 1046-1056); the button is drawn only;
-  - an option to turn the tooltips off;
   - pictures across resolutions as the original (scaled by width / 640 on both axes and centred,
     rev/ui.md "Panel size and screen resolution"): done on the Build page only, the other pages stretch
     them to their box;
@@ -40,21 +30,9 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   - the tribe colour buttons' hover target for an armed action, and Shift/Alt + click alliances (multiplayer);
   - the colour buttons' tooltip with the original's tribe names: text 952 with "Player", "Dakini", "Chumara",
     "Matak" in single player (ours: "Red"...).
-- [ ] Shaman box fight colour (rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips", "Box and bar
-  fills"): the box's fill blinks to the (125, 4, 4) entry, 4 frames on and 4 off (a counter of drawn frames),
-  while she is in person state 25 or 29 (a fight) and has lost at most 225 life; ours never draws it.
-- [ ] Commandee toggle frames (rev/ui.md "Side panel" layout table): while it is on, hovering or holding it keeps the
-  on frame 785 (ours: 776); 776 only while it is off.
+- [ ] Followers page: a vehicle row's click selecting the vehicles (ours: their crews; our selection holds people).
 - [ ] The original panel's colours from the level's palette (ui-and-editor.md "Original panel"): `IconImages`
   draws the panel's sprites, UI colour entries and the mana bar's raw indices through theme 0's palette.
-- [ ] Followers page, rows by the original's state rule (rev/ui.md "Followers page") instead of
-  `headcount::state_of`: an order is Busy except four no-op kinds; inside a hut, wall or gate Housed; inside any
-  other building Busy; a guard post's guards and the dying / drowning / wildman-only states in no row; a
-  conversion-ready preacher Idle.
-- [ ] Followers page vehicle rows: shown while the tribe owns at least one boat (balloon) at all, occupied or not
-  (rev/ui.md "Alerts, group numbers and tower coverage"; ours: always); a vehicle row's click selecting
-  vehicles (ours: their crews; our selection holds people only).
-
 ## Minimap and planet view
 - [ ] Minimap marks leftovers (ui-and-editor.md "Panel", rev/ui.md "Minimap"): the tribes' second
   shade for buildings and palette 0xBF for wildmen (ours: a darker tribe colour, a tan), the discoveries' 1-pixel
@@ -68,11 +46,10 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   shrinking ring (size 16 down by 2 a turn, gone after 8 turns, UI text colour; "Planet view, dialog and panel
   details"), once level effect things are read; smoke puffs (type 3) and falling sparks (type 4) as their own
   sprites, once they are game-core objects (client-side today).
+- [ ] No cursor in one capture right after zooming in from the globe, shown in 14 later ones: unreproduced, watch for it.
 
 ## Keymap and tools
-- [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points
-  Z/X/C/V (Shift stores), `\` follow, Shift+Enter, `L` commandee; Stop and CastSelf have dev keys only. Space's
-  last two meanings (level status once won or lost, camera to the pending combat alert) wait for those features.
+- [ ] Original keymap (shortcuts.md, dev mode off): Stop and CastSelf have dev keys only.
 
 ## World editor
 ui-and-editor.md "World editor".
@@ -82,11 +59,3 @@ ui-and-editor.md "World editor".
 - [ ] A second placeable object kind (camp fires, already a `Command`), then others.
 - [ ] The editor's land bridge (`M`/`B`, `Spell::LandBridge`) still uses the spell's hardcoded radius (32), not the
   brush radius.
-- [ ] [spec] Camera (`pop3-rev` docs/for-open-populous.md §16, §17): the zoom-preset index (3 reachable sub-presets
-  per resolution row, which may settle `KNOTS`' 80-100 extrapolation, ai-scripts.md) and the screen origin's X/Y
-  asymmetry (rev/camera.md's unresolved ~50 px `origin_x` offset); port into rev/camera.md.
-- [ ] [spec] Pause, game speed and the hidden cheat console (`pop3-rev` §1): port, then decide whether "Computer
-  Player off", "Fog of war" and "Autocast spell" are worth dev toggles (the console itself: skip).
-- [ ] [spec] `pop3-rev` Tier E (archived-plans/pop3-rev-port.md): notification clear/dismiss-all, the UI-state debug
-  bitmask, the camera zoom-stepper commands, the rest of the cheat cluster: confirm each as not implemented, or
-  port the one or two that turn out real.

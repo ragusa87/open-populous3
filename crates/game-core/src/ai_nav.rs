@@ -191,6 +191,7 @@ mod tests {
         );
         map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 999);
         map.spawn(TribeId::Blue, UnitKind::Warrior, (11 * 512, 33 * 512));
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 999);
         assert!(attacking(&map, Target::Unit(shaman)), "used once");
     }

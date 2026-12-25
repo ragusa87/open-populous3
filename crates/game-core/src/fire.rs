@@ -81,12 +81,44 @@ impl Building {
     }
 }
 
+/// How long each of a burning building's fires burns: 8 turns more than the building's own burn (rev/fire.md "A
+/// burning building's fire points" [exe]), whether the building stands or not.
+pub const FIRE_TICKS: Ticks = Ticks::new(135);
+
+/// One of a burning building's fires, lit by its tribe `owner` at `at`, its flame `size`: its own object.
+pub fn building_fire(owner: Owner, at: (u16, u16), size: u8) -> crate::effect::Effect {
+    crate::effect::Effect::new(
+        owner,
+        at,
+        crate::time::Countdown::new(FIRE_TICKS),
+        crate::effect::EffectKind::BuildingFire { size },
+    )
+}
+
 impl GameMap {
-    /// Sets the building `building` on fire, lit by tribe `by` (`Building::ignite`).
-    pub(crate) fn set_fire(&mut self, building: BuildingId, by: Owner) {
-        if let Some(i) = self.building_index(building) {
-            self.buildings[i].ignite(by);
+    /// Sets the building `building` on fire, lit by tribe `by` (`Building::ignite`): those of its own people standing
+    /// on the cell of one of its fires panic, to apply next.
+    pub(crate) fn set_fire(&mut self, building: BuildingId, by: Owner) -> Vec<WorldEvent> {
+        let Some(i) = self.building_index(building) else {
+            return Vec::new();
+        };
+        if !self.buildings[i].ignite(by) {
+            return Vec::new();
         }
+        let b = &self.buildings[i];
+        let (owner, points) = (b.owner, self.building_fires(b));
+        for f in &points {
+            self.add_effect(building_fire(owner, f.at, f.size));
+        }
+        let b = &self.buildings[i];
+        let cell = |(x, z)| (crate::unit::cell_of(x), crate::unit::cell_of(z));
+        let fires: Vec<(i32, i32)> = points.iter().map(|f| cell(f.at)).collect();
+        self.units
+            .iter()
+            .filter(|u| u.owner == b.owner && u.is_alive() && u.in_the_open())
+            .filter(|u| u.inside.is_none() && fires.contains(&u.cell()))
+            .map(|u| WorldEvent::Panic { unit: u.id })
+            .collect()
     }
 
     /// Throws everyone inside `building` out by its door; their panics, to apply next.
@@ -165,6 +197,49 @@ mod tests {
     use crate::building::BuildingKind;
     use crate::tribes::TribeId;
     use crate::unit::Action;
+
+    #[test]
+    fn its_fires_are_their_own_and_burn_8_turns_past_its_burn() {
+        let mut map = GameMap::sandbox_walk();
+        let kind = BuildingKind::Hut { size: 1 };
+        let hut = map.add_building(Building::new(kind, TribeId::Blue, 30 * 512, 30 * 512, 0));
+        let points = map.building(hut).unwrap().fire_points().len();
+        let fires = |m: &GameMap| {
+            m.effects
+                .entries()
+                .filter(|(_, e)| matches!(e.kind, crate::effect::EffectKind::BuildingFire { .. }))
+                .count()
+        };
+        map.set_fire(hut, Owner::Tribe(TribeId::Red));
+        assert_eq!(fires(&map), points);
+        map.run(BURN_TICKS + Ticks::new(2));
+        assert_eq!(fires(&map), points, "past the building's burn");
+        map.run(Ticks::new(8));
+        assert_eq!(fires(&map), 0, "135 turns each");
+    }
+
+    #[test]
+    fn its_own_people_by_a_fire_panic_others_do_not() {
+        let mut map = GameMap::sandbox_walk();
+        map.units.clear();
+        let kind = BuildingKind::Hut { size: 1 };
+        let hut = map.add_building(Building::new(kind, TribeId::Blue, 30 * 512, 30 * 512, 0));
+        let fire = map.building(hut).unwrap().fire_points()[0];
+        let mine = map
+            .spawn(TribeId::Blue, crate::unit::UnitKind::Brave, fire)
+            .id;
+        map.spawn(TribeId::Red, crate::unit::UnitKind::Brave, fire);
+        map.spawn(
+            TribeId::Blue,
+            crate::unit::UnitKind::Brave,
+            (40 * 512, 40 * 512),
+        );
+        assert_eq!(
+            map.set_fire(hut, Owner::Tribe(TribeId::Red)),
+            [WorldEvent::Panic { unit: mine }]
+        );
+        assert!(map.set_fire(hut, Owner::Tribe(TribeId::Red)).is_empty());
+    }
 
     /// The turns (1-based) of a fire on which something happens, and what.
     fn timeline(b: &mut Building) -> Vec<(u32, FireTurn)> {

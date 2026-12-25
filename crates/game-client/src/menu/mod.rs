@@ -47,6 +47,8 @@ pub enum AppState {
     Menu,
     Playing,
     Paused,
+    /// The Encyclopaedia is open over the frozen game (`encyclopaedia`).
+    Reading,
     /// The match ended (`game_core::map::GameMap::outcome`); its dialog shows over the frozen game (`game_end.rs`).
     Ended,
 }
@@ -194,6 +196,11 @@ pub fn view(state: AppState) -> View {
             clear: None,
             menu: Some(DIM),
         },
+        AppState::Reading => View {
+            game: true,
+            clear: None,
+            menu: None,
+        },
         // No menu overlay here: game_end.rs draws its own root, over the frozen game, like Paused's.
         AppState::Ended => View {
             game: true,
@@ -249,10 +256,17 @@ fn begin_game(
     mut build: ResMut<NewGameBuild>,
     levels: Res<LevelList>,
     saved: Res<SaveToLoad>,
+    progress: Res<crate::levels::Progress>,
     mut cursor: ResMut<VirtualCursor>,
 ) {
     for BeginGame(start) in begins.read() {
-        build.0 = Some(spawn_game_build(*start, levels.clone(), saved.0.clone()));
+        let abilities = crate::levels::start_abilities(&levels, &progress);
+        build.0 = Some(spawn_game_build(
+            *start,
+            levels.clone(),
+            saved.0.clone(),
+            abilities,
+        ));
         cursor.request = Some(true);
     }
 }
@@ -262,6 +276,7 @@ fn spawn_game_build(
     start: Start,
     levels: LevelList,
     saved: Option<std::path::PathBuf>,
+    abilities: Option<game_core::campaign::Abilities>,
 ) -> Task<Result<Built, String>> {
     AsyncComputeTaskPool::get().spawn(async move {
         let map = match start {
@@ -269,7 +284,13 @@ fn spawn_game_build(
                 let path = saved.ok_or_else(|| "No save picked".to_string())?;
                 return crate::savegame::read(&path).map(|file| Built::Saved(Box::new(file)));
             }
-            Start::NewGame => levels.load_current(),
+            Start::NewGame => {
+                let mut map = levels.load_current();
+                if let Some(a) = abilities {
+                    map.start_with(a);
+                }
+                map
+            }
             Start::SandboxWalk => new_game(GameMap::sandbox_walk()),
             Start::SandboxUnits => new_game(GameMap::sandbox_units_with_spies()),
             Start::SandboxBuildings => new_game(GameMap::sandbox_buildings()),
@@ -336,6 +357,8 @@ pub(crate) struct GameSetup<'w> {
     target: ResMut<'w, crate::boot::LoadTarget>,
     mixer: ResMut<'w, Mixer>,
     health_bars: ResMut<'w, crate::units::HealthBars>,
+    tooltips_off: ResMut<'w, crate::tooltip::TooltipsOff>,
+    autosave: ResMut<'w, crate::savegame::Autosave>,
 }
 
 /// Leaves the current game for the main menu (the pause menu's "Main menu", and `game_end.rs`'s dismiss): resets
@@ -378,7 +401,7 @@ pub(crate) fn pause_on_escape(
     }
 }
 
-/// Dev: `MENU=shortcuts|options|audio|save|load|name|quickload` pauses the game on that page once it runs, `MENU=levels`
+/// Dev: `MENU=shortcuts|options|audio|save|load|delete|name|quickload` pauses the game on that page once it runs, `MENU=levels`
 /// opens the main menu's level page, for shots.
 fn menu_from_env(
     mut done: Local<bool>,
@@ -414,6 +437,7 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "options" | "audio" => (vec![Paused, OptionsSound], true),
         "save" => (vec![Paused, SaveGame], true),
         "load" => (vec![Paused, LoadGame], true),
+        "delete" => (vec![Paused, LoadGame, DeleteSave], true),
         "quickload" => (vec![ConfirmQuickLoad], true),
         "name" => (vec![Paused, SaveGame, NameSave], true),
         "levels" => (vec![Main, Levels], false),
@@ -481,6 +505,14 @@ fn apply(
                 nav.back_to_root();
             }
         }
+        Some(Outcome::Delete(i)) => {
+            nav.back();
+            if let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone())
+                && let Err(e) = std::fs::remove_file(&path)
+            {
+                nav.note = Some(format!("Cannot delete: {e}"));
+            }
+        }
         Some(Outcome::SaveTyped) => {
             let typed = out
                 .name
@@ -490,9 +522,14 @@ fn apply(
                 .unwrap_or_default();
             match (crate::savegame::clean_name(&typed), saves_dir()) {
                 (Some(name), Some(dir)) => {
-                    out.save
-                        .write(SaveGameTo(crate::savegame::file_in(&dir, &name)));
-                    nav.back_to_root();
+                    let path = crate::savegame::file_in(&dir, &name);
+                    match nav.ctx.saves.iter().position(|s| s.path == path) {
+                        Some(i) => nav.open(Page::ConfirmOverwrite(i)),
+                        None => {
+                            out.save.write(SaveGameTo(path));
+                            nav.back_to_root();
+                        }
+                    }
                 }
                 (None, _) => {
                     nav.note = Some("Type a name (letters, digits, space, - or _)".to_string())
@@ -532,8 +569,14 @@ fn apply(
         Some(Outcome::ToggleHealthBars) => {
             game.health_bars.0 = !game.health_bars.0;
         }
+        Some(Outcome::ToggleTooltips) => {
+            game.tooltips_off.0 = !game.tooltips_off.0;
+        }
+        Some(Outcome::ToggleAutosave) => {
+            game.autosave.0 = !game.autosave.0;
+        }
         Some(Outcome::CycleSpeed { back }) => {
-            game.speed.cycle(back);
+            game.speed.cycle(back, game.dev.0);
         }
         Some(Outcome::CycleVolume(slot)) => {
             let level = game.mixer.level_mut(slot);
@@ -565,8 +608,11 @@ fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
         nav.ctx.saves = crate::savegame::saves_dir()
             .map(|d| crate::savegame::list(&d))
             .unwrap_or_default();
+        let page = pages::SAVES_SHOWN;
+        let last = nav.ctx.saves.len().saturating_sub(1) / page * page;
+        nav.ctx.saves_from = nav.ctx.saves_from.min(last);
     }
-    if before.is_some() && page != Page::NameSave {
+    if before.is_some() && page != Page::NameSave && page != Page::DeleteSave {
         nav.note = None;
     }
 }
@@ -578,6 +624,7 @@ pub(crate) fn refresh_context(
     progress: Res<crate::levels::Progress>,
     target: Res<LoadTarget>,
     offered: Res<crate::levels::TutorialOffered>,
+    book: Res<crate::messages::MessageBook>,
 ) {
     let tutorial = crate::levels::tutorial(&levels.files);
     let offer = tutorial.is_some() && !offered.0;
@@ -595,7 +642,7 @@ pub(crate) fn refresh_context(
         nav.ctx.tutorial = tutorial;
         nav.ctx.pause = pause;
     }
-    let entries = crate::levels::level_entries(&levels.files, &progress);
+    let entries = crate::levels::level_entries(&levels.files, &progress, |t| book.label(t, ""));
     if nav.ctx.levels != entries {
         let focus = crate::levels::entry_focus(&entries, &progress);
         nav.level_focus = focus;

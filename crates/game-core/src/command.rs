@@ -12,7 +12,12 @@ use crate::vehicle::VehicleId;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     /// A spell aimed at a spot: uses a charge of the player's book (`Spell::kind`), ignored without one.
-    Cast { player: TribeId, spell: Spell },
+    /// `on`: the person the cast is on (the one under the cursor), whose shot follows it (`Spell::follows`).
+    Cast {
+        player: TribeId,
+        spell: Spell,
+        on: Option<crate::unit::UnitId>,
+    },
     /// A spell not aimed (C): uses a charge of `kind` and the shaman casts (its effect comes later).
     CastSelf { player: TribeId, kind: SpellKind },
     /// Stops (true) or resumes the recharge of the player's known spell `kind`.
@@ -133,6 +138,8 @@ pub enum Command {
     /// every other order command, since the player does not (and in the original does not either) name which
     /// units are guarding to call them off.
     CancelGuard { player: TribeId },
+    /// `B`: the people around the player's towers with a warrior up go for an enemy there (`GameMap::call_to_arms`).
+    CallToArms { player: TribeId },
     /// A select click on what looks like one of the player's own people but is another tribe's spy settled in that
     /// disguise (units.md "Spies"), with or without a selection: it is not selected, it loses its disguise
     /// (`GameMap::reveal_spy`).
@@ -148,10 +155,13 @@ pub enum Command {
     },
     /// OK (`delete`: Delete) on the open message dialog (`Messages::close`); applied while the dialog holds the turn.
     CloseMessage { player: TribeId, delete: bool },
-    /// Shift + right click on a message's icon: it goes (`Messages::delete`).
+    /// Shift + right click on a message's icon (`by_hand`), or the client's alert of a fight in sight: it goes
+    /// (`Messages::delete`).
     DeleteMessage {
         player: TribeId,
         message: crate::message::MessageId,
+        #[serde(default)]
+        by_hand: bool,
     },
     /// The player's camera enters (`on`) or leaves the planet view (`GameMap::world_view`).
     SetWorldView { player: TribeId, on: bool },

@@ -67,6 +67,22 @@ pub fn charge(stores: &mut [&mut Production], mana: Mana) -> Mana {
     share(stores, mana, true)
 }
 
+/// A debt taken from what is being made (rev/economy.md "Mana distribution and cast cost"): `mana` split evenly
+/// between the `stores` making something, each giving at most what it holds. Returns what they gave.
+pub fn take_back(stores: &mut [&mut Production], mana: Mana) -> Mana {
+    let n = stores.iter().filter(|p| p.is_active()).count() as u32;
+    let Some(share) = mana.0.checked_div(n) else {
+        return Mana::ZERO;
+    };
+    let mut taken = Mana::ZERO;
+    for p in stores.iter_mut().filter(|p| p.is_active()) {
+        let back = share.min(p.stored as u32);
+        p.stored -= back as u16;
+        taken += Mana(back);
+    }
+    taken
+}
+
 /// The second share, once every spell is full: like `charge`, without changing whether they are short.
 pub fn top_up(stores: &mut [&mut Production], mana: Mana) -> Mana {
     share(stores, mana, false)

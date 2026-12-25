@@ -506,7 +506,9 @@ mod tests {
         let bytes = altitude_bytes(&[0.0, 500.0, 1022.0]);
         assert_eq!(bytes.len(), 6);
         let back: Vec<f32> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| half::f16::from_le_bytes([c[0], c[1]]).to_f32())
             .collect();
         assert_eq!(

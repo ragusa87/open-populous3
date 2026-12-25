@@ -128,18 +128,7 @@ impl ReincarnationSite {
 
 /// Ground made flat around a site when its shaman spawns. The stones stand 1.3 cells out and are
 /// ~0.5 wide; the triangles under them have corners up to ~2.9 cells from the centre.
-///
-/// Tried widening this to 5 (rev/worship.md "Reincarnation sites": "the ground levelled to the site
-/// height over a 5-cell disc"), 2026-10-21 - **reverted**: on `levl2010.dat`, the player's own site is exactly
-/// 5 cells from an unrelated boat hut's shore, *only* via the map's own torus wrap (123 cells apart the other
-/// way) - widening hard-levelled solid dry land over the open sea that boat hut's dock depends on
-/// (`placement::shore_ok`), breaking a previously-passing, real-level-validated test. Reproducing the real
-/// radius faithfully needs either confirming the exe's own effect never crosses the wrap wall this way (not
-/// checked - clean room, a spec-session question) or some other difference (ours may touch cells the original's
-/// own disc-growth animation never actually reaches, since ours is applied in one shot, not grown over 21
-/// turns - docs/todo/terrain.md "Terrain" #302 tracks the full animated version this keeps approximating with a radius
-/// instead). Left at the original value until one of those settles it, rather than trade one visual bug for a
-/// functional regression on a real level.
+/// For a site without the build ritual, whose shaman comes back on ground levelled at once.
 pub const SPAWN_FLAT_RADIUS: i32 = 3;
 /// Ring around it pulled halfway towards the flat height, so the platform has no cliff.
 pub const SPAWN_BLEND_RADIUS: i32 = 4;
@@ -173,24 +162,36 @@ impl ReincarnationSite {
         )
     }
 
-    /// The build/rebuild ritual's own ground levelling (`SiteBuildState::Levelling`), `done` ticks into its
-    /// own `total` (`LEVEL_TICKS`): `flatten_for_spawn`'s footprint reached gradually instead of in one shot,
-    /// our own linear stand-in for the original's "grows by 160 world units per turn" (rev/worship.md
-    /// "Levelling") - its own final radius (5 cells) isn't reproduced here, only the growth over time;
-    /// `SPAWN_FLAT_RADIUS`'s own doc explains why the footprint itself stays at 3/4 cells.
-    pub fn level_growing(&self, terrain: &mut Heightmap, done: Ticks, total: Ticks) -> DirtyRect {
-        let scale = |r: i32| r * done.get() as i32 / total.get().max(1) as i32;
-        let flat = scale(SPAWN_FLAT_RADIUS);
-        let blend = scale(SPAWN_BLEND_RADIUS).max(flat);
-        terrain.level_around_to(
-            self.spawn_point(),
-            flat,
-            blend,
-            self.height.max(MIN_SPAWN_HEIGHT),
-        )
+    /// The build ritual's ground levelling (`SiteBuildState::Levelling`), its turn `done`: each cell its disc has
+    /// reached (`levelled`) moves its height point up to `LEVEL_STEP` towards the site's `height`.
+    pub fn level_growing(&self, terrain: &mut Heightmap, done: Ticks) -> DirtyRect {
+        let target = self.height.max(MIN_SPAWN_HEIGHT) as i32;
+        let cells = self.levelled(done);
+        for &(x, z) in &cells {
+            let h = terrain.get(x, z) as i32;
+            let step = (target - h).clamp(-LEVEL_STEP, LEVEL_STEP);
+            terrain.set(x, z, (h + step) as u16);
+        }
+        DirtyRect::bounding(cells)
+    }
+
+    /// The cells the levelling touches on its turn `done`, not wrapped: those of the distance rings 0 to `LEVEL_RINGS`
+    /// round the site within its disc, in the rings' own order; a ring's first cell comes twice (`blast::ring_walk`).
+    pub fn levelled(&self, done: Ticks) -> Vec<(i32, i32)> {
+        let (cx, cz) = self.cell();
+        let r = level_radius(done);
+        crate::blast::ring_walk(LEVEL_RINGS)
+            .into_iter()
+            .map(|(dx, dz)| (cx + dx, cz + dz))
+            .filter(|&c| self.levelling_reaches(c, r))
+            .collect()
     }
 }
 
+/// The levelling only touches the 45 cells of the distance rings 0 to this, each moving at most `LEVEL_STEP` a turn
+/// (rev/buildings.md "Flattening jobs, levelling and plans" [exe]).
+pub const LEVEL_RINGS: u8 = 3;
+pub const LEVEL_STEP: i32 = 128;
 /// The levelling disc grows this many world units a turn, up to `LEVEL_MAX_RADIUS` (rev/worship.md
 /// "Levelling" [exe, measured]).
 pub const LEVEL_GROWTH: u32 = 160;
@@ -215,28 +216,87 @@ impl ReincarnationSite {
     }
 }
 
+/// Who spawned a levelling, which sets its two flags (rev/worship.md "Levelling", "The two flags" [exe]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Levelling {
+    /// The site's build or rebuild: wildmen converted, enemies untouched.
+    Build,
+    /// A dead shaman's spirit, 5 turns before her rebirth, her tribe still with people: enemies hurt, nobody
+    /// converted.
+    Rebirth,
+}
+
 impl crate::map::GameMap {
-    /// The levelling of `owner`'s site, `done` turns in: every wildman on a cell its disc reaches becomes a brave
-    /// of `owner` (rev/worship.md "Levelling": "Wildmen into braves", the effect's flag 1, ours always set).
-    pub(crate) fn convert_in_levelling(&mut self, owner: TribeId, done: Ticks) {
+    /// The levelling of `owner`'s site, its turn `done`, on what stands where it reaches (rev/worship.md "Levelling"
+    /// [exe]): a `Build`'s wildmen become braves of `owner`; a `Rebirth`'s enemies, not the shaman nor anyone already
+    /// panicking, panic and lose half their kind's life; every tree, plant and wood piece not already burning
+    /// catches fire, whatever its wood; swamps go. What to apply next.
+    pub(crate) fn sweep_levelling(
+        &mut self,
+        owner: TribeId,
+        done: Ticks,
+        by: Levelling,
+    ) -> Vec<WorldEvent> {
         let Some(site) = self.sites.iter().find(|s| s.owner == owner && s.enabled) else {
-            return;
+            return Vec::new();
         };
-        let r = level_radius(done);
-        let reached: Vec<UnitId> = self
-            .units
-            .iter()
-            .filter(|u| {
-                u.kind == UnitKind::Wildman
-                    && u.is_alive()
-                    && u.inside.is_none()
-                    && site.levelling_reaches(u.cell(), r)
-            })
-            .map(|u| u.id)
+        let size = self.terrain.size() as i32;
+        let mut cells: Vec<(i32, i32)> = site
+            .levelled(done)
+            .into_iter()
+            .map(|(x, z)| (x.rem_euclid(size), z.rem_euclid(size)))
             .collect();
-        for unit in reached {
+        cells.sort_unstable();
+        cells.dedup();
+        let mut events = Vec::new();
+        let mut converted: Vec<UnitId> = Vec::new();
+        for u in self.units.iter().filter(|u| {
+            u.is_alive() && u.in_the_open() && u.inside.is_none() && cells.contains(&u.cell())
+        }) {
+            match u.kind {
+                UnitKind::Wildman if by == Levelling::Build => converted.push(u.id),
+                UnitKind::Wildman | UnitKind::Shaman | UnitKind::AngelOfDeath => {}
+                _ if by != Levelling::Rebirth
+                    || self.tribes.friendly(owner, u.owner)
+                    || matches!(u.action, crate::unit::Action::Panicking { .. }) => {}
+                kind => {
+                    events.push(WorldEvent::Damage {
+                        unit: u.id,
+                        amount: self.balance.units.life(kind) / 2,
+                        kind: crate::effect::DamageKind::Blast,
+                        from: Some(owner.into()),
+                        by: None,
+                    });
+                    events.push(WorldEvent::Panic { unit: u.id });
+                }
+            }
+        }
+        let cell_at = |x: u16, z: u16| (crate::unit::cell_of(x), crate::unit::cell_of(z));
+        let mut burning: Vec<(i32, i32)> = self
+            .trees
+            .iter()
+            .filter(|t| t.burning.is_none())
+            .map(|t| t.cell())
+            .chain(self.plants.iter().map(|p| cell_at(p.x, p.z)))
+            .chain(self.wood.iter().map(|w| cell_at(w.x, w.z)))
+            .filter(|c| cells.contains(c))
+            .collect();
+        burning.sort_unstable();
+        burning.dedup();
+        events.extend(
+            burning
+                .into_iter()
+                .map(|cell| WorldEvent::BurnCell { cell }),
+        );
+        let cell_of = crate::unit::cell_of;
+        self.effects.retain(|_, e| {
+            !matches!(e.kind, crate::effect::EffectKind::Swamp(_))
+                || !cells.contains(&(cell_of(e.x), cell_of(e.z)))
+        });
+        for unit in converted {
             self.change_owner(unit, owner);
         }
+        events
     }
 }
 
@@ -461,6 +521,84 @@ mod tests {
         assert!(
             edge.levelling_reaches((127, 0), level_radius(Ticks::new(6))),
             "across the map's edge: 1.5 cells and half a cell out"
+        );
+    }
+
+    #[test]
+    fn the_levelling_brings_45_cells_to_the_sites_height_128_a_turn_at_most() {
+        let mut t = Heightmap::new(128);
+        let site = ReincarnationSite::at_cell(TribeId::Blue, (0, 40), 500);
+        let mut cells = site.levelled(LEVEL_TICKS);
+        cells.sort_unstable();
+        cells.dedup();
+        assert_eq!(cells.len(), 45);
+        assert!(site.levelled(Ticks::new(2)).is_empty(), "not there yet");
+        site.level_growing(&mut t, Ticks::new(3));
+        assert_eq!(t.get(0, 40), 256, "its own cell comes twice in a turn");
+        (4..=LEVEL_TICKS.get()).for_each(|n| {
+            site.level_growing(&mut t, Ticks::new(n));
+        });
+        let level = |t: &Heightmap| {
+            (0..128 * 128)
+                .filter(|i| t.get(i % 128, i / 128) == 500)
+                .count()
+        };
+        assert_eq!(level(&t), 45, "across the map's edge too");
+        assert_eq!(t.get(4, 40), 0, "as steep an edge as the ground makes");
+    }
+
+    #[test]
+    fn a_rebirth_levelling_panics_enemies_and_a_build_converts_both_burn_and_clear_swamps() {
+        use crate::map::GameMap;
+        let mut map = GameMap::sandbox_walk();
+        map.units.clear();
+        map.trees.clear();
+        map.sites = vec![ReincarnationSite::at_cell(TribeId::Blue, (30, 30), 100)];
+        let at = (31 * 512 + 100, 30 * 512 + 100);
+        let foe = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        let own = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        let wild = map
+            .spawn(crate::tribes::Owner::Wild, UnitKind::Wildman, at)
+            .id;
+        let far = map
+            .spawn(TribeId::Red, UnitKind::Brave, (36 * 512, 30 * 512))
+            .id;
+        map.add_effect(crate::swamp::effect(TribeId::Red, at));
+        map.wood.push(crate::wood::WoodPiece::new(at.0, at.1));
+        let events = map.sweep_levelling(TribeId::Blue, LEVEL_TICKS, Levelling::Rebirth);
+        assert!(events.contains(&WorldEvent::Panic { unit: foe }));
+        assert!(
+            events.contains(&WorldEvent::BurnCell { cell: (31, 30) }),
+            "the wood piece"
+        );
+        assert_eq!(
+            events.len(),
+            3,
+            "one hurt and panicking, one burn: {events:?}"
+        );
+        assert!(
+            [own, far]
+                .iter()
+                .all(|&u| !events.contains(&WorldEvent::Panic { unit: u }))
+        );
+        assert_eq!(
+            map.unit(wild).unwrap().owner,
+            crate::tribes::Owner::Wild,
+            "a rebirth converts nobody"
+        );
+        assert!(map.effects.iter().next().is_none(), "no swamp left");
+        map.wood.clear();
+        map.apply_events(events);
+        assert!(
+            map.sweep_levelling(TribeId::Blue, LEVEL_TICKS, Levelling::Rebirth)
+                .is_empty(),
+            "once while panicking"
+        );
+        let events = map.sweep_levelling(TribeId::Blue, LEVEL_TICKS, Levelling::Build);
+        assert!(events.is_empty(), "a build hurts nobody: {events:?}");
+        assert_eq!(
+            map.unit(wild).unwrap().owner,
+            crate::tribes::Owner::Tribe(TribeId::Blue)
         );
     }
 

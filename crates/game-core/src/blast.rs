@@ -63,7 +63,13 @@ pub struct BlastConfig {
     pub push_up: i32,
     /// A hostile person hit dies (life + 1 damage) instead of losing `DAMAGE_PERSON`.
     pub lethal: bool,
+    /// Enemies hit in its centre cell trail smoke for a while (`WorldEvent::Trail`): Blast's own, Lightning's and
+    /// volcano fireballs' blasts, not a vehicle's, a whirlwind's or the angel's.
+    pub trails: bool,
 }
+
+/// How long those smoke, turns: a base and a random part.
+pub const TRAIL_TURNS: (u8, u32) = (16, 16);
 
 impl BlastConfig {
     pub const CAMPAIGN: BlastConfig = BlastConfig {
@@ -72,6 +78,11 @@ impl BlastConfig {
         push_out: PUSH_OUT,
         push_up: PUSH_UP,
         lethal: false,
+        trails: false,
+    };
+    pub const TRAILING: BlastConfig = BlastConfig {
+        trails: true,
+        ..BlastConfig::CAMPAIGN
     };
     /// The tutorial flag's branch ("Campaign progress and the tutorial flag", "simple blast"): 1 cell, rings 0..=2
     /// every turn, a low hop, lethal.
@@ -81,6 +92,7 @@ impl BlastConfig {
         push_out: PUSH_OUT,
         push_up: 30,
         lethal: true,
+        trails: true,
     };
 
     /// The last ring walked on turn `turn` (0-based): 2, 4, 5 in the campaign.
@@ -129,7 +141,7 @@ pub fn spell_config(tutorial: bool) -> BlastConfig {
     if tutorial {
         BlastConfig::TUTORIAL
     } else {
-        BlastConfig::CAMPAIGN
+        BlastConfig::TRAILING
     }
 }
 
@@ -198,94 +210,10 @@ pub fn impact_events(
     flammable: impl Fn((i32, i32)) -> bool,
 ) -> Vec<WorldEvent> {
     let owner = owner.into();
-    vec![
-        crate::ground_fire::burn_cell(owner, at, flammable),
-        WorldEvent::SpawnEffect(explosion_effect(owner, at)),
-    ]
-}
-
-pub type FireballId = crate::id::Id<Fireball>;
-
-/// Blast's own fireball shot, flying from the shaman to the cast point before the blast lands
-/// ("From cast to effect" [exe]): `FIREBALL_SPEED` (1000) world units per turn, a straight 3D line, no homing or
-/// shield deflection - the general shot machinery every other spell shares (homing, the shield-deflection repeat)
-/// is left for a later round (docs/todo/spells.md "Shots").
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Fireball {
-    pub owner: Owner,
-    /// Where it is now: world units and height.
-    pub at: (u16, u16),
-    pub height: i32,
-    /// Where it lands: world units and the ground height there, read once at cast.
-    pub aim: (u16, u16, i32),
-}
-
-/// `8/4`'s own speed ("From cast to effect" [exe]; the standard shot other spells use, 1400, is out of scope here).
-pub const FIREBALL_SPEED: i32 = 1000;
-
-/// A fireball cast by `owner`, starting at the shaman's own position (`from`, `height`) and flying to `at`, whose
-/// ground height is `ground_at`.
-pub fn fireball(
-    owner: impl Into<Owner>,
-    from: (u16, u16),
-    height: i32,
-    at: (u16, u16),
-    ground_at: i32,
-) -> Fireball {
-    Fireball {
-        owner: owner.into(),
-        at: from,
-        height,
-        aim: (at.0, at.1, ground_at),
-    }
-}
-
-/// The step a fireball at `at`/`h` makes towards `aim`: its next place, and whether it got there.
-pub fn fly(at: (u16, u16), h: i32, aim: (u16, u16, i32)) -> ((u16, u16), i32, bool) {
-    let (dx, dz, dy) = (
-        torus_delta(at.0, aim.0),
-        torus_delta(at.1, aim.1),
-        aim.2 - h,
-    );
-    let d2 = (dx as i64).pow(2) + (dz as i64).pow(2) + (dy as i64).pow(2);
-    if d2 <= (FIREBALL_SPEED as i64).pow(2) {
-        return ((aim.0, aim.1), aim.2, true);
-    }
-    let d = isqrt(d2.min(u32::MAX as i64) as u32).max(1) as i32;
-    let step = |v: i32| v * FIREBALL_SPEED / d;
-    (
-        (
-            at.0.wrapping_add(step(dx) as u16),
-            at.1.wrapping_add(step(dz) as u16),
-        ),
-        h + step(dy),
-        false,
-    )
-}
-
-impl crate::map::GameMap {
-    /// Every Blast fireball flies a turn towards its target; those arriving spawn the blast and are gone.
-    pub(crate) fn tend_fireballs(&mut self) -> Vec<WorldEvent> {
-        let mut fireballs = std::mem::take(&mut self.fireballs);
-        let mut arrived = Vec::new();
-        let mut events = Vec::new();
-        for (id, f) in fireballs.iter_mut() {
-            let (at, height, there) = fly(f.at, f.height, f.aim);
-            (f.at, f.height) = (at, height);
-            if there {
-                arrived.push(id);
-                events.push(WorldEvent::SpawnEffect(effect_with(
-                    f.owner,
-                    f.at,
-                    spell_config(self.tutorial),
-                )));
-                events.extend(impact_events(f.owner, f.at, |c| self.flammable(c)));
-            }
-        }
-        fireballs.retain(|id, _| !arrived.contains(&id));
-        self.fireballs = fireballs;
-        events
-    }
+    crate::ground_fire::burn_cell(at, flammable)
+        .into_iter()
+        .chain([WorldEvent::SpawnEffect(explosion_effect(owner, at))])
+        .collect()
 }
 
 impl SimpleBlast {
@@ -302,6 +230,7 @@ impl SimpleBlast {
     /// One turn of the blast at `at` cast by `owner`: the pushes and damage it deals now. Every push of the turn
     /// comes before its damage: a person killed by the tutorial's lethal hit on its first visit still gets its
     /// second push, as measured (a 3-turn hop of 2 pushes).
+    #[allow(clippy::too_many_arguments)]
     pub fn turn(
         &mut self,
         at: (u16, u16),
@@ -341,7 +270,7 @@ impl SimpleBlast {
                 if casters_shaman || u.kind == UnitKind::AngelOfDeath {
                     continue;
                 }
-                let friendly = u.owner == Owner::Wild || tribes.same_team(owner, u.owner);
+                let friendly = u.owner == Owner::Wild || tribes.friendly(owner, u.owner);
                 if friendly && !(last_turn && friends_pushed < BLAST_FRIEND_AFFECT) {
                     continue;
                 }
@@ -363,7 +292,14 @@ impl SimpleBlast {
                         amount,
                         kind: DamageKind::Blast,
                         from: Some(owner),
+                        by: None,
                     });
+                    if config.trails && (dx, dz) == (0, 0) {
+                        damage.push(WorldEvent::Trail {
+                            unit: u.id,
+                            turns: None,
+                        });
+                    }
                 }
             }
         }
@@ -920,7 +856,7 @@ mod tests {
     }
 
     #[test]
-    fn impact_spawns_the_explosion_and_either_burns_a_tree_or_lights_a_ground_fire() {
+    fn impact_spawns_the_explosion_and_burns_what_is_there() {
         let at = (1024, 1024);
         let events = impact_events(TribeId::Blue, at, |c| c == (2, 2));
         assert_eq!(events[0], WorldEvent::BurnCell { cell: (2, 2) });
@@ -930,37 +866,8 @@ mod tests {
         );
         assert_eq!(
             impact_events(TribeId::Blue, at, |_| false),
-            [
-                WorldEvent::SpawnEffect(crate::ground_fire::effect(TribeId::Blue, at)),
-                WorldEvent::SpawnEffect(explosion_effect(TribeId::Blue, at))
-            ],
-            "no tree: a ground fire instead"
-        );
-    }
-
-    #[test]
-    fn a_landed_fireball_spawns_the_blast_the_burn_cell_and_the_explosion_together() {
-        let mut map = crate::map::GameMap::sandbox_walk();
-        let (sx, sz) = (map.units[0].x, map.units[0].z);
-        let at = (sx.wrapping_add(300), sz);
-        let id = map.new_id_of();
-        map.fireballs
-            .insert(id, fireball(TribeId::Blue, (sx, sz), 0, at, 0));
-        map.tick();
-        let kinds: Vec<_> = map
-            .effects
-            .iter()
-            .map(|(_, e)| std::mem::discriminant(&e.kind))
-            .collect();
-        assert!(
-            kinds.contains(&std::mem::discriminant(&EffectKind::SimpleBlast(
-                SimpleBlast::default()
-            )))
-        );
-        assert!(kinds.contains(&std::mem::discriminant(&EffectKind::Explosion)));
-        assert!(
-            kinds.contains(&std::mem::discriminant(&EffectKind::GroundFire)),
-            "bare ground: no tree to burn instead"
+            [WorldEvent::SpawnEffect(explosion_effect(TribeId::Blue, at))],
+            "nothing to burn: no fire"
         );
     }
 }

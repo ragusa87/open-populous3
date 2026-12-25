@@ -10,7 +10,7 @@ use crate::grounded::{ground_hit, on_disc};
 use crate::hud::PanelWidth;
 use crate::nature::{HoveredTree, TreeView};
 use crate::ui_button::Interaction;
-use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_at};
+use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_in_sprite};
 use crate::units::sprite_material::UnitSpriteMaterial;
 use crate::units::{PLAYER, UnitInput, UnitSprite, UnitView, world_units};
 use crate::wood::{WoodBody, WoodView};
@@ -81,6 +81,8 @@ pub enum HoverTarget {
     Swamp(Id<Effect>),
     /// One of the player's camp fires, by id: no halo either, only a tooltip.
     Campfire(u32),
+    /// A cell in ashes, where nothing can be built yet: only a tooltip.
+    Ashes((i32, i32)),
 }
 
 #[derive(Resource, Default, Debug, PartialEq)]
@@ -426,6 +428,7 @@ fn detect(
                     .unit(v.0)
                     .filter(|u| {
                         u.is_alive()
+                            && u.inside.is_none()
                             && !selection.contains(u.id)
                             && !crate::units::unseen(&map.0, u)
                     })?
@@ -439,10 +442,10 @@ fn detect(
                     .0
                     .world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT)
                     .ok()?;
-                Some(OnScreen::new(u, feet, head))
+                Some(OnScreen::new(u, feet, head).at_depth(depth))
             })
             .collect();
-        let unit = unit_at(c, &people).map(|p| p.id());
+        let unit = unit_in_sprite(c, &people).map(|p| p.id());
         let ground = ray
             .zip(ground_t)
             .and_then(|(r, t)| on_disc(&map.0.terrain, rig.focus, &params.0, r.get_point(t)))
@@ -547,6 +550,10 @@ fn detect(
         pick(unit, vehicle, wood, tree, totem, building, None)
             .or(campfire.map(HoverTarget::Campfire))
             .or(swamp.map(HoverTarget::Swamp))
+            .or_else(|| {
+                let cell = game_core::slots::spot_cell(game_core::slots::spot_of(ground?));
+                (!map.0.ashes.buildable(cell) && seen(ground?)).then_some(HoverTarget::Ashes(cell))
+            })
     });
     hovered.set_if_neq(Hovered(target));
 }

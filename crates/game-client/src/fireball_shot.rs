@@ -1,4 +1,4 @@
-//! Firestorm's and Volcano's own fireball shot (`game_core::panicking_blast`), the "rain of fire" look
+//! Firestorm's own fireball shot (`game_core::panicking_blast`), the "rain of fire" look
 //! (rev/fire.md "Firestorm fireballs", docs/todo/spells.md) that was still missing: a bright ball falling straight
 //! down from `FALL_HEIGHT`, trailing a few warm embers behind it (not `smoke.rs`'s grey puffs), landing in a
 //! quick flash that fades into a last puff of smoke. Our own invented flight (the original's own speed/fall-distance

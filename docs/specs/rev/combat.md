@@ -97,8 +97,13 @@ any other order (move 3, self-issued attack 21, casting, guarding, idle)        
   a player's shaman sent to attack looks only at her own cell.
 - Kind 4's issuer was not found (handler 0x433800; no literal `order_set` or template with kind 4), so in practice
   kinds 19 and 28 (unverified).
-- Live check still to run: a player shaman sent to attack, an enemy preacher walking next to her (she should
-  switch to it), an ordinary enemy next to her (no switch).
+- Measured 2026-12-23 [measured] (pop3-rev `docs/cheat.md` "Hut with 3 people inside, live", `priest_look_*.log`):
+  the player's shaman sent at an empty enemy hut (kind 19) hacked it from its walk-in point (step 23/46), and
+  an enemy shaman was dropped on her cell. She switched to it (kind 21, a challenge, then a duel), but only 48
+  turns later: while she hacks (step 46, `+0xA8` 0x2E) the may-scan gate refuses her (kind 19 at sub-state 3 with
+  `+0xA8` 0x2E or 0x35, "Auto-attack"), so she looks only in the 1-2 turns she walks between hacking spots (step
+  23) on a turn of her 4-turn phase. The ordinary-enemy half was not isolated (that enemy's own look starts the
+  fight anyway); it rests on the traced type test.
 
 | Type | +0x18 (no order) | Melee square | +0x19 (some orders) |
 |---|---|---|---|
@@ -124,7 +129,8 @@ attacker within reach of the target (0x439850(person, 224)):
   target already in a pre-fight (10/9)         → attacker sub-state 8 (not traced further)
   else                                         → new pre-fight(attacker, target, mode)
 mode 0: both in the open
-mode 1: the attacker is in an enemy building and pulls one occupant out (0x407490)
+mode 1: the attacker stands in an enemy building's middle (not as an occupant) and pulls one occupant out
+    (0x407490)
 mode 2: the target is at its building (target +0x72 is the building on its cell) - a slower lead-in to the
     SAME pull-out-and-throw mode 1 reaches directly, see "Pre-fight" below (which caller uses which mode: open)
 ```
@@ -199,7 +205,8 @@ global flag 0x89D17C bit 0x40: no kick, reaching the target starts the fight - t
     variant of Melee's own Reeling (see "Fight" below), so it reads as a single "no pushing in combat" option
 mode 1 (pulled out of a building): both sub 3; the target is thrown out of the door (0x4044B0, 0x404420):
     speed 100, ×12/16 per turn while ≥ 40 (floor 30), from the door outwards; after 6 turns or on landing
-    → target sub 4, attacker sub 5 (then as mode 0)
+    → target sub 4, attacker sub 5 (then as mode 0). Measured instead ("Attacking a building", blind
+    occupants): a steady ~130 units a turn for 17-19 turns, ~4.7 cells from the walk-in point (unexplained)
 mode 2: both sub 1: wait up to 100 turns (8.3 s) for 0x439030, then sub 2: walk to the building door, up to
     100 turns; both in sub 2 → sub 3 as mode 1                                   (meaning unverified)
 ```
@@ -539,19 +546,76 @@ record push also used by state 3, actually starts at `0x4D7FD0`, well inside tha
   exe.
 
 ### Attacking a building [exe]
-An attack order on an enemy building (`+0x89` the building; sub-states in `+0xA8`, 0x51A2A0):
+An attack order on an enemy building (`+0x89` the building; person sub-state `+0x2D` 3, its own steps in
+`+0xA8`, 0x51A2A0; corrected and completed 2026-12-23):
 ```text
-at the door, 16 turns: hacking anim (action 6: anim 11, the axe chop; a shaman stays idle) and the building shakes
-  then occupied (0x51E300: people inside, or enemies on a plan's cells) → one occupant is pulled out
-    (0x407490) and a pre-fight mode 1 starts ("Starting a melee"), again while people are inside
-  empty → hacking turns:
-hacking (0x51B37D): anim 11, sound 1, for 8 + rand(16) turns; every turn:
+entry: +0xA8 = 52 for the prison (type 19), else 30
+30: timer 64; walk to the door point (0x4044B0); within 56 per axis (0x438F20) -> 31; timeout -> rescan
+31: invisibility broken (0x4DA170); timer 64; walk in by the door to the walk-in point (0x404420, where a
+    person entering steps to: the shape's bytes +4/+5 × 64 in objects/shapes.dat, the footprint's middle,
+    within 64 units, for every building shape: 768,768 in a 3 x 3 shape, 1024,1024 in 4 x 4, 1280,1280 in
+    5 x 5; the door point, bytes +6/+7, about 450 out from it); precise steering within 312 of the door;
+    within 112 per axis (0x439030):
+      not defended (0x51E300: no one inside, or for a plan no enemy on its cells) -> 23
+      defended and the building is a plan (state 1) -> rescan;  defended -> 37;  timeout -> rescan
+    rescan: person sub-state 0 (0x51BD08), the order's target scan again, which then finds the defenders on the
+      plan's cells
+37: 16 turns at the walk-in point: axe animation (action 6: anim 11; a shaman stays idle), shake(building, 6)
+    and the attacked flag every turn, NO damage; then:
+      not defended -> 23
+      defended and the building's eviction bit (+0x9C bit 0x4) set -> one occupant pulled out (0x407490: the
+        first occupied slot, back on the map, the bit cleared) and pre-fight mode 1 (attacker, occupant)
+      defended, bit clear -> stays in 37 (shaking, no damage) until the bit is set
+23: a random angle; target = the walk-in point + that angle × building type +0x22 (huts, gate, boat and
+    balloon huts 256; tower, wall 32; temple, spy, warrior, firewarrior and reconversion huts 512); the shaman
+    takes no offset (the walk-in point itself); walk there -> 46
+46: hacking (0x51B37D): anim 11, sound 1, for 8 + rand(16) turns; every turn:
     shake(building, 6) (0x407810), building +0x9C bit 0x10 (attacked)
-    damage(building, attacker) (0x409140): unless the attacker is a ghost,
+    damage(building, attacker) (0x409140): unless the attacker is a ghost (+0x11 bit 0x8),
       building +0x9E += person table +0x16 >> 2: brave, preacher, spy 7; warrior 12; shaman 10; firewarrior 16;
       angel 31; the attacker's tribe kept in +0xAF; the player warned once (0x89CE60, map position 0x89C6E5)
-  then → walk to a random point 360 units from the building's cell centre (0x51B42E), and hack again
+    -> 23
+52/53 (prison only): a point 360 units (its +0x22) from the cell centre (0x51B42E), pushed out of the footprint
+    in 32-unit steps; hacks there for good, with damage; a spy hacking it is revealed (0x4DE7F0) every turn
+the building's side: its own turn sets the eviction bit when class_counter & 31 == 0 (0x4032D9), each eviction
+  clears it: at most one occupant out per 32 turns (2.7 s) per building, however many attack it
 ```
+- **The attacker walks in, but never becomes an occupant.** Nothing in this branch enters the building
+  (`0x407150`), joins its occupant list or hides the attacker: it walks in by the door to the building's middle
+  (the walk-in point) and stays there, drawn, inside the walls; the occupant is pulled out from there towards the
+  door. Empty, it hacks at spots around that middle at the type's distance: inside the footprint (a 3 x 3 hut:
+  256 from the middle, its walls 768 out). So "it goes in, throws them out one by one, then wears it down from
+  inside" is the original's picture.
+- **The pulled occupant** is the pre-fight's target: in pre-fight sub-state 3 it faces from the walk-in point
+  towards the door point (outwards) and is pushed at 100 units a turn, × 12/16 a turn while 40 or more (floor 30),
+  thrown animation, while it stands on footprint cells (cell flag 0x200); after 6 turns, or once it is no longer
+  airborne, the ordinary duel follows (the attacker, held at the door meanwhile, runs at it). While the attacker
+  is in pre-fight or fight, its order does not run; the duel over, it resumes the attack from step 30, so a next
+  pull of its own comes after a new 16-turn wait at the door (inferred: the resume was not re-read).
+- **Occupants who see the attacker come out by themselves first** ("Occupants defending their building",
+  measured): the shake and the pull-out above only come into play when nobody inside sees the attacker.
+- **Measured with blind occupants [measured]** (pop3-rev `docs/cheat.md` "Hut with 3 people inside, live",
+  `hut3_attack_noscan*.log`: the same hut with every auto-attack look muted by the cheat "Auto Guarding Off",
+  5 braves ordered at it): the steps above as traced. Each attacker reached the walk-in point and shook (step
+  37) without damage (wear 0); the first pull came 17 turns after the first arrival (both runs: the 16-turn
+  timer, then the building's eviction bit, already set); the second 10 turns later, by another attacker, on the
+  building's next 32-turn tick; the third 32 turns after that. The others kept shaking at the middle meanwhile;
+  once it was empty they hacked at spots ~0.5 cell round the walk-in point (huts: 256), wear rising from then. The
+  pulled occupant is carried straight out along the door line at a steady ~130 units a turn (100-150 per turn at
+  the logger's 0.1-cell rounding, no decay seen) for 17-19 turns, from the walk-in point to ~4.7 cells out,
+  ~2 cells past the door point, then pre-fight sub-state 4 and the duel there. An attacker that won its duel
+  was back on step 30 (walk to the door) 1-2 turns later and, the building now empty, went on to hack. A pulled
+  occupant that won its duel stayed outside, idle (person state 19), for 400+ turns: it never went back in.
+- **Who does what with an attack on a building** (the target scan 0x51C4C0 returns a building as result 3):
+  brave, warrior, shaman and a spy in a mixed selection: the door, the pull-outs, the hacking above. The shaman
+  deals her 10 a turn (only her animation is idle). A selection of spies alone is armed with arson instead
+  (rev/orders.md "Arson"). Firewarrior: result 3 becomes sub-state 11, the ranged branch (0x51B839): it throws
+  fire from range (0x51F990, 0x51FBF0), never goes to the door; its shot's hit wears the building and sets it
+  burning ("Firewarrior fire"); an empty building is accepted only on an explicit attack (kind 19), its own
+  auto-attack (kind 21) only takes occupied ones. Preacher: its scan (0x51C3C0 -> 0x51CE50) only ever returns a
+  preacher or shaman, never a building: its attack on a building finds nothing and ends (0x51A784), it never
+  hacks. Angel of Death: never in a player's selection (types 2-7), so never given the order; its own hunt turns
+  a building into its first occupant (rev/angel-of-death.md), it never hacks.
 The building's side, every turn (`unit_processing_class_2_bldg` 0x403280, 0x4092A0):
 ```text
 shaking (+0x9C bit 0x2, timer +0xA7 = 6, refreshed by every blow; not while burning): draw offsets +0x6C, +0x6E
@@ -578,6 +642,53 @@ accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000;
 - "Unusable for a while": a building destroyed this way leaves ashes on its footprint, which cannot be built on
   for about 8.7 min ("Building ashes").
 
+### Occupants defending their building [exe, measured]
+Traced and measured 2026-12-23 (pop3-rev `docs/cheat.md` "Hut with 3 people inside, live",
+`mesurements/hut3_*.log`: level 1, red's big hut with a warrior and 2 braves, the computer AI off, blue braves
+walking up or ordered at it).
+A person inside a building keeps its own auto-attack look and walks out on a hit:
+```text
+every person with a tribe, every turn (unit_processing_class_1_person 0x4D3B3F) -> auto-attack check 0x4D4690:
+  its own rhythm (type mask, every 4 turns for braves and warriors) as anywhere ("Auto-attack")
+  the gate 0x4D44E0 refuses people in a vehicle or tower (+0x9F, firewarriors excepted) - a hut's occupant has
+    +0x9F = 0 (being inside is +0xE bit 0x80), so it is not refused (measured)
+  radius (0x51FF60): not on an order (state 21, housed) -> the type's full sight (type +0x18): brave, warrior 5,
+    preacher 3 (its conversion look), firewarrior 11 (its own shot look), spy and wildman 0 (never)
+  centre: the occupant's own stored position - where it stood when it went in (the walk-in point, measured
+    (2.1, 13.5) for this hut); square of (sight rounded down to even) + 1 cells: 2 cells round for a brave
+  state 21 has state flag 0x8: the look also matches enemy buildings and fights to join, as an idle person's
+a hit -> a self-issued attack (kind 21) like anyone's; the order start (0x432260) calls 0x43D510:
+  a person inside a building (+0xE bit 0x80) starting an order leaves it at once (0x409ED0 -> 0x407490: out of
+    the occupant list, back on the map at its position), except:
+      kind 8 (enter a building) whose target is the building it is in
+      kind 21 for a firewarrior in a tower (it shoots from there); kind 28 for one in a tower within range
+      kind 31
+then the ordinary attack: walk at the enemy, challenge (pre-fight), fight
+```
+Measured with 5 braves ordered at the hut from 4 cells off its door side (about 1.2 cells a second, sub-state 3):
+- The 3 occupants came out within 3 turns of each other as the leading attackers got within 2 cells of their
+  stored cell (turns 7409, 7409, 7410), each on kind 21; none was pulled out, no 16-turn shake happened.
+- Each occupant challenged an attacker (pre-fight: the occupant in sub-state 2, the attacker 1: by those
+  sub-states mode 2, "the target is at its building"). The challenged attackers, standing at the occupants' spot,
+  were then carried straight back out along the door line (sub-state 3, as a pulled occupant is: ~4.7 cells,
+  ending at the same spot ~2 cells past the door point), the occupants following; then the duel ran as usual.
+- Idle blue braves 2-3 cells from the hut (not ordered) gave themselves an attack on the hut (kind 21 at the
+  building, sub-state 3) the turn after they appeared; the occupants came out one a turn (on their own 4-turn
+  phases) as soon as those braves were in their look. Braves 4 cells off (outside every look) stood 250 turns
+  without anyone coming out.
+- One occupant left once on an order of kind 8 and was back in the next turn, the turn before the real exit
+  (unexplained).
+- After the duels: occupants that went out on their own and won took an order of kind 8 (enter a building) and
+  walked back into their hut (`hut3_guards*.log`, 3 of 3), while one that was pulled out and won stayed outside
+  idle ("Attacking a building", blind occupants). Inferred: the one that went out on its own resumes the order
+  kept under its self-issued attack (its housing, kind 8), the one pulled out had none (unverified).
+- Guards (rev/ui.md "Guard the shaman") walked with the shaman up to the hut: all 5 gave themselves attacks (kind
+  21) on it and on the occupants, and went back to guarding (kind 30) 2 turns after their target was gone or
+  their fight won (`hut3_guards_win.log`, occupants' life poked to 60).
+So the pull-out and the door shake ("Attacking a building") apply only when no occupant sees the attacker:
+occupants that never look (spies, wildmen; a preacher's look only challenges priests), or an attacker coming at
+the building from outside every occupant's square (measured with every look muted: "Attacking a building").
+
 ### Burning, flooding, attacks and moving ground [exe]
 Traced 2026-12-08.
 
@@ -599,8 +710,9 @@ every turn: sink rate starts at 1 and grows by 2 every 8 turns up to 20; height 
 ```
 
 **Attacks.** At the door an attacker shakes the building every turn for 16 turns, then pulls out one occupant
-(who becomes its pre-fight opponent) at most once per 32-turn window. Everyone is thrown out at once only by a
-wear hit when the building's old build stage is 3 or more, or by fire. In build state 1 a building counts as
+(who becomes its pre-fight opponent) at most once per 32-turn window of the building's own (the attacker
+stands in the building's middle, never one of its occupants: "Attacking a building"). Everyone is thrown out
+at once only by a wear hit when the building's old build stage is 3 or more, or by fire. In build state 1 a building counts as
 defended while any person not of the attacker's tribe stands on its plan's cells (its builders included). A
 partial explosion throws off the faces of the stage being lost (stage 0: faces of the first stage; stages 1-3:
 that stage's and the previous stage's wood faces; finished: the finished-only faces plus the last wood faces).

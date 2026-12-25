@@ -1,5 +1,5 @@
-//! A short fire on the ground (rev/spells.md "Components": the fire 7/0x0A lightning lights where it burns no
-//! tree), an effect only seen: it does nothing to the world, the client draws it for its length.
+//! A short fire on the ground (rev/spells.md "Components": the fire 7/0x0A Lightning and a Firestorm fireball light
+//! on bare ground), an effect only seen: it does nothing to the world, the client draws it for its length.
 
 use crate::effect::{Effect, EffectKind};
 use crate::event::WorldEvent;
@@ -7,14 +7,19 @@ use crate::time::{Countdown, Ticks};
 use crate::tribes::Owner;
 use crate::unit::cell_of;
 
-/// How long it burns: brief, like the blast's own explosion burst it lands alongside (seen directly in-game; the
-/// original's own burn-length fields were never decoded by trace, rev/fire.md "Fireball impact
-/// (Firestorm, Blast)", so the exact turn count stays a guess).
-pub const TICKS: Ticks = Ticks::new(9);
+/// How long Lightning's strike burns on bare ground, and a Firestorm fireball's on land (rev/fire.md "Ground fire,
+/// ignited trees, and a burning building's flame" [exe]).
+pub const LIGHTNING_TICKS: Ticks = Ticks::new(24);
+pub const FIRESTORM_TICKS: Ticks = Ticks::new(22);
 
-/// A fire lit by tribe `owner` at `at` (world units).
-pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
-    lasting(owner, at, TICKS)
+/// Lightning's fire lit by tribe `owner` at `at` (world units).
+pub fn lightning(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
+    lasting(owner, at, LIGHTNING_TICKS)
+}
+
+/// A Firestorm fireball's fire lit by tribe `owner` at `at` (world units).
+pub fn firestorm(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
+    lasting(owner, at, FIRESTORM_TICKS)
 }
 
 /// The same fire, burning `ticks`: what is left where a plant or a wood piece burnt (`GameMap::burn_cell_at`).
@@ -22,26 +27,18 @@ pub fn lasting(owner: impl Into<Owner>, at: (u16, u16), ticks: Ticks) -> Effect 
     Effect::new(owner, at, Countdown::new(ticks), EffectKind::GroundFire)
 }
 
-/// The "burn cell" mechanic (rev/spells.md "Components" "Burn cell", 7/0x05; shared by Lightning's own
-/// strike and Blast's own cast chain, both of which spawn this same effect): once, on the cell under `at`, whatever
-/// burns there catches fire (`GameMap::flammable`: a tree with wood left, a plant, a wood piece), otherwise a short
-/// ground fire is lit.
-pub fn burn_cell(
-    owner: impl Into<Owner>,
-    at: (u16, u16),
-    flammable: impl Fn((i32, i32)) -> bool,
-) -> WorldEvent {
+/// The "burn cell" mechanic (rev/spells.md "Components" "Burn cell", 7/0x05; Lightning's own strike and Blast's
+/// own cast chain): once, on the cell under `at`, whatever burns there catches fire (`GameMap::flammable`: a tree
+/// with wood left, a plant, a wood piece); with nothing there, nothing (rev/fire.md "Blast's own cast chain").
+pub fn burn_cell(at: (u16, u16), flammable: impl Fn((i32, i32)) -> bool) -> Option<WorldEvent> {
     let cell = (cell_of(at.0), cell_of(at.1));
-    match flammable(cell) {
-        true => WorldEvent::BurnCell { cell },
-        false => WorldEvent::SpawnEffect(effect(owner, at)),
-    }
+    flammable(cell).then_some(WorldEvent::BurnCell { cell })
 }
 
 /// How long a burnt wood piece's flame lasts: a guess, the original's burning wood pile is not traced; by the
 /// shared burn helper's 100-wood floor (rev/fire.md "Ground fire, ignited trees, and a burning building's
 /// flame") a pile of 100 is gone after its first turn, so a short flame like a bare-ground one.
-pub const WOOD_PIECE_TICKS: Ticks = TICKS;
+pub const WOOD_PIECE_TICKS: Ticks = Ticks::new(9);
 
 impl crate::map::GameMap {
     /// Whether a burn cell on `cell` has something to set alight: a tree with wood left, a plant or a wood piece.
@@ -90,7 +87,6 @@ impl crate::map::GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
 
     #[test]
     fn a_burn_cell_sets_its_tree_alight_and_burns_its_plants_and_wood_away_leaving_flames() {
@@ -138,15 +134,12 @@ mod tests {
     }
 
     #[test]
-    fn burns_what_is_there_or_else_lights_a_ground_fire() {
+    fn burns_what_is_there_and_nothing_else() {
         let at = (1024, 1024);
         assert_eq!(
-            burn_cell(TribeId::Blue, at, |c| c == (2, 2)),
-            WorldEvent::BurnCell { cell: (2, 2) }
+            burn_cell(at, |c| c == (2, 2)),
+            Some(WorldEvent::BurnCell { cell: (2, 2) })
         );
-        assert_eq!(
-            burn_cell(TribeId::Blue, at, |_| false),
-            WorldEvent::SpawnEffect(effect(TribeId::Blue, at))
-        );
+        assert_eq!(burn_cell(at, |_| false), None);
     }
 }

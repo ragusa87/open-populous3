@@ -628,7 +628,7 @@ fn cropped(rgba: &[u8], mirrored: bool) -> Frame {
     for y in y0..y1 {
         let row = &rgba[(y * W + x0) * 4..(y * W + x1) * 4];
         if mirrored {
-            out.extend(row.chunks_exact(4).rev().flatten());
+            out.extend(row.as_chunks::<4>().0.iter().rev().flatten());
         } else {
             out.extend_from_slice(row);
         }
@@ -720,7 +720,9 @@ mod tests {
         assert_eq!(r.origin.0, l.width - l.origin.0);
         let row = |f: &Frame, y: usize| f.rgba[y * f.width * 4..(y + 1) * f.width * 4].to_vec();
         let flipped: Vec<u8> = row(r, 10)
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .rev()
             .flatten()
             .copied()

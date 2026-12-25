@@ -191,6 +191,7 @@ impl GameMap {
                     building,
                     by: owner,
                 });
+                self.units[i].show_itself();
                 if self.noticed(owner, building) {
                     self.units[i].reveal();
                 }

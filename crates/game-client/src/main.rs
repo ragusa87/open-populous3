@@ -23,6 +23,7 @@ mod blast_fireball;
 mod blast_impact;
 mod blueprint;
 mod boot;
+mod building_sink;
 mod buildings;
 mod burning_buildings;
 mod burning_trees;
@@ -44,6 +45,7 @@ mod discovery_sparkles;
 mod edge_push;
 mod editor;
 mod effects;
+mod encyclopaedia;
 mod explosion;
 mod fire_flame;
 mod fireball_shot;
@@ -91,6 +93,7 @@ mod smoke;
 mod sparkles;
 mod splash;
 mod status_screen;
+mod stored;
 mod swamp;
 mod swarm;
 mod terrain_mesh;
@@ -107,6 +110,7 @@ mod vehicles;
 mod video;
 mod views;
 mod virtual_cursor;
+mod volcano_fireball;
 mod volcano_rocks;
 mod whirlwind;
 mod wood;
@@ -243,12 +247,14 @@ fn main() {
                 chimney::ChimneyPlugin,
                 fireball_shot::FireballShotPlugin,
                 blast_fireball::BlastFireballPlugin,
+                volcano_fireball::VolcanoFireballPlugin,
                 blast_impact::BlastImpactPlugin,
                 splash::SplashPlugin,
                 ground_dust::GroundDustPlugin,
                 flyby::FlybyPlugin,
                 site_shot::SiteShotPlugin,
-                messages::MessagesPlugin,
+                (messages::MessagesPlugin, encyclopaedia::EncyclopaediaPlugin),
+                stored::StoredPlugin,
                 script_ui::ScriptUiPlugin,
                 tutorial_skip::TutorialSkipPlugin,
             ),

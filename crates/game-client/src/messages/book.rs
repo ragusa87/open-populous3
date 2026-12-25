@@ -3,7 +3,7 @@
 //! words. Callers only ask `get_message` and `tooltip`.
 
 use bevy::prelude::*;
-use game_core::message::{MessageKind, MessageText};
+use game_core::message::{MessageKind, MessageText, TIP_MANA_WASTED, TIP_SLOW_CHARGE};
 use pop3_format::language::{Language, script_message_text};
 
 #[derive(Resource, Default)]
@@ -21,6 +21,7 @@ impl MessageBook {
             MessageText::Script(n) => script_message_text(n)
                 .and_then(|t| self.language.as_ref()?.get(t))
                 .map_or_else(|| format!("Message {n}"), clean),
+            MessageText::Tip(n) => self.label(n as u32, our_tip(n)),
         }
     }
 
@@ -47,10 +48,27 @@ fn ours(kind: MessageKind) -> &'static str {
         MessageKind::Narrative => "Story",
         MessageKind::Objective => "Objective",
         MessageKind::Information => "Information",
-        MessageKind::SpellCastAlert => "Spell cast",
-        MessageKind::BattleAlert => "Battle",
-        MessageKind::WorshipAlert => "Worship",
+        MessageKind::SpellCastAlert => {
+            "Spell cast\nClick: look there. Shift + right click: delete."
+        }
+        MessageKind::BattleAlert | MessageKind::PreachAlert | MessageKind::FireboltAlert => {
+            "Battle\nClick: look there. Shift + right click: delete."
+        }
+        MessageKind::WorshipAlert => "Worship\nClick: look there. Shift + right click: delete.",
         MessageKind::ReturnZoom => "Go back",
+    }
+}
+
+/// Our own words for an engine tip, for a game without the original's texts.
+fn our_tip(text: u16) -> &'static str {
+    match text {
+        TIP_MANA_WASTED => {
+            "Mana is being lost: every spell still to charge is paused. Right-click a paused spell to resume it."
+        }
+        TIP_SLOW_CHARGE => {
+            "Your spells charge slowly. More followers, busy ones above all, bring more mana."
+        }
+        _ => "",
     }
 }
 

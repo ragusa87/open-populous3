@@ -24,14 +24,14 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 |---|---|---|
 | Esc | in-game menu | pause menu (`menu/`) |
 | P | pause | same (the simulation only, `game_speed.rs`) |
-| Shift + `+` / `-` | game speed up / down | same (x1, x2, x4, x8) |
+| Shift + `+` / `-` | game speed up / down: x1 to x5 one step a key, not in the tutorial ([exe] rev/ui.md "Pause, game speed and cheat-mode keys") | same; in dev mode x1, x2, x4, x8 |
 | `+` / `-` | zoom in / out | - (wheel, Ctrl+PgUp/PgDn) |
-| F1 | encyclopedia | - |
+| F1 | encyclopedia (a toggle; the panel has no book button, its "?" is the other way in, [exe] rev/ui.md "Encyclopaedia: the query button, inline pictures, the site's area") | same, on what the pointer is over (`encyclopaedia/`) |
 | Enter | world view / normal view | toggles the planet view (the globe), through the camera's rise, the morph and back (`planet_view::globe`); on it the arrows turn the globe north-up [ours], a left drag spins it, a right click turns it there and zooms in; a right click on the minimap does the same as Enter |
 | Shift+Enter | quick toggle world / normal view | same, Ctrl+Enter too (`AerialNow`) |
-| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] rev/ui.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; then the end dialog once the match is over, `game_end::end_step`; the combat alert waits for alerts); looks at the shaman otherwise, in dev mode |
+| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] rev/ui.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; then the end dialog once the match is over, `game_end::end_step`; then the camera to a tower's alert, `stored.rs`); looks at the shaman otherwise, in dev mode |
 | S | level status | camera back (WASD); Shift+S the status screen (S with dev mode off; ui-and-editor.md "Status screen") |
-| L | toggle the commanded unit ("commandee") | - |
+| L | toggle the commanded unit ("commandee") | same with dev mode off |
 | `>` | camera to the shaman | - (Space) |
 | H | camera to the reincarnation site | same |
 | F8 / F9 | quick load / quick save; F9 resynchronises in multiplayer | same, one slot ([savegame.md](savegame.md)); no multiplayer |
@@ -48,18 +48,20 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Numpad 4 / 6 | scroll sideways | - |
 | Numpad 7 / 9 (diagonals) | rotate | - |
 | Mouse at the screen edge | scroll that way | same (`edge_push.rs`) |
-| Shift + Z, X, C, V | store a camera point | - |
-| Z, X, C, V | go to that camera point | X: stop order; C: casts a self spell |
-| `\` | follow the follower commanded last | - |
+| Shift + Z, X, C, V | store a camera point | same with dev mode off (`stored.rs`: the focus and the angle) |
+| Z, X, C, V | go to that camera point | same with dev mode off; in dev mode X: stop order, C: casts a self spell |
+| `\` | follow the unit commanded or picked last, until it stands still about 9 frames, dies, another unit is commanded or the view is dragged; pressing again restarts it ([exe] rev/ui.md "Follow (`\`)") | same (`stored::Followed`, the camera snapped to it each frame rather than glided) |
+| Shift + `\` | follow the player's Angel of Death nearest the view ([exe] same section) | same |
 
 ## Groups and panels
 | Input | Original | Ours |
 |---|---|---|
-| Shift + 1-6 | put the selection in group 1-6 | - |
-| 1-6 | select group | - |
-| Alt + 1-6 | camera to group | - |
-| Shift+Backspace | select the previous group | - |
-| Insert / Home / PgUp | buildings / spells / followers panel | - / camera tilt / zoom (Ctrl) and next level |
+| Shift + 1-6 | put the selection in group 1-6; a person can be in several groups ([exe] rev/ui.md "Stored groups") | same (`stored.rs`, `Groups`) |
+| 1-6 | select group (none in it: nothing changes); Ctrl + 1-6 adds it to the selection (an unverified reading) | same |
+| Alt + 1-6 | select the group and put the camera on its first member in the tribe's list ([exe]) | same |
+| Shift+Backspace | add everyone ever put in any group to the selection ([exe] "group 0", same section) | same [ours: "ever" lasts the game; the original clears a person's mark on entering certain buildings and at death] |
+| `,` held | each grouped person's number over their head, in cheat mode only ([exe] rev/ui.md "Alerts, group numbers and tower coverage"); picking a group shows its numbers 6 frames (always) | the numbers, always (ours has no cheat mode) |
+| Insert / Home / PgUp | buildings / spells / followers panel | same with dev mode off; else - / camera tilt / zoom (Ctrl) and next level |
 | Right click on anything | query it (stays open while held, until the cursor leaves the thing) | with a selection: deselects; with none: its query, the tooltip at once (tooltips.md) |
 
 ## Followers
@@ -91,8 +93,8 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Shift + right click on a plan, guard post or swamp | remove it | plan not flat yet, camp fire |
 | Shift + left click on a building | one follower comes out | same (the player's own building, its lowest-id occupant, regardless of the current selection; `Command::Eject`) |
 | Shift + left click on a building icon (followers selected) | send them to the nearest building of that type | - |
-| Space (tower alarm) | camera to the tower under attack | - |
-| B (double tower alarm) | nearby followers help the tower | editor: land bridge |
+| Space (tower alarm) | camera to the enemy in a tower's coverage | same (`stored::Answered`) |
+| B (double tower alarm) | nearby followers help the tower | same (`Command::CallToArms`, buildings.md "Towers"), Shift+B in dev mode (B: the editor's land bridge) |
 
 ## Spells
 | Input | Original | Ours |

@@ -10,35 +10,14 @@ commit that does it; add what you leave undone.
 Level 1 measured live: ai-scripts.md "Worked example: level 1's opening flyby" and rev/ai.md "Level 1,
 live: when red trains, and what the bridge really triggers".
 - [ ] Level 2 (rev/buildings.md "Training speed and shaman stationing", a prediction from the script): only
-  green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
-  kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
-  compare.
-- [ ] A tribe going out (rev/turn.md "Tribe-out check: every 16 turns", the two clocks): its buildings lose 100
-  wood within about 3 turns, then every ~23 turns (24 + rand 128 a turn into the 2000 wear threshold; walls 16 000,
-  the vault never), ours `OUT_DECAY` 40 wear a turn; its pillars sink one by one, one every 8 turns from slot 7,
-  each 32 turns, about 88 turns in all (ours: all together in 4 s).
+  green plays; no `PREF_*`, so it trains warriors only from its script, once blue has killed most of its own,
+  likely overshooting; it stations its shaman by a drum tower. Confirm live, compare.
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
-  only red's base defence (radius 7) reacts, sending its warrior and braves together.
+  only red's base defence reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] [spec] `SEND_ALL_PEOPLE_TO_MARKER` with housed or boarded people (rev/ai.md "Rally, preach and convert at a
-  marker"): what the held move does to them (ours: out at the door, then the move), and the spiral's turn order.
-- [ ] The get-wildmen task (rev/ai.md "Rally, preach and convert at a marker"): without a `CONVERT_AT_MARKER` cell,
-  aim at the 16 x 16-cell block with the most wildmen within `INT_ATTR_EXPANSION` half cells of home (nearest on a
-  tie), at its wildmen's average position (ours: the wildman nearest home); the drift step is 3 cells (ours: 6).
-- [ ] [spec] The get-wildmen task's start check: what `tribe+0xBA7`..`+0xBAD` count (boats and balloons?) and the
-  shaman's reachability step (ours: none).
-- [ ] Task 9's preacher patrol (rev/ai.md "Rally, preach and convert at a marker"): radius = (settlement radius -
-  `DEFENSE_RAD_INCR`) * 4, i.e. twice the farthest building's distance seen so far, 24 before any building (ours:
-  always 24); no preacher on a base-watch pass that found intruders.
-- [ ] The four `STATE_*` bits stored but never read: `FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`,
-  `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
-- [ ] [spec] Garrison and vehicle tasks as the original runs them: how task 14/16 picks and evicts a drum tower's
-  garrison, what `STATE_BUILD_VEHICLE` builds and how many, how `ATTACK_BY_BOAT`/`_BALLOON` boards, lands and
-  brings back, how `VEHICLE_PATROL` uses its 4 markers. Ours are guesses (`ai_garrison.rs`, `ai_vehicles.rs`,
-  ai-scripts.md "States", "Attacks and spells", "Markers, guards and the base").
-- [ ] [spec] The original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves
-  in id order; rev/ai.md "Native AI" "Open for a future session").
+- [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
+  ATTACK_BY_BALLOON", seen on level 18).
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
@@ -60,9 +39,8 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] `cpscr081`/`cpscr099`'s smaller layouts, only if ever needed (no level slot uses them).
 
 ## Flybys and camera
-- [ ] Draw `FLYBY_SET_EVENT_TOOLTIP` popups (parsed and resolved; x/z need the same half-cell scaling as `POS`).
 - [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
-  (`EVERY 8`-ish block, `INT_GAME_TURN > 70`, one-shot user variable), not a hardcoded turn.
+  (a once-only `EVERY` block gated on the game turn), not a hardcoded turn.
 - [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
   fields are identified (and see [terrain.md](terrain.md)'s vertex-shader curvature: rebuilding the mesh per zoom
   step is costly).
@@ -73,12 +51,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 
 ## `constant.dat`
 - [ ] The rest of `constant.dat` through `Constants`, one group at a time like `SpellStats` (constants.md "Use here"):
-  the trees' wood (`TREE*_WOOD_VALUE`/`_GROW`) and `WOOD_<P>`, key names in constants.md "Contents"; speed's
-  100-125 % roll per walk (rev/people.md "Walking speed") is not done. `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
+  the trees' wood (`TREE*_WOOD_VALUE`/`_GROW`) and `WOOD_<P>`, key names in constants.md "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").
-- [ ] [spec] Native AI findings §6i-§6r of `pop3-rev` docs/for-open-populous.md (archived-plans/pop3-rev-port.md):
-  `SET_ATTACK_VARIABLE` (§6j), worker selection by nearest eligible candidate, not id order (§6k, likely a code
-  change once ported), `ATTACK`'s gather/regroup states (§6l), guard/patrol groups never walk (§6m),
-  `PUT_PERSON_IN_DT`'s tower chain (§6n), task 2's shaman Convert (§6o), task 19's vehicle loading (§6p), task 27's
-  firewarrior vehicle coordinator (§6q), the vehicle-attack loop (§6r); port into rev/ai.md and ai-scripts.md.

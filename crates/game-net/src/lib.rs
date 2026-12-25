@@ -107,8 +107,15 @@ pub fn encode(msg: &Message) -> Vec<u8> {
 /// `Order::Disguise` a `u8` tribe, one of `Order::Arson` a `u32` building id.
 fn encode_command(b: &mut Vec<u8>, command: &Command) {
     match command {
-        Command::Cast { player, spell } => {
+        Command::Cast { player, spell, on } => {
             b.extend([0, player.as_u8()]);
+            match on {
+                Some(id) => {
+                    b.push(1);
+                    put_id(b, *id);
+                }
+                None => b.push(0),
+            }
             if let Spell::Teleport { to: at }
             | Spell::Flatten { at }
             | Spell::Blast { at }
@@ -309,6 +316,9 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::CancelGuard { player } => {
             b.extend([21, player.as_u8()]);
         }
+        Command::CallToArms { player } => {
+            b.extend([30, player.as_u8()]);
+        }
         Command::OpenMessage { player, message } => {
             b.extend([25, player.as_u8()]);
             put_id(b, *message);
@@ -316,9 +326,14 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::CloseMessage { player, delete } => {
             b.extend([26, player.as_u8(), u8::from(*delete)]);
         }
-        Command::DeleteMessage { player, message } => {
+        Command::DeleteMessage {
+            player,
+            message,
+            by_hand,
+        } => {
             b.extend([27, player.as_u8()]);
             put_id(b, *message);
+            b.push(u8::from(*by_hand));
         }
         Command::SetWorldView { player, on } => {
             b.extend([28, player.as_u8(), u8::from(*on)]);
@@ -460,6 +475,11 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
     let (kind, player) = (c.u8()?, TribeId::from_u8(c.u8()?)?);
     match kind {
         0 => {
+            let on = match c.u8()? {
+                0 => None,
+                1 => Some(c.id()?),
+                _ => return None,
+            };
             let spell = match c.u8()? {
                 0 => Spell::LandBridge {
                     from: c.cell()?,
@@ -523,7 +543,7 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
                 },
                 _ => return None,
             };
-            Some(Command::Cast { player, spell })
+            Some(Command::Cast { player, spell, on })
         }
         1 => Some(Command::Order {
             player,
@@ -612,6 +632,7 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         }),
         20 => Some(Command::CancelFlyby { player }),
         21 => Some(Command::CancelGuard { player }),
+        30 => Some(Command::CallToArms { player }),
         22 => Some(Command::PlaceTree {
             player,
             at: (c.u16()?, c.u16()?),
@@ -635,6 +656,7 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         27 => Some(Command::DeleteMessage {
             player,
             message: c.id()?,
+            by_hand: c.u8()? != 0,
         }),
         28 => Some(Command::SetWorldView {
             player,
@@ -796,64 +818,79 @@ mod tests {
                         from: (1, 2),
                         to: (120, -3),
                     },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::Flatten {
                         at: (5 * 512 + 3, 65535),
                     },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::Teleport { to: (65535, 7) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Green,
                     spell: Spell::Blast { at: (9, 65535) },
+                    on: Some(Id::from_raw(70_000)),
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Lightning { at: (512, 7) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Green,
                     spell: Spell::Armageddon { at: (1, 65535) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Red,
                     spell: Spell::Convert { at: (100, 65500) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Hypnotism { at: (65500, 300) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Red,
                     spell: Spell::Volcano { at: (12, 34) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Firestorm { at: (56, 78) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Green,
                     spell: Spell::Earthquake { at: (90, 11) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::MagicalShield { at: (23, 45) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Red,
                     spell: Spell::Bloodlust { at: (65, 87) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Invisibility { at: (109, 131) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::AngelOfDeath { at: (321, 654) },
+                    on: None,
                 },
                 Command::Order {
                     player: TribeId::Yellow,
@@ -1053,6 +1090,9 @@ mod tests {
                         tribe: TribeId::Green,
                     },
                 },
+                Command::CallToArms {
+                    player: TribeId::Green,
+                },
                 Command::CancelGuard {
                     player: TribeId::Red,
                 },
@@ -1090,6 +1130,7 @@ mod tests {
                 Command::DeleteMessage {
                     player: TribeId::Blue,
                     message: Id::from_raw(u32::MAX),
+                    by_hand: true,
                 },
                 Command::SetWorldView {
                     player: TribeId::Green,

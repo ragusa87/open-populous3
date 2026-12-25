@@ -32,6 +32,12 @@ pub enum Page {
     LoadGame,
     /// A new save or one to overwrite.
     SaveGame,
+    /// The saves again, to delete one.
+    DeleteSave,
+    /// Over the save at this index of `Context::saves`?
+    ConfirmOverwrite(usize),
+    /// Delete the save at this index?
+    ConfirmDelete(usize),
     /// The new save's name, typed.
     NameSave,
     /// Who made the game and its free assets (`CREDITS`).
@@ -52,11 +58,13 @@ impl Page {
                 | Page::ConfirmQuit
                 | Page::ConfirmQuickLoad
                 | Page::ConfirmTutorial
+                | Page::ConfirmOverwrite(_)
+                | Page::ConfirmDelete(_)
         )
     }
 
     pub fn lists_saves(self) -> bool {
-        matches!(self, Page::LoadGame | Page::SaveGame)
+        matches!(self, Page::LoadGame | Page::SaveGame | Page::DeleteSave)
     }
 }
 
@@ -80,6 +88,8 @@ pub enum Action {
     Resume,
     ToggleDev,
     ToggleHealthBars,
+    ToggleTooltips,
+    ToggleAutosave,
     Speed,
     Volume(Slot),
     ToggleMuteAll,
@@ -90,6 +100,11 @@ pub enum Action {
     QuickLoad,
     /// Over the listed save at this index.
     Overwrite(usize),
+    Delete(usize),
+    /// The saves listed `SAVES_SHOWN` on (older), or back.
+    TurnSaves {
+        older: bool,
+    },
     /// Under the typed name.
     SaveTyped,
     /// A line that does nothing and is skipped by the focus (a locked level, a save this version cannot load).
@@ -139,6 +154,8 @@ pub fn pause_kind(start: Option<Start>, tutorial: bool) -> PauseKind {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Context {
     pub saves: Vec<Listed>,
+    /// The first save listed, a multiple of `SAVES_SHOWN`.
+    pub saves_from: usize,
     pub levels: Vec<LevelEntry>,
     /// The tutorial's index in `LevelList::files`: the main menu offers it when there is one.
     pub tutorial: Option<usize>,
@@ -160,7 +177,7 @@ pub const CREDITS: [&str; 9] = [
     "Full list: assets/CREDITS.md",
 ];
 
-/// The most saves a page lists, newest first.
+/// The most saves a page lists at once, newest first; "Older saves..." and "Newer saves..." turn to the others.
 pub const SAVES_SHOWN: usize = 12;
 
 pub fn title(page: Page) -> &'static str {
@@ -178,6 +195,9 @@ pub fn title(page: Page) -> &'static str {
         Page::ConfirmTutorial => "First time here? Play the tutorial?",
         Page::LoadGame => "Load game",
         Page::SaveGame => "Save game",
+        Page::DeleteSave => "Delete a save",
+        Page::ConfirmOverwrite(_) => "Write over this save?",
+        Page::ConfirmDelete(_) => "Delete this save?",
         Page::NameSave => "Name the save",
         Page::Credits => "Credits",
     }
@@ -210,7 +230,18 @@ fn confirm(yes: Action) -> Vec<(String, Action)> {
 
 pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
     let back = line("Back", Action::Back);
-    let saves = ctx.saves.iter().enumerate().take(SAVES_SHOWN);
+    let saves = ctx
+        .saves
+        .iter()
+        .enumerate()
+        .skip(ctx.saves_from)
+        .take(SAVES_SHOWN);
+    let turn = [
+        (ctx.saves_from > 0).then(|| line("Newer saves...", Action::TurnSaves { older: false })),
+        (ctx.saves_from + SAVES_SHOWN < ctx.saves.len())
+            .then(|| line("Older saves...", Action::TurnSaves { older: true })),
+    ];
+    let turn = turn.into_iter().flatten();
     match page {
         Page::Main => {
             let mut out = vec![line("New game", Action::NewGame)];
@@ -230,7 +261,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 .iter()
                 .map(|l| {
                     (
-                        format!("Level {}", l.number),
+                        l.title(),
                         if l.available {
                             Action::PlayLevel(l.index)
                         } else {
@@ -293,6 +324,8 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 line("Game speed", Action::Speed),
                 line("Dev mode", Action::ToggleDev),
                 line("Health bars", Action::ToggleHealthBars),
+                line("Tooltips", Action::ToggleTooltips),
+                line("Autosave", Action::ToggleAutosave),
                 line("Shortcuts", Action::Open(Page::Shortcuts)),
             ];
             out.extend(tabs(page));
@@ -317,10 +350,27 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                     },
                 )
             })
+            .chain(turn)
+            .chain([
+                line("Delete a save...", Action::Open(Page::DeleteSave)),
+                back,
+            ])
+            .collect(),
+        Page::DeleteSave => saves
+            .map(|(i, s)| (s.line(), Action::Open(Page::ConfirmDelete(i))))
+            .chain(turn)
             .chain([back])
             .collect(),
+        Page::ConfirmOverwrite(i) => confirm(Action::Overwrite(i)),
+        Page::ConfirmDelete(i) => confirm(Action::Delete(i)),
         Page::SaveGame => std::iter::once(line("New save...", Action::Open(Page::NameSave)))
-            .chain(saves.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i))))
+            .chain(saves.map(|(i, s)| {
+                (
+                    format!("Over {}", s.line()),
+                    Action::Open(Page::ConfirmOverwrite(i)),
+                )
+            }))
+            .chain(turn)
             .chain([back])
             .collect(),
         Page::NameSave => vec![line("Save", Action::SaveTyped), back],
@@ -337,6 +387,8 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
 pub struct Shown {
     pub dev: bool,
     pub health_bars: bool,
+    pub tooltips: bool,
+    pub autosave: bool,
     pub speed: GameSpeed,
     pub mixer: Mixer,
 }
@@ -350,6 +402,8 @@ pub fn label((name, action): (&str, Action), shown: &Shown) -> String {
     match action {
         Action::ToggleDev => format!("{name}: {}", on_off(shown.dev)),
         Action::ToggleHealthBars => format!("{name}: {}", on_off(shown.health_bars)),
+        Action::ToggleTooltips => format!("{name}: {}", on_off(shown.tooltips)),
+        Action::ToggleAutosave => format!("{name}: {}", on_off(shown.autosave)),
         Action::Speed => format!("{name}: x{}", shown.speed.times),
         Action::Volume(slot) => format!("{name}: {}%", shown.mixer.level(slot).percent()),
         Action::ToggleMuteAll => format!("{name}: {}", on_off(shown.mixer.mute_all)),
@@ -479,6 +533,8 @@ mod tests {
         let shown = Shown {
             dev: true,
             health_bars: false,
+            tooltips: true,
+            autosave: false,
             speed: GameSpeed {
                 paused: false,
                 times: 4,
@@ -551,6 +607,7 @@ mod tests {
             [
                 "mine  -  Level 2, 1970-01-01 00:00",
                 "old  (other version)",
+                "Delete a save...",
                 "Back"
             ]
         );
@@ -559,15 +616,39 @@ mod tests {
             entries(Page::SaveGame, &ctx)[1],
             line(
                 "Over mine  -  Level 2, 1970-01-01 00:00",
-                Action::Overwrite(0)
+                Action::Open(Page::ConfirmOverwrite(0))
             )
         );
-        let many = Context {
+        assert_eq!(
+            entries(Page::ConfirmOverwrite(0), &ctx)[0].1,
+            Action::Overwrite(0)
+        );
+        assert_eq!(
+            entries(Page::DeleteSave, &ctx)[1].1,
+            Action::Open(Page::ConfirmDelete(1)),
+            "one that cannot be loaded can be deleted"
+        );
+        let mut many = Context {
             saves: (0..30).map(|i| listed(&format!("s{i}"), true)).collect(),
             ..Context::default()
         };
-        assert_eq!(entries(Page::LoadGame, &many).len(), SAVES_SHOWN + 1);
-        assert_eq!(entries(Page::SaveGame, &many).len(), SAVES_SHOWN + 2);
+        let turns = |ctx: &Context| {
+            let names = names(Page::SaveGame, ctx);
+            (
+                names.len(),
+                names.iter().any(|n| n == "Newer saves..."),
+                names.iter().any(|n| n == "Older saves..."),
+            )
+        };
+        assert_eq!(turns(&many), (SAVES_SHOWN + 3, false, true));
+        many.saves_from = SAVES_SHOWN;
+        assert_eq!(turns(&many), (SAVES_SHOWN + 4, true, true));
+        assert_eq!(
+            entries(Page::DeleteSave, &many)[0].1,
+            Action::Open(Page::ConfirmDelete(SAVES_SHOWN))
+        );
+        many.saves_from = 2 * SAVES_SHOWN;
+        assert_eq!(turns(&many), (6 + 3, true, false));
     }
 
     #[test]

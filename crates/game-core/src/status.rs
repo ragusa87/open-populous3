@@ -21,10 +21,6 @@ pub const HYPNO_STEPS: u8 = 55;
 pub const GIVEUP_HYPNO_BASIS: u8 = 8;
 pub const GIVEUP_HYPNO_RANGE_MIN: u32 = 0;
 pub const GIVEUP_HYPNO_RANGE_MAX: u32 = 63;
-/// How long a lightning survivor stops healing ("Health and healing" [exe]: state 44 "struck by lightning" blocks
-/// the life step like dying does). The original's own duration isn't traced - every lightning hit our code deals
-/// is currently a kill, so nothing alive reaches this path yet (combat.md "Health") - kept short as a guess.
-pub const LIGHTNING_STRUCK_STEPS: u8 = 4;
 /// `SHIELD_NUM_PEOPLE`, `BLOODLUST_NUM_PEOPLE`, `INVIS_NUM_PEOPLE`, `HYPNO_NUM_PEOPLE` (file 6 each): nearest
 /// people touched per cast (docs/specs/spells.md).
 pub const SHIELD_NUM_PEOPLE: u32 = 6;
@@ -63,6 +59,19 @@ impl Timed {
         self.is_on() && (self.0 > BLINK_STEPS || now.to_wire().wrapping_add(phase) & 2 == 0)
     }
 
+    /// Whether an invisible person of the player's is drawn see-through at `now`: always until its last 23 steps,
+    /// then blinking faster and faster (rev/spell-art.md "Poses, invisibility, cursors and spell art").
+    pub fn seen_through(self, now: Tick) -> bool {
+        let mask = match self.0 {
+            0 => return false,
+            1..=5 => 1,
+            6..=13 => 2,
+            14..=23 => 4,
+            _ => return true,
+        };
+        now.to_wire() & mask != 0
+    }
+
     fn step(&mut self) {
         self.0 = self.0.saturating_sub(1);
     }
@@ -70,14 +79,12 @@ impl Timed {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Statuses {
-    /// Ends early on its own (`attack::go_attack`: attacking breaks it, walking does not — a guess, not traced,
-    /// docs/todo/spells.md), besides running out like Shield and Bloodlust.
+    /// Besides running out, ended (`Unit::show_itself`) by a fight, for both in it, an attack order on a building, a
+    /// spy's arson, a preacher's strike and a firewarrior's shot; not by a pre-fight.
     pub invisible: Timed,
     pub shield: Timed,
     pub bloodlust: Timed,
     pub hypnotized: Timed,
-    /// Set by a lightning hit that doesn't kill (`Unit::take_hit`); blocks healing while on (`Unit::heals`).
-    pub struck_by_lightning: Timed,
     /// The tribe to revert to once `hypnotized` runs out (`GameMap::revert_expired_hypnosis`), unless that tribe
     /// is wiped out by then (`GameMap::tribe_wiped_out`), when the change stays permanent. Only meaningful while
     /// `hypnotized.is_on()`; `change_owner` (hypnotized away again, or for any other reason) clears both together.
@@ -101,7 +108,6 @@ impl Statuses {
             self.bloodlust.step();
             self.invisible.step();
             self.hypnotized.step();
-            self.struck_by_lightning.step();
         }
         if let Some(d) = self.disguise.as_mut() {
             d.tick();
@@ -112,6 +118,19 @@ impl Statuses {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invisibility_blinks_faster_and_faster_near_its_end() {
+        let blinks = |steps: u8| {
+            let seen: Vec<bool> = (0..16)
+                .map(|t| Timed::steps(steps).seen_through(Tick::from_wire(t)))
+                .collect();
+            seen.windows(2).filter(|w| w[0] != w[1]).count()
+        };
+        assert_eq!([0, 24, 14, 6, 1].map(blinks), [0, 0, 3, 7, 15]);
+        assert!(Timed::steps(24).seen_through(Tick::ZERO));
+        assert!(!Timed::default().seen_through(Tick::from_wire(7)));
+    }
 
     #[test]
     fn none_by_default() {

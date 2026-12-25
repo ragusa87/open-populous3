@@ -37,8 +37,17 @@ pub enum SoundCue {
     FlybyStart,
     /// The player cancels a flyby.
     FlybyCancel,
+    /// A spell, or a building, picked on the panel (`Sel_spel`, `Sel_bldg`).
+    SpellButton,
+    BuildButton,
+    /// A camera point kept (`bookmark_set2`).
+    BookmarkSet,
+    /// Rock going under: a winged death totem breaking up (`roksink`).
+    RockSink,
     /// A message's icon appears (`infobnc`, rev/ui.md "Messages: icons and the message dialog").
     MessageNew,
+    /// An enemy stands in one of the player's towers' coverage (`fgtalarm`).
+    FightAlarm,
     /// A message's icon bounces (`infodrp`).
     MessageBounce,
     /// A discovered spell starts flying to the panel (`discopop`).
@@ -126,6 +135,15 @@ pub enum SoundCue {
     WildDrink,
     /// The completion bell.
     BuildingDone,
+    /// One of the player's huts has a new brave.
+    Birth,
+    /// The player's shaman is back at the reincarnation site.
+    ShamanBack,
+    /// The player killed another tribe's shaman; the player's own died.
+    SoulSwirl,
+    BadSwirl,
+    /// An Angel of Death appears.
+    AngelVoice,
     // Spells and their effects.
     /// A shot launched: Blast's fireball, a firewarrior's bolt.
     Whoosh,
@@ -135,6 +153,11 @@ pub enum SoundCue {
     Thunder,
     /// A splash on the sea.
     Splash,
+    /// One of Firestorm's fireballs falling, and going into the sea.
+    FireballFalls,
+    FireballSplash,
+    /// A volcano throws a fireball.
+    VolcanoThrow,
     /// The whirlwind's wind, a variety loop.
     Wind,
     /// The swarm, a variety loop.
@@ -160,8 +183,11 @@ pub enum SoundCue {
     GuardPost,
     /// A whirlwind or an earthquake tearing wood off a building.
     WoodCrack,
+    /// A building losing a load of wood to wear.
+    BuildingCreak,
     /// A whirlwind snapping a branch off a tree.
     BranchSnap,
+    DebrisLands,
     /// Land Bridge cast: two ids layered.
     BridgeCast,
     BridgeCast2,
@@ -210,6 +236,10 @@ impl SoundCue {
         let crowd = |n: u8, ids: [u8; 4]| ids[(n.clamp(1, 4) - 1) as usize];
         match self {
             SoundCue::Click => 0x6A,
+            SoundCue::SpellButton => 0x73,
+            SoundCue::BuildButton => 0x60,
+            SoundCue::BookmarkSet => 0xDD,
+            SoundCue::RockSink => 0xC5,
             SoundCue::CameraJump => 0xDE,
             SoundCue::PlanPlaced => 0x24,
             SoundCue::PlanRefused => 0x25,
@@ -217,6 +247,7 @@ impl SoundCue {
             SoundCue::FlybyStart => 0x6F,
             SoundCue::FlybyCancel => 0x6E,
             SoundCue::MessageNew => 0xE3,
+            SoundCue::FightAlarm => 0x23,
             SoundCue::MessageBounce => 0xE4,
             SoundCue::DiscoverySpell => 0x71,
             SoundCue::DiscoveryBuildingPop => 0xCC,
@@ -266,10 +297,18 @@ impl SoundCue {
             SoundCue::Drink => 0x04,
             SoundCue::WildDrink => 0xBF,
             SoundCue::BuildingDone => 0xD7,
+            SoundCue::Birth => 0x28,
+            SoundCue::ShamanBack => 0x6B,
+            SoundCue::SoulSwirl => 0xD0,
+            SoundCue::BadSwirl => 0xD1,
+            SoundCue::AngelVoice => 0xD8,
             SoundCue::Whoosh => 0xA1,
             SoundCue::BlastImpact => 0xB2,
             SoundCue::Thunder => 0xA2,
             SoundCue::Splash => 0x2C,
+            SoundCue::FireballFalls => 0xB3,
+            SoundCue::FireballSplash => 0x55,
+            SoundCue::VolcanoThrow => 0xBC,
             SoundCue::Wind => 0xA3,
             SoundCue::Swarm => 0xA4,
             SoundCue::Swamp => 0xAA,
@@ -284,7 +323,9 @@ impl SoundCue {
             SoundCue::BuildingFire => 0x53,
             SoundCue::GuardPost => 0xC0,
             SoundCue::WoodCrack => 0x12,
+            SoundCue::BuildingCreak => 0x34,
             SoundCue::BranchSnap => 0xD4,
+            SoundCue::DebrisLands => 0x13,
             SoundCue::BridgeCast => 0x29,
             SoundCue::BridgeCast2 => 0xAB,
             SoundCue::HypnotismCast => 0x2A,
@@ -749,7 +790,7 @@ impl Rank {
     pub fn score(&self) -> u64 {
         let remote = 127 - (self.closeness.clamp(0.0, 1.0) * 127.0) as u32;
         let copies = (self.copies.saturating_sub(1) * if self.looped { 2 } else { 1 }) as u32;
-        ((self.priority as u64 * 256) >> (remote / 16)) * 1024 >> copies.min(63)
+        (((self.priority as u64 * 256) >> (remote / 16)) * 1024) >> copies.min(63)
     }
 }
 
@@ -1769,7 +1810,7 @@ mod tests {
         assert_eq!(r(0x80, 1, 1.0).score(), 0x80 * 256 * 1024);
         assert_eq!(
             r(0x80, 1, 0.0).score(),
-            (0x80 * 256 >> 7) * 1024,
+            ((0x80 * 256) >> 7) * 1024,
             "127 steps away: halved 7 times"
         );
         assert_eq!(

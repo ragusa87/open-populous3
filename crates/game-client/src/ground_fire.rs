@@ -21,7 +21,7 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 /// and where they stand round the fire's point.
 const SIZE: f32 = crate::campfire::SIZE;
 const BASES: [[f32; 3]; 3] = [[0.0, 0.0, 0.0], [0.18, 0.0, 0.1], [-0.12, 0.0, -0.15]];
-/// Seconds over which the flames sink away at the end: a fraction of their own short `ground_fire::TICKS` life,
+/// Seconds over which the flames sink away at the end: a fraction of their own short life (`ground_fire::FIRESTORM_TICKS`),
 /// so they still stand at full height for a moment before sinking rather than spawning already sunk.
 const DYING: f32 = 0.25;
 const DEFAULT_THEME: u8 = 0;

@@ -5,12 +5,15 @@
 //! looks like whatever drew the building. Poses follow simulation time from the start tick, seeded by the
 //! building's id. In the buildings sandbox, its row of `SANDBOX_BLASTS` blows up in a loop.
 
+use crate::audio::{PlaySound, SoundCue};
 use crate::buildings::{BuildingView, RespawnBuildings};
 use crate::flame::Flame;
+use crate::game_frame::GamePos;
 use crate::grounded::{Grounded, Tilted};
 use crate::original_models::{MeshData, to_mesh};
 use crate::sim_time::SimNow;
 use crate::units::SimClock;
+use crate::units::dust::DustAt;
 use crate::world::CurrentMap;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, VertexAttributeValues};
@@ -31,6 +34,9 @@ const UP_SPEED: (f32, f32) = (2.5, 4.0);
 const SPIN: (f32, f32) = (4.0, 10.0);
 /// In the sandbox loop, how long the row stands between two explosions.
 const STANDING: Ticks = Ticks::secs(2);
+
+/// At most this many pieces of an explosion raise dust and clatter as they land [ours].
+const SOUNDED: usize = 14;
 
 /// The building `building` blows up at `start`.
 #[derive(Message, Clone, Copy, Debug)]
@@ -59,6 +65,10 @@ struct Explosion {
     start: Tick,
     seed: u32,
     game: u32,
+    /// When and where (cells) some of its pieces land, in time order: `SOUNDED` of them at most.
+    landings: Vec<(f32, Vec2)>,
+    /// How many of them have landed.
+    landed: usize,
 }
 
 pub struct ExplosionPlugin;
@@ -85,7 +95,7 @@ pub fn shatter(mesh: &MeshData) -> Vec<Shard> {
         }
         i
     }
-    for tri in mesh.indices.chunks_exact(3) {
+    for tri in mesh.indices.as_chunks::<3>().0 {
         let a = root(&mut parent, tri[0] as usize);
         for &v in &tri[1..] {
             let b = root(&mut parent, v as usize);
@@ -93,7 +103,7 @@ pub fn shatter(mesh: &MeshData) -> Vec<Shard> {
         }
     }
     let mut groups: Vec<(usize, Vec<u32>)> = Vec::new();
-    for tri in mesh.indices.chunks_exact(3) {
+    for tri in mesh.indices.as_chunks::<3>().0 {
         let r = root(&mut parent, tri[0] as usize);
         match groups.iter_mut().find(|g| g.0 == r) {
             Some(g) => g.1.extend_from_slice(tri),
@@ -139,6 +149,32 @@ fn between((low, span): (f32, f32), r: f32) -> f32 {
     low + span * r
 }
 
+/// The speed polygon `k` is thrown up at, and how long after the blast it lands.
+fn landing(middle: Vec3, seed: u32, k: usize) -> (f32, f32) {
+    let up = between(UP_SPEED, draw(seed, k, 3));
+    let height = middle.y.max(0.0);
+    (
+        up,
+        (up + (up * up + 2.0 * GRAVITY * height).sqrt()) / GRAVITY,
+    )
+}
+
+/// When and where (the model's frame, flat) at most `SOUNDED` of the `shards` land, in time order.
+fn landings(shards: &[Shard], seed: u32) -> Vec<(f32, Vec2)> {
+    let step = shards.len().div_ceil(SOUNDED).max(1);
+    let mut all: Vec<(f32, Vec2)> = shards
+        .iter()
+        .enumerate()
+        .step_by(step)
+        .map(|(k, s)| {
+            let (_, t) = landing(s.middle, seed, k);
+            (t, pose(s.middle, seed, k, t).0.xz())
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all
+}
+
 /// Where polygon `k` (its middle at `middle`) is `t` seconds after the blast, and how it is turned and scaled
 /// about its middle: thrown out from the middle and up, spinning, until it lands, then gone (scale 0).
 pub fn pose(middle: Vec3, seed: u32, k: usize, t: f32) -> (Vec3, Quat, f32) {
@@ -151,9 +187,7 @@ pub fn pose(middle: Vec3, seed: u32, k: usize, t: f32) -> (Vec3, Quat, f32) {
     };
     let out = Vec2::from_angle((draw(seed, k, 1) - 0.5) * 0.8).rotate(out)
         * between(OUT_SPEED, draw(seed, k, 2));
-    let up = between(UP_SPEED, draw(seed, k, 3));
-    let height = middle.y.max(0.0);
-    let landing = (up + (up * up + 2.0 * GRAVITY * height).sqrt()) / GRAVITY;
+    let (up, landing) = landing(middle, seed, k);
     let flying = t.min(landing);
     let at = middle
         + Vec3::new(
@@ -246,6 +280,7 @@ fn start_explosions(
             continue;
         };
         let mut pieces = Vec::new();
+        let mut whole: Vec<Shard> = Vec::new();
         for part in children.iter_descendants(view) {
             let Ok((mesh, mat)) = parts.get(part) else {
                 continue;
@@ -264,6 +299,10 @@ fn start_explosions(
             });
             let mat = both_sides.map_or(mat.0.clone(), |m| mats.add(m));
             let mesh = meshes.add(to_mesh(blown(&shards, e.building.raw(), 0.0)));
+            // The part with the most pieces stands for all of them.
+            if shards.len() > whole.len() {
+                whole = shards.clone();
+            }
             pieces.push((
                 Pieces {
                     shards,
@@ -279,6 +318,15 @@ fn start_explosions(
                 start: e.start,
                 seed: e.building.raw(),
                 game: clock.game,
+                landings: landings(&whole, e.building.raw())
+                    .into_iter()
+                    .map(|(t, p)| {
+                        let turned = Quat::from_rotation_y(tilted.yaw.render())
+                            * (Vec3::new(p.x, 0.0, p.y) * transform.scale);
+                        (t, grounded.at + GamePos::from_render(turned).xz())
+                    })
+                    .collect(),
+                landed: 0,
             },
             *grounded,
             *tilted,
@@ -296,20 +344,39 @@ fn start_explosions(
     }
 }
 
-/// Poses each explosion's polygons at the drawn moment; gone once over, or with its game.
+/// Poses each explosion's polygons at the drawn moment, dust and a clatter where one lands on ground; gone once over, or with its game.
 fn fly(
     mut commands: Commands,
     now: Res<SimNow>,
     clock: Res<SimClock>,
-    explosions: Query<(Entity, &Explosion, &Children)>,
+    map: Res<CurrentMap>,
+    mut explosions: Query<(Entity, &mut Explosion, &Children)>,
     pieces: Query<&Pieces>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut dust: MessageWriter<DustAt>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
-    for (e, explosion, children) in &explosions {
+    for (e, mut explosion, children) in &mut explosions {
         let t = now.secs_since(explosion.start);
         if t > DURATION || explosion.game != clock.game {
             commands.entity(e).despawn();
             continue;
+        }
+        while let Some(&(_, at)) = explosion
+            .landings
+            .get(explosion.landed)
+            .filter(|(when, _)| *when <= t)
+        {
+            explosion.landed += 1;
+            let cell = (at.x.floor() as i32, at.y.floor() as i32);
+            if !game_core::unit::is_sea(&map.0.terrain, cell) {
+                dust.write(DustAt {
+                    at,
+                    born: now.tick,
+                    look: default(),
+                });
+                sounds.write(PlaySound::at(SoundCue::DebrisLands, at));
+            }
         }
         for p in pieces.iter_many(children).matched() {
             let data = blown(&p.shards, explosion.seed, t);
@@ -480,6 +547,17 @@ mod tests {
             pose(middle, 3, 0, falling).0.y > 0.0,
             "drawn only while in the air"
         );
+    }
+
+    #[test]
+    fn some_pieces_are_heard_landing_in_time_order() {
+        let shard = shatter(&quad_and_triangle())[0].clone();
+        let many = vec![shard; 100];
+        let all = landings(&many, 3);
+        assert!(all.len() <= SOUNDED && all.len() > SOUNDED / 2);
+        assert!(all.is_sorted_by(|a, b| a.0 <= b.0));
+        assert!(all.iter().all(|l| l.0 > 0.0 && l.0 < DURATION));
+        assert!(landings(&[], 3).is_empty());
     }
 
     #[test]

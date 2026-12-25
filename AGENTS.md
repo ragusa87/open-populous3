@@ -132,6 +132,8 @@ None of this persists across cloud sessions: put it in the environment's setup s
   (`GameMap::skip_tutorial_to_blast`): the land bridge and the red braves there, Blast given, the shaman by the vault.
 - `GAME_SPEED=0|1|2|4|8`: start paused or sped up (P and Shift +/- in the game).
 - `GAME_SEED=N`: the game's random seed (drawn per game otherwise), to replay a game the same way.
+- `AI_OFF=1`: no computer tribe acts, neither its script nor its native AI (`GameMap::computer_off`; the original
+  debug menu's "Computer Player off").
 - `POP3_SPRITE_UPSCALE=1|2|4` (build time, 4 by default): unit sprites drawn plain (1) or rounded by Scale2x once (2)
   or twice (4) in the shader; changing it rebuilds `game-client`.
 - `POP3_DEV=0`: start with dev mode off (original keymap, no info line or camera readout); on by default.

@@ -311,6 +311,7 @@ impl GameMap {
         }
         let now = self.now;
         let p = &mut self.units[i];
+        p.show_itself();
         if !preaching(p) {
             p.face(first);
         }
@@ -319,6 +320,12 @@ impl GameMap {
 
     /// Unit `j` sits down to listen to `preacher` (its place): a brave puts down the wood it carries [game].
     fn sit_down(&mut self, j: usize, preacher: UnitId, left: Countdown, at: (u16, u16)) {
+        let (spot, struck) = ((self.units[j].x, self.units[j].z), self.units[j].owner);
+        if struck == crate::tribes::TribeId::Blue
+            && let Some(by) = self.unit(preacher).map(|p| p.owner)
+        {
+            self.alert_battle(crate::message::MessageKind::PreachAlert, spot, struck, by);
+        }
         let u = &mut self.units[j];
         if u.carrying > 0 {
             u.carrying = 0;
@@ -430,6 +437,10 @@ impl GameMap {
         {
             self.destroy_ghost(unit);
         } else if let Some(i) = self.unit_index(unit).filter(|&i| self.units[i].is_alive()) {
+            if self.units[i].kind == UnitKind::Wildman {
+                self.units[i].converted = Some(self.now);
+                self.units[i].fresh = true;
+            }
             self.units[i].change_owner(tribe);
             // The original makes a new person of the convert: its life rolled like any newborn's.
             self.units[i].health = self.birth_life(self.units[i].kind);
@@ -1109,7 +1120,7 @@ mod tests {
     }
 
     #[test]
-    fn its_scan_takes_over_an_attack_order_on_a_building_and_the_order_waits() {
+    fn an_attack_on_a_building_is_no_order_for_it_and_it_preaches_on() {
         let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
         let at = map
             .unit(p)
@@ -1129,15 +1140,12 @@ mod tests {
                 target: Target::Building(hut),
             },
         });
+        assert!(
+            !map.unit(p).unwrap().attacks(Target::Building(hut)),
+            "never goes for a building"
+        );
         until(&mut map, 4, |m| listening(m, others[0])).expect("the enemy on its way sits down");
         assert!(pulpit(&map, p).is_some());
-        assert_eq!(
-            map.unit(p).unwrap().queued(),
-            &[crate::unit::Order::Attack {
-                target: Target::Building(hut)
-            }],
-            "its attack waits"
-        );
     }
 
     #[test]

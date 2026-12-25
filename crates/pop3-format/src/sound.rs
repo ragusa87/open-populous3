@@ -87,7 +87,9 @@ impl Entry {
     /// the interleaved form back anyway.
     pub fn pcm(&self, bank_data: &[u8]) -> Vec<i16> {
         bank_data[self.data.clone()]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| i16::from_le_bytes([b[0], b[1]]))
             .collect()
     }
@@ -262,6 +264,7 @@ impl MusicBank {
 mod tests {
     use super::*;
 
+    #[allow(clippy::too_many_arguments)]
     fn header(
         name: &[u8],
         name_len: usize,

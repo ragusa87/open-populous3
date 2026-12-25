@@ -8,18 +8,22 @@ use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 
 /// How far `u` looks now, cells; None when it is busy ("Auto-attack" [exe]). Walking on an order, attacking or
 /// working, only its own cell (`sight_at_work`, the order bytes of the AI's templates; a self-issued attack's
-/// full sight is not modelled [ours]); idle or hacking at a building, its full `sight`.
+/// full sight is not modelled [ours]); idle, hacking at a building or guarding the shaman (rev/ui.md "A guard's own
+/// look"), its full `sight`.
 pub fn sight_now(u: &Unit) -> Option<u8> {
     if !u.is_alive() || (!u.in_the_open() && !u.kind.stats().throws) || u.thrown() {
         return None;
     }
     let stats = u.kind.stats();
     match u.action {
-        Action::Idle | Action::Holding { .. } | Action::Hacking { .. } | Action::Preaching(_) => {
-            Some(stats.sight)
-        }
-        Action::Stranded { .. } | Action::BreakingIn { .. } | Action::Guarding { .. } => Some(0),
+        Action::Idle
+        | Action::Holding { .. }
+        | Action::Hacking { .. }
+        | Action::Preaching(_)
+        | Action::Guarding { .. } => Some(stats.sight),
+        Action::Stranded { .. } | Action::BreakingIn { .. } => Some(0),
         Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::Attacking { .. }
         | Action::Queuing { .. }
         | Action::Chopping { .. }
@@ -57,7 +61,6 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         Action::Hunting
         | Action::Closing { .. }
         | Action::Carrying { .. }
-        | Action::Fighting { .. }
         | Action::Grabbed { .. }
         | Action::Whirled { .. } => None,
         #[cfg(test)]
@@ -75,10 +78,14 @@ pub fn looks_for_melee(kind: UnitKind) -> bool {
 }
 
 impl GameMap {
-    /// How far `u` looks this turn, cells across, if it looks at all: a fighter by `sight_now`, a reloaded
-    /// thrower as far as its fire reaches ("Auto-attack" [exe]).
+    /// How far `u` looks this turn, cells across, if it looks at all: a fighter by `sight_now` or housed
+    /// (`housed`), a reloaded thrower as far as its fire reaches ("Auto-attack" [exe]).
     pub fn looking(&self, u: &Unit) -> Option<u8> {
-        let sight = sight_now(u)?;
+        let sight = if self.housed(u) {
+            u.kind.stats().sight
+        } else {
+            sight_now(u)?
+        };
         if u.kind.stats().throws {
             (u.reload == 0 && sight > 0)
                 .then(|| crate::firebolt::reach_cells(self.altitude(u), self.in_tower(u)))
@@ -153,18 +160,55 @@ impl GameMap {
                 self.first_seen(i, &grid)
             };
             if let Some(target) = found.filter(|&t| !self.units[i].attacks(t)) {
+                let home = self
+                    .housed(&self.units[i])
+                    .then(|| self.units[i].inside.and_then(|x| self.building(x.building)))
+                    .flatten()
+                    .map(|b| (b.x, b.z));
+                if home.is_some() {
+                    self.units[i].inside = None;
+                }
+                let guarding = matches!(self.units[i].action, Action::Guarding { .. });
+                let wrecking = self.units[i].action.breaking_into();
                 self.go_attack(i, target);
+                if guarding && self.units[i].attacks(target) {
+                    self.units[i].guard_after_fight();
+                }
+                if let Some(site) = home {
+                    self.units[i].return_after_fight(site);
+                }
+                if let Some(b) = wrecking.filter(|_| self.units[i].attacks(target)) {
+                    self.units[i].resume_after_fight(Target::Building(b));
+                }
             }
         }
     }
 
+    /// Whether `u` lives in a hut, idle there: it keeps its full look, round where it stands inside, and walks out to
+    /// fight what it sees (rev/combat.md "Occupants defending their building" [exe, measured]). Huts only: what
+    /// the people of a training, tower or vehicle hut do is not traced [guess: they stay in].
+    pub fn housed(&self, u: &Unit) -> bool {
+        u.is_alive()
+            && u.aboard.is_none()
+            && u.action == Action::Idle
+            && u.kind != UnitKind::Shaman
+            && u.inside
+                .and_then(|i| self.building(i.building))
+                .is_some_and(|b| matches!(b.kind, crate::building::BuildingKind::Hut { .. }))
+    }
+
     /// The shaman's own look (rev/combat.md "Auto-attack", "The shaman's own look" [exe]): only while she attacks
-    /// on an order, the first free enemy preacher or shaman in her square (her own cell: sight at work 1, the AI
+    /// on an order (at a building, between its hacking spots, never while she hacks: measured), the first free enemy preacher or shaman in her square (her own cell: sight at work 1, the AI
     /// templates' flag; a player's order's flag is not traced) - not fighting, not listening, visible, not allied,
     /// not a spy fooling her. Ordinary enemies she ignores.
     fn priest_seen(&self, i: usize, grid: &UnitGrid) -> Option<Target> {
         let u = &self.units[i];
-        if self.armageddon().is_some() || !matches!(u.action, Action::Attacking { .. }) {
+        if self.armageddon().is_some()
+            || !matches!(
+                u.action,
+                Action::Attacking { .. } | Action::BreakingIn { .. }
+            )
+        {
             return None;
         }
         let size = self.terrain.size() as i32;

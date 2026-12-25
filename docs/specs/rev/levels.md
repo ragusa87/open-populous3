@@ -120,8 +120,9 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   goes through the same setup, so it opens in the planet view again.
 - Tutorial mode is a game-wide flag read in 23 places (no movement-speed or sunlight reader exists; earlier
   text said about 30 and listed both). All are listed in "Campaign progress and the tutorial flag".
-- `levels/levlspc2.dat` (924 bytes, loaded at start-up) holds the campaign table: 30 entries of 24 bytes whose
-  first byte is the level number of slot i (levels 1-30 in this install), and one more "special" level number,
+- `levels/levlspc2.dat` (924 bytes, loaded at start-up) holds the campaign table: 30 records of 24 bytes whose
+  byte 12 is the level number of slot i (levels 1-30 in this install; bytes 0-11 are the slot's bonus objectives,
+  "Campaign bonus objectives"), and one more "special" level number,
   54, played under the internal slot 99 (its own `cpscr099`/`cpatr099`, no `levl2054` in this install). It is
   not the tutorial.
 - The script ends the tutorial with a win (ai-scripts.md). Space then goes straight back to the main menu (front
@@ -144,9 +145,11 @@ leaving a finished level (Space -> status screen -> "load level 54"; Quit Level 
 - Record flag 0x8: set when one of the player's people takes a fight order (melee ring, attack, auto-attack,
   kind 25): "the player fought this level".
 - Record flags 0x200/0x400/0x800: the level's three bonus objectives (from the `levlspc2.dat` entry), tested every
-  16 turns; a met one sets its bit and grants its reward (a spell, a building or a value).
-- The 88-byte header is the player's 56-byte ability block plus the save name; in single player the level header's
-  own block overwrites it at load (inferred from call order).
+  16 turns; a met one sets its bit and grants its reward (a spell, a building or a value). Layout and tests:
+  "Campaign bonus objectives".
+- The 88-byte header is the player's 56-byte ability block plus the save name. A star-map start keeps it (the
+  campaign's block carries over); only direct loads take the level header's own block (corrected 2026-12-23,
+  "Campaign bonus objectives").
 - Saves: F8 / Shift+F8 quick-load slots 9 / 10, F9 and Shift+F9 both quick-save slot 9; blocked in the tutorial.
 - `COUNT_BLUE_SHAPES`: the number of tribe 0's building plans whose building does not exist yet (any type, any
   stage).
@@ -176,3 +179,62 @@ Tutorial flag readers (23):
 
 The tutorial setup also hides Quit Level. A save of the tutorial restores the flag only when its level reads 54
 (a leftover id). After a tutorial win, Space goes to the main menu with no slot write.
+
+### Campaign bonus objectives [exe]
+Traced 2026-12-23 (`load_levlspc2` 0x486350, `load_objective_dat` 0x486450, the test 0x4E4F40 / 0x4E5030).
+```text
+levels/levlspc2.dat (924 bytes, at 0x89A00D): a 64-byte head (its dwords 0 and 1 and the word at 0x34 are
+    copied into a new campaign header), then one 24-byte record per campaign slot s at file offset 64 + 24 s:
+  +0  3 objective slots of 4 bytes: (objective row, reward kind, reward bit, 0); reward kind 0 = slot unused
+  +12 the slot's level number (the table 0x89A059 read by get_level_number)
+  +13..+23 not used by the objective code (not decoded)
+  the special level number (54) is the byte at file offset 0x308
+levels/objectiv.dat (768 bytes, at 0x89917B): 48 objective rows of 16 bytes: kind dword, then parameters
+    a, b, c (dwords at +4, +8, +12)
+at level start: the slot's 12 objective bytes are copied to 0x9606FE (level_copy_1 0x485E60)
+every 16 turns (turn & 15 == 0, turn > 16; not in a networked game, not with 0x89C666 bit 0x2, not in
+    landscape-shaping mode), from main_loop_inner after the tribe-out check:
+  for objective slot i = 0..2 with a reward kind, whose result flag 0x200 << i is not set yet:
+    test row r = byte 0 of the slot; met -> result flag (0x200 << i) set, "reward due" bit 14 + i of 0x89C665
+  then for each slot whose reward-due bit is set: grant, clear the bit
+    reward kind 1: spell bit (1 << reward bit) into tribe 0's live learned-spells mask (0x96070A)
+    reward kind 2: building bit into tribe 0's live buildings mask (0x96070E)
+    reward kind 3: vehicle bit into tribe 0's live vehicles mask (0x96073E, a word)
+objective kinds (row's kind dword; "the player" = the local tribe, "opponents" = tribes 1 .. count-1):
+  1  tribe a - 1 has no people (tribe +0x91D == 0)
+  2  every opponent has no people
+  3  the player's kills of opponents' people (per victim tribe, counted by 0x4A3960 when the local tribe is
+     the killer) add up to at least a
+  4  among the player's built buildings (state 2) within c cells of the cell a (x in byte 0, z in byte 1,
+     half-cell units rounded to a cell, wrapping) there is a drum tower, and their places (type +0x20 slots)
+     add up to at least b; the sum and the tower test are also left in 0x89C691 / 0x89CF13 (no reader found)
+  5  every opponent has no people and no wildman is left (0x89BC76, the wildmen count: +1 for each wildman
+     linked into `wild_units` by the recount in init_tribe_struct 0x4ECED0, -1 at a wildman's death 0x4D4CF4;
+     the respawn cap test 0x4DA9E0 reads it too)
+  6  the player has at least a people (tribe +0x91D)
+  7  every opponent has no people and the level record has no flag 0x8 (none of the player's people took a
+     fight order this level, "Campaign progress and the tutorial flag")
+  8  the player has at least b built buildings (state 2) of type a
+on a win (tribe-out check 0x41904E; also 0x4D5F02 in person death, not traced), record copy 0x9608AA |= WON, then 0x4860C0: tribe 0's live
+    block -> the campaign header's block (0x89A3A9), the record copy (flags at +8) -> the campaign record
+```
+- Nothing on screen marks a met objective: neither the test nor the grant creates a message, plays a sound or
+  touches the panel (the 0x89C691 / 0x89CF13 values have no reader in this build).
+- 0x96070A is the live per-tribe 56-byte block array (rev/economy.md "Start": +0 spells, +4 buildings, +0x34
+  vehicles; level-format.md `.hdr` bytes 0-55), tribe 0 first, the one the spell and building checks read. So a
+  reward works at once, in the level where it is met: the spell, building or vehicle becomes available for the
+  rest of that level, as if discovered (no charge is added: charges come from mana as for any learned spell).
+- It carries into later levels when the level is won and the next one is started from the star map:
+  ```text
+  star map start (next_level 0x4858F0): level_copy_1 0x485E60 only: tribe 0's block = the campaign header's block
+      with +8, +0xC and the charge bytes +0x14..+0x33 cleared (+0 spells, +4 buildings, +0x10, +0x34 vehicles
+      kept); the level header's block is not used for tribe 0
+  direct loads (load_level_4 0x410D00, from 0x4C47D6; load_level_upper 0x42C790, from init_all): level_copy_1,
+      then the level header's 56 bytes (0x89B741) copied over tribe 0's block: no campaign carry-over
+  new campaign (0x426B6D): the campaign header's +0, +4 and +0x34 come from levlspc2.dat's head
+  ```
+  A lost or quit level writes nothing back, so a reward met there is gone; a save in the level copies the live
+  block into the saved header too (write_savegame calls 0x4860C0), so it survives in that save. Not measured live.
+- This corrects "Campaign progress and the tutorial flag" ("the level header's own block overwrites it at load"):
+  only on the direct loads, not from the star map.
+- Which levels have objectives, and what they ask, is level content: read from the user's own files at run time.

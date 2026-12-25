@@ -20,10 +20,14 @@ pub enum MessageKind {
     BattleAlert,
     WorshipAlert,
     ReturnZoom,
+    /// A preacher made one of the player's people listen: a battle alert with its own picture.
+    PreachAlert,
+    /// A firewarrior's shot hit: the third battle alert.
+    FireboltAlert,
 }
 
 impl MessageKind {
-    pub const ALL: [MessageKind; 7] = [
+    pub const ALL: [MessageKind; 9] = [
         Self::Narrative,
         Self::Objective,
         Self::Information,
@@ -31,13 +35,26 @@ impl MessageKind {
         Self::BattleAlert,
         Self::WorshipAlert,
         Self::ReturnZoom,
+        Self::PreachAlert,
+        Self::FireboltAlert,
     ];
+
+    /// The battle family: battle, preaching and firebolt alerts.
+    pub fn is_battle(self) -> bool {
+        matches!(
+            self,
+            Self::BattleAlert | Self::PreachAlert | Self::FireboltAlert
+        )
+    }
 
     /// How long it stays by default; None: until deleted.
     pub fn timeout(self) -> Option<Ticks> {
         match self {
             Self::Narrative | Self::Objective | Self::Information => None,
-            Self::SpellCastAlert | Self::BattleAlert | Self::WorshipAlert => Some(Ticks::new(500)),
+            Self::SpellCastAlert | Self::BattleAlert | Self::PreachAlert | Self::WorshipAlert => {
+                Some(Ticks::new(500))
+            }
+            Self::FireboltAlert => Some(Ticks::new(250)),
             Self::ReturnZoom => Some(Ticks::new(100)),
         }
     }
@@ -46,7 +63,9 @@ impl MessageKind {
     pub fn cap(self) -> Option<usize> {
         match self {
             Self::Narrative | Self::Objective => Some(1),
-            Self::BattleAlert | Self::WorshipAlert => Some(8),
+            Self::BattleAlert | Self::PreachAlert | Self::FireboltAlert | Self::WorshipAlert => {
+                Some(8)
+            }
             _ => None,
         }
     }
@@ -54,7 +73,9 @@ impl MessageKind {
     /// Its icon's bounce, the part of the impact speed kept, out of 256.
     pub fn bounce(self) -> u32 {
         match self {
-            Self::SpellCastAlert | Self::BattleAlert => 64,
+            Self::SpellCastAlert | Self::BattleAlert | Self::PreachAlert | Self::FireboltAlert => {
+                64
+            }
             Self::ReturnZoom => 32,
             _ => 100,
         }
@@ -62,21 +83,38 @@ impl MessageKind {
 
     /// The tooltip of its icon, a language text number.
     pub fn tooltip_text(self) -> usize {
-        954 + self as usize
+        match self {
+            Self::PreachAlert | Self::FireboltAlert => Self::BattleAlert.tooltip_text(),
+            _ => 954 + self as usize,
+        }
     }
 }
 
-/// What a message says: a level script's message number (ai-scripts.md `CREATE_MSG_*`).
+/// What a message says: a level script's message number (ai-scripts.md `CREATE_MSG_*`), or one of the engine's own
+/// tips, by its language text number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum MessageText {
     Script(u16),
+    Tip(u16),
 }
+
+/// The tip for mana wasted while a spell is paused (rev/economy.md "Mana distribution and cast cost").
+pub const TIP_MANA_WASTED: u16 = 1187;
+/// The tip for spells charging too slowly (rev/economy.md "The mana bar (HUD)").
+pub const TIP_SLOW_CHARGE: u16 = 605;
 
 /// Where a message looks (right click, `CREATE_MSG_INFORMATION_ZOOM`): a world point and a camera angle (0-2047).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageZoom {
     pub at: (u16, u16),
     pub angle: u16,
+}
+
+/// What an alert is about (alerts.rs): the other tribe, and its spell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct About {
+    pub tribe: crate::tribes::TribeId,
+    pub spell: Option<crate::spell_book::SpellKind>,
 }
 
 /// The dialog's buttons.
@@ -110,6 +148,9 @@ pub struct Message {
     pub rmb_opens: bool,
     /// A left click (open) also zooms (`SET_MSG_ZOOM_ON_LMB_OPEN_DLG`).
     pub lmb_zooms: bool,
+    /// An alert's (alerts.rs).
+    #[serde(default)]
+    pub about: Option<About>,
 }
 
 impl Message {
@@ -139,6 +180,12 @@ pub struct Messages {
     next: u32,
     /// `AUTO_MESSAGES OFF`: the script's message commands (and its input lock ones) do nothing.
     pub script_off: bool,
+    /// The tips already given this game (`tip`).
+    #[serde(default)]
+    tips: Vec<u16>,
+    /// Where a battle alert was removed, and until when none of the same kind comes near there (alerts.rs).
+    #[serde(default)]
+    deleted: Vec<((u16, u16), Tick)>,
 }
 
 impl Messages {
@@ -166,10 +213,10 @@ impl Messages {
             && self.list.iter().filter(|m| m.kind == kind).count() >= cap
             && let Some(i) = self.list.iter().position(|m| m.kind == kind)
         {
-            self.remove_at(i);
+            self.forget(i, crate::alerts::DELETED_FOR, now);
         }
         if self.list.len() >= MAX_MESSAGES {
-            self.remove_at(0);
+            self.forget(0, crate::alerts::DELETED_FOR, now);
         }
         self.next += 1;
         let id = Id::from_raw(self.next);
@@ -188,8 +235,17 @@ impl Messages {
             return_on_ok: false,
             rmb_opens: false,
             lmb_zooms: false,
+            about: None,
         });
         id
+    }
+
+    /// One of the engine's tips, an information message given once a game (rev/ui.md "Notifications").
+    pub fn tip(&mut self, text: u16, now: Tick) {
+        if !self.tips.contains(&text) {
+            self.tips.push(text);
+            self.add(MessageKind::Information, Some(MessageText::Tip(text)), now);
+        }
     }
 
     /// The message added last, for the `SET_MSG_*` options.
@@ -247,23 +303,59 @@ impl Messages {
         }
     }
 
-    /// OK (`delete`: Delete) on the open dialog: it closes, its message goes if deleted or `delete_on_ok`; the next
-    /// unseen auto-open message opens.
-    pub fn close(&mut self, delete: bool) {
+    /// OK (`delete`: Delete) on the open dialog at turn `now`: it closes, its message goes if deleted or
+    /// `delete_on_ok`; the next unseen auto-open message opens.
+    pub fn close(&mut self, delete: bool, now: Tick) {
         if let Some(Dialog::Message(id)) = self.open.take()
             && let Some(i) = self.list.iter().position(|m| m.id == id)
             && (delete || self.list[i].delete_on_ok)
         {
-            self.list.remove(i);
+            self.forget(i, crate::alerts::DELETED_FOR, now);
         }
         self.open_next_auto();
     }
 
-    /// Shift + right click: the message goes (its dialog too if open).
-    pub fn delete(&mut self, id: MessageId) {
+    /// The message goes (its dialog too if open): by hand, Shift + right click; else the client's alert of a fight
+    /// in sight, which the original never makes (nothing remembered).
+    pub fn delete(&mut self, id: MessageId, by_hand: bool, now: Tick) {
         if let Some(i) = self.list.iter().position(|m| m.id == id) {
-            self.remove_at(i);
+            if by_hand {
+                self.forget(i, crate::alerts::DELETED_BY_HAND_FOR, now);
+            } else {
+                self.remove_at(i);
+            }
         }
+    }
+
+    /// Message `i` goes; a battle alert's place is kept quiet `for_` turns, the entry with the least time left
+    /// making room when the list is full.
+    fn forget(&mut self, i: usize, for_: Ticks, now: Tick) {
+        let m = &self.list[i];
+        if m.kind.is_battle()
+            && let Some(zoom) = m.zoom
+        {
+            let until = now.plus(for_);
+            if self.deleted.len() >= crate::alerts::DELETED_KEPT
+                && let Some(k) =
+                    (0..self.deleted.len()).min_by_key(|&k| self.deleted[k].1.since(now))
+            {
+                self.deleted.remove(k);
+            }
+            self.deleted.push((zoom.at, until));
+        }
+        self.remove_at(i);
+    }
+
+    /// Whether an alert of `kind` near `at` is still up, or one was removed near there lately.
+    pub fn alerted_near(&self, kind: MessageKind, at: (u16, u16), now: Tick) -> bool {
+        use crate::alerts::near;
+        self.list
+            .iter()
+            .any(|m| m.kind == kind && m.zoom.is_some_and(|z| near(z.at, at)))
+            || self
+                .deleted
+                .iter()
+                .any(|&(spot, until)| near(spot, at) && until.since(now) > 0)
     }
 
     /// `CLEAR_ALL_MSG`: every message goes, a plain dialog stays.
@@ -377,7 +469,7 @@ mod tests {
         m.set_auto_open();
         assert_eq!(m.dialog(), Some(Dialog::Message(id)));
         assert!(m.holds_turn());
-        m.close(false);
+        m.close(false, Tick::ZERO);
         assert!(!m.holds_turn());
         assert!(m.get(id).is_some(), "OK keeps it");
     }
@@ -390,7 +482,7 @@ mod tests {
         m.last_mut().unwrap().delete_on_ok = true;
         assert_eq!(m.get(id).unwrap().buttons(), Buttons::Ok);
         assert!(m.open(id));
-        m.close(false);
+        m.close(false, Tick::ZERO);
         assert!(m.get(id).is_none());
     }
 
@@ -402,9 +494,9 @@ mod tests {
         let b = m.add(MessageKind::Information, T, Tick::ZERO);
         m.set_auto_open();
         assert_eq!(m.dialog(), Some(Dialog::Message(a)));
-        m.close(true);
+        m.close(true, Tick::ZERO);
         assert_eq!(m.dialog(), Some(Dialog::Message(b)));
-        m.close(false);
+        m.close(false, Tick::ZERO);
         assert_eq!(m.dialog(), None, "seen once, not again");
     }
 
@@ -459,7 +551,7 @@ mod tests {
         let mut m = Messages::default();
         let id = m.add(MessageKind::Objective, T, Tick::ZERO);
         m.open(id);
-        m.delete(id);
+        m.delete(id, true, Tick::ZERO);
         assert!(!m.holds_turn());
     }
 }

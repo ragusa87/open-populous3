@@ -26,6 +26,7 @@
 use crate::camera::CameraRig;
 use crate::keymap::{Shortcut, Shortcuts};
 use crate::sim_time::SimNow;
+use crate::tooltip::Target;
 use crate::units::{GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -232,6 +233,41 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
     (x, z, yaw, pitch, fov)
 }
 
+/// The thing whose tooltip the flyby shows at `t` tenths of a second, for the latest tooltip keyframe under way, on
+/// its point's own cell only (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the
+/// flyby tooltip" [exe]): index 0 a stone head there, index 1 the building there, any tribe's; nothing else.
+fn tooltip_at(map: &game_core::map::GameMap, flyby: &ResolvedFlyby, t: f32) -> Option<Target> {
+    let key = flyby
+        .tooltips
+        .iter()
+        .rfind(|k| (k.start as f32..(k.start + k.duration) as f32).contains(&t))?;
+    let size = map.terrain.size() as i32;
+    let cell = ((key.x / 2).rem_euclid(size), (key.z / 2).rem_euclid(size));
+    let on = |(x, z): (u16, u16)| (x as i32 / 512, z as i32 / 512) == cell;
+    match key.text {
+        0 => map
+            .totems
+            .iter()
+            .find(|t| !t.is_gone() && on((t.x, t.z)))
+            .map(|t| Target::Totem(t.id)),
+        1 => map.walls.at(cell).map(Target::Building),
+        _ => None,
+    }
+}
+
+/// The tooltip a playing flyby holds up now (`tooltip::show_tooltip`), none once skipped.
+pub fn tooltip_now(map: &game_core::map::GameMap, now: &SimNow) -> Option<Target> {
+    let active = map
+        .active_flyby
+        .as_ref()
+        .filter(|a| a.interrupted_at.is_none())?;
+    tooltip_at(
+        map,
+        &active.flyby,
+        tenths_since(now.turns_since(active.start)),
+    )
+}
+
 /// One channel's value at `t` tenths of a second: finds the keyframe with the greatest `start <= t` and eases from
 /// the one before it (or `prev`, for the first) over its own `duration` (smoothstep); holds at
 /// `prev` before the first keyframe starts, and at the last keyframe's value once past it. `period`
@@ -375,10 +411,39 @@ mod tests {
         assert!(space_skips(&map), "a box open outside the tutorial");
         map.tutorial = true;
         assert!(!space_skips(&map));
-        map.messages.close(false);
+        map.messages.close(false, map.now);
         assert!(space_skips(&map), "the box closed");
     }
     use crate::camera::PITCH_RANGE;
+
+    #[test]
+    fn a_flyby_holds_up_the_tooltip_of_what_stands_there() {
+        let map = game_core::map::GameMap::sandbox_buildings();
+        let b = &map.buildings[0];
+        let (x, z) = b.centre();
+        let mut flyby = ResolvedFlyby::default();
+        flyby
+            .tooltips
+            .push(pop3_ai_script::interp::ResolvedTooltip {
+                x: x as i32 / 256,
+                z: z as i32 / 256,
+                text: 1,
+                start: 10,
+                duration: 20,
+            });
+        assert_eq!(tooltip_at(&map, &flyby, 9.0), None);
+        assert_eq!(tooltip_at(&map, &flyby, 10.0), Some(Target::Building(b.id)));
+        assert_eq!(tooltip_at(&map, &flyby, 30.0), None, "its time is over");
+        flyby.tooltips[0].text = 0;
+        assert_eq!(tooltip_at(&map, &flyby, 10.0), None, "no head on its cell");
+        flyby.tooltips[0].text = 1;
+        flyby.tooltips[0].x += 2 * 3;
+        assert_eq!(
+            tooltip_at(&map, &flyby, 10.0).filter(|&t| t == Target::Building(b.id)),
+            None,
+            "no search round it"
+        );
+    }
 
     /// rev/camera.md "The AI-script zoom channel, traced end to end": real (zoom, pitch) pairs measured
     /// live off two independent flyby captures, matched to level 1's own `FLYBY_SET_EVENT_ZOOM` keyframes -

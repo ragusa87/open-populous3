@@ -60,11 +60,15 @@ impl RawScript {
             });
         }
         let code: Vec<u16> = data[CODE_OFFSET..FIELDS_OFFSET]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect();
         let fields: Vec<RawField> = data[FIELDS_OFFSET..USER_VARS_OFFSET]
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|b| RawField {
                 ty: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
                 value: i32::from_le_bytes([b[4], b[5], b[6], b[7]]),
@@ -72,7 +76,9 @@ impl RawScript {
             .collect();
         let mut user_vars = [0i32; USER_VAR_COUNT];
         for (i, b) in data[USER_VARS_OFFSET..POINTERS_OFFSET]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
         {
             user_vars[i] = i32::from_le_bytes([b[0], b[1], b[2], b[3]]);

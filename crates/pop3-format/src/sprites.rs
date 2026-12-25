@@ -87,7 +87,9 @@ impl SpriteBank {
             .get(8..8 + count * 8)
             .ok_or_else(|| bad(8 + count * 8, data.len()))?;
         let sprites = table
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|e| {
                 let (w, h) = (
                     u16::from_le_bytes([e[0], e[1]]),

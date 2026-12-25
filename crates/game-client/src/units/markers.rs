@@ -328,9 +328,7 @@ fn load_art(
                 .iter()
                 .map(|f| {
                     let tinted = StandardMaterial {
-                        base_color: crate::sites::tribe_color(
-                            TribeId::from_u8(tribe as u8).unwrap(),
-                        ),
+                        base_color: crate::sites::tribe_color(TribeId::from_u8(tribe).unwrap()),
                         ..mats.get(&f.material).cloned().unwrap_or_default()
                     };
                     mats.add(tinted)

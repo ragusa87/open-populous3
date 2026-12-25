@@ -146,6 +146,9 @@ pub struct Totem {
     pub queue: Vec<UnitId>,
     /// Ticks since it last gave (counting once it gave at all).
     pub since_given: u16,
+    /// Told the player that another tribe prays here (alerts.rs).
+    #[serde(default)]
+    pub alerted: bool,
     /// Not risen yet: a trigger creates it (`Reward::WakeTotem`); nothing to see, hover or pray at till then.
     pub dormant: bool,
     /// Created by a trigger and still coming up out of the ground (`Rise`).
@@ -254,6 +257,7 @@ impl Totem {
             gauges: [0; TRIBES],
             queue: Vec::new(),
             since_given: 0,
+            alerted: false,
             dormant: false,
             rising: None,
             removed: false,

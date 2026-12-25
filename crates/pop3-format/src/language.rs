@@ -91,7 +91,9 @@ impl Language {
         let mut texts = Vec::new();
         let mut text = String::new();
         for unit in data
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|u| u16::from_le_bytes([u[0], u[1]]))
         {
             if unit == 0 {

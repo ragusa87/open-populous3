@@ -200,6 +200,7 @@ impl GameMap {
         let height = self.altitude(u) as i32 + BOLT_RISE;
         let (bloodlusted, from_tower) = (u.statuses.bloodlust.is_on(), self.in_tower(u));
         let (owner, thrower, at) = (u.owner, u.id, (u.x, u.z));
+        self.units[i].show_itself();
         for (sign, hits) in [(1, false), (-1, true)] {
             let start = (
                 at.0.wrapping_add((sign * side.0) as u16),
@@ -308,19 +309,31 @@ impl GameMap {
         let vehicles = self
             .vehicles
             .iter()
-            .filter(|(_, v)| !self.tribes.same_team(b.owner, v.owner) && v.cell() == cell);
+            .filter(|(_, v)| !self.tribes.friendly(b.owner, v.owner) && v.cell() == cell);
         events.extend(vehicles.map(|(vehicle, _)| WorldEvent::DamageVehicle {
             vehicle,
             amount: CELL_DAMAGE,
             from: b.owner,
         }));
+        let aimed = match b.target {
+            Target::Building(id) => self.building_index(id).map(|i| self.buildings[i].owner),
+            Target::Unit(id) => self.unit(id).map(|u| u.owner),
+        };
+        if let Some(owner) = aimed {
+            self.alert_battle(
+                crate::message::MessageKind::FireboltAlert,
+                b.at,
+                owner,
+                b.owner,
+            );
+        }
         let hit: Vec<&Unit> = self
             .units
             .iter()
             .filter(|u| {
                 u.is_alive()
                     && u.in_the_open()
-                    && !self.tribes.same_team(b.owner, u.owner)
+                    && !self.tribes.friendly(b.owner, u.owner)
                     && u.cell() == cell
             })
             .collect();
@@ -340,6 +353,7 @@ impl GameMap {
                         amount,
                         kind: DamageKind::Fire,
                         from: Some(b.owner),
+                        by: Some(b.thrower),
                     });
                 }
                 continue;
@@ -359,6 +373,7 @@ impl GameMap {
                 amount,
                 kind: DamageKind::Fire,
                 from: Some(b.owner),
+                by: Some(b.thrower),
             });
             let vel = if steady(u.kind) && amount < u.health.current() {
                 Velocity::new(0, HOP, 0)
@@ -385,7 +400,7 @@ impl GameMap {
                     } else {
                         TARGET_DAMAGE
                     };
-                    self.wear(id, amount, b.owner.tribe());
+                    self.wear(id, amount);
                     events.push(WorldEvent::SetFire {
                         building: id,
                         by: b.owner,
@@ -410,6 +425,7 @@ impl GameMap {
                         amount,
                         kind: DamageKind::Fire,
                         from: Some(b.owner),
+                        by: Some(b.thrower),
                     });
                 }
                 if self.unit(id).is_some_and(fires_back) {
@@ -782,7 +798,7 @@ mod tests {
             "out of reach: it drives"
         );
         (1..300)
-            .find(|n| {
+            .find(|_| {
                 map.tick();
                 life(&map, foe) < full
             })

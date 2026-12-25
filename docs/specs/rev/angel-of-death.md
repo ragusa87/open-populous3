@@ -9,10 +9,11 @@ effect). The spell's sole component is a class-7 type `0x13` ("AoD" in `docs/uni
 ever set): its init plays sound `0xAC` once (a "spell landing" cue, before anything visible happens), and its
 per-turn tick 0 spawns a class-7 type `0x48` ("meteor") effect at the cast point. **The meteor itself is also
 completely invisible** (effect state 59, init `0x50A3E2`, per turn `0x514F60`): it spawns at height 2048 and
-falls at -256 units/tick (about 8 ticks, 0.67 s) with no sprite of its own, but its very first tick spawns **36
+falls at -256 units/tick (about 8 ticks, 0.67 s) with no sprite of its own, but its very first tick spawns **42
 real, visible "orbiter" spark particles** (class 7 type `0x46`, a glowing billboard sprite, hfx `0x4BA`/1210,
-same renderer family as the already-documented bee-dot billboard) scattered around it with staggered lifetimes -
-a trailing shower of sparks around what is otherwise an invisible falling object. **The instant the meteor
+same renderer family as the already-documented bee-dot billboard; corrected 2026-12-23 from 36, see "Opening cast:
+the spark globe" below) on a globe around it that turns with it - a shower of sparks around what is otherwise an
+invisible falling object. **The instant the meteor
 crosses the ground plane, it spawns ONE "ground shockwave" sub-effect** (class 7 type `0x45`, "ground shockwave"
 per `docs/unit_types`, effect state 56, init `0x514970`, per turn `0x5149F0`) and plays impact sound `0xDA`. This
 shockwave has no sprite either - it is a PURE TERRAIN effect: a 9-tick (0.75 s) **outward-travelling ring that
@@ -26,6 +27,35 @@ outward from the impact point, not a sprite or decal, and not (as a prior pass o
 literal sequence is: invisible meteor falls trailing sparks, crosses the ground, the ground visibly ripples
 outward with an impact sound, the meteor vanishes, then the creature appears. The class-7 type `0x5b` ("statue
 to AoD") is NOT part of this sequence: it is a level gift, "The statue angel and its squadron (effect 91)".
+
+#### Opening cast: the spark globe [exe]
+Traced 2026-12-23 (meteor per turn `0x514F60`, spark init `0x514C90`, spark per turn `0x514D00`, effect state 57).
+What the player sees, turn by turn:
+```text
+cast:        effect_aod created: sound 0xAC, nothing drawn (it and the meteor never have a sprite)
+its turn 0:  meteor allocated at the cast point, height 2048, sound 0xD9
+meteor turn 0: 42 sparks spawned at once, then the meteor falls 256 (every turn after too)
+  for ring k in 1..6:            elevation e = 170*k - 512        (of 2048: about -60, -30, 0, +30, +60, +89 deg)
+    for j in 0..6:               azimuth   a = 341*j              (7 sparks a ring, 341/2048 apart)
+      spark: link = meteor, radius R = 512 (meteor +0x74 = 2, << 8), spin = 64 a turn,
+             sprite frame staggered by a render-random number of animation steps
+while the meteor exists, each spark every turn:
+  placed on the globe around the meteor (formula below), then a = (a + 64) & 2047
+lands: the first turn the meteor is below ground + 2: shockwave (7/0x45) + sound 0xDA;
+       the turn after: meteor deleted
+meteor gone, each spark, its first turn: speed 96..223 (96 + rand & 127) along a random heading,
+       vertical speed 256..383 (256 + rand & 127); every turn: vertical speed -32, moved by its speed;
+       deleted once below the ground
+```
+The globe formula (each spark, each turn while linked, `R` = 512, `e` its elevation angle, `a` its azimuth):
+`x = meteor.x + cos(a) * R*cos(e)`, `z = meteor.z + sin(a) * R*cos(e)`, `height = meteor.height + R*sin(e) / 2`.
+So the 42 sparks are a rigid globe of radius 512 (flattened to 256 in height), 6 rings of latitude with 7 sparks
+each (the top ring nearly on the pole, so its 7 sparks almost coincide), centred on the invisible meteor and
+falling with it, the whole globe turning about the vertical once every 32 turns (2.7 s; it falls for only about 8,
+so about a quarter turn). It is not a trail: no spark is left behind at an earlier height. When the meteor is
+deleted (the turn after the ripple starts) every spark flies off on its own random heading and arcs down to the
+ground. The "beat" with nothing drawn is only the turn(s) between the cast and the meteor's first turn (the exact
+count depends on the order newly allocated effects are processed in, unverified: 1 or 2 turns).
 
 **Corrected 2026-12-08** (see "Angel of Death: end, kills, rivals, buildings and flight constants"): `effect_aod`
 uses a plain `alloc_unit(1, 8)`; `create_aod` only spawns squadron wingmen, and the shatter-plus-blast below is the
@@ -64,7 +94,7 @@ against a non-angel locked target (+0xA8):
   2: carry for a fixed 28 turns (self+0x70 = 0x1C, "about one kill per 28 turns/2.3s"):
      climb +800 height, slow down, curve 22/2048 a turn to one side (fixed by the
      victim's id parity) whenever 5 cells ahead are clear - "Carry turn" below
-       at countdown 8: throw destination = 400 units along the VICTIM's OWN facing;
+       at countdown 8: throw = a velocity kick of 400 along the ANGEL's facing, vertical 138;
                        arm victim.+0x2D = 1 (release); the VICTIM loses its life (no cost to
                        the angel; corrected 2026-12-08, see "Angel of Death: end, kills, ...")
        at countdown 7: 180-degree wind-up turn, reposition, roar again
@@ -95,8 +125,10 @@ inside a building - evicts it the same way combat does; **it sets no pose of any
 no dedicated "held horizontal, as if carried in the mouth" sprite, confirmed by reading this entry case directly.
 The victim most likely keeps whatever pose it already had while being carried. The per-turn body is then a short
 no-op hold loop - the victim does not move under its own power, the angel's own carry logic moves both of them
-together (whether the victim's carried position is offset to a fixed mouth/claw point on the angel, rather than
-simply sharing its coordinates, is not resolved) - until the carrying angel's release step arms it, at which point
+together: every turn it holds the victim, the angel's tail (`0x4DD5B0`) moves the victim to its companion model's
+point 6 (the mouth, the point the roar's smoke comes from) lowered by 46, raised to the ground if that is below it,
+and copies the angel's previous-position field (`+0x43`, the render interpolation's) onto the victim; nothing else
+(no pose, no orientation) is copied - until the carrying angel's release step arms it, at which point
 it either deletes the victim outright (the standard "ghosts are destroyed, not killed" rule) or routes it into the
 ordinary death pipeline (state 31), using a SHAMAN-SPECIFIC death pose/sound table instead of the generic one when
 the victim is a shaman - direct code confirmation that a shaman is a valid Angel of Death kill, not just an
@@ -198,11 +230,16 @@ its tribe wiped out: life set to 2 -> critical
 ```
 State 28 is exempt from the generic life step, so the angel never goes to state 3.
 
-Release: the victim loses its whole life (half under Bloodlust, `>> BLOODLUST_HEALTH_X`), the kill is
-credited to the angel's tribe and counted (not for a ghost); the throw adds 400 along the angel's facing and sets
-vertical speed 138; at countdown 7 the angel kicks back 256 and roars 4 turns. A released (or orphaned) victim goes
-to person state **31 (on fire)**, ghosts are deleted; a normal victim already has life 0 and dies next turn, a
-Bloodlust one burns. No hit-point cost to the angel.
+Release: the victim loses its whole life (half under Bloodlust, `>> BLOODLUST_HEALTH_X`), the kill is credited to
+the angel's tribe and counted (not for a ghost); the throw (`0x4E0A30`) adds 400 to the victim's horizontal
+velocity along the angel's facing (the victim's own heading if the angel is gone), sets its vertical speed to 138
+and its blown flag (`+0xC` 0x80000, with 0x2000): from its next physics step it is an ordinary blown person
+("Person physics", people.md), so the 400 is clipped to the 192 cap on each axis (192 along an axis, about 270
+diagonally), then gravity 32 and drag 2 a turn; the fall damage on landing is that mode's. Its velocity before the
+kick is whatever it had when grabbed (the hold loop and the grab never write it), normally 0; at countdown 7 the
+angel kicks back 256 and roars 4 turns. A released (or orphaned) victim goes to person state **31 (on fire)**,
+ghosts are deleted; a normal victim already has life 0 and dies next turn, a Bloodlust one burns. No hit-point cost
+to the angel.
 
 Angel versus angel, once per engagement, hit range |dx|, |dz| < 312: each loses the **other's whole
 current life** (halved under Bloodlust); the weaker (both if equal) is flagged critical and explodes; the target is
@@ -222,6 +259,7 @@ Flight constants:
 |---|---|
 | Acceleration | below target speed ×38/32 a turn (at least +4), above ×30/32, clamped to the target |
 | Turn rate | 56/2048 a turn, 112 while closing in |
+| Roaming speed | 160 (target `+0x68` = 0xA0) while searching between victims (raw 2: starts at 32, 32 turns, cruise height 768) and on the scripted approach (starts at 56); no other cruising speed exists |
 | Closing-in speed | 160, or 200 for a tower occupant, a still person on a door cell, or an angel; doubles on the grab |
 | Carry speed | (speed / 2) × 30/32 at the start; target half of that when clear, 0 when blocked |
 | Climb rate | appear 8, wander 16, carry 48, hit reaction 64, retire 12 |
@@ -486,9 +524,13 @@ header bank 0 loads bank 2) has 120 faces: 60, 25 and 11 for stages 3, 2, 1 (24 
 **No sideways motion while it rises** (0x4DDB30, the angel's flight step, run every turn from state 28's shared
 tail 0x4DD482): flight mode 7 (the climb-out) skips the speed ramp and the move entirely, so only the climb code
 changes the angel's height. In the cruise and the squadron launch (flight mode 1) the speed `+0x5F`, zeroed at the
-promotion, ramps toward the target speed `+0x68`, which nothing on this path writes (inferred 0: no writer
-found from the spawn to raw 12): the leader turns (the sway, the 512 turn) but stays over the head. The wingmen's
-sideways slides are the explicit 116-a-turn position steps above.
+promotion, ramps toward the target speed `+0x68`. Correction (2026-12-23): an earlier pass inferred that target to
+be 0 (no writer found), but the flight step itself writes it in flight modes 1 and 5 (`0x4DDC0B`): 48, or 8 when
+`0x466630` (a walk of the angel's cell's object chain for a building whose type has flag bit 0 at `0x5A794D`,
+gated by the global `0x89BC82`; not traced further) finds none; it is read at the step's start, so it applies
+the next turn. So the leader turns (the sway, the 512 turn) and may drift forward at up to 48 a turn rather than
+stay over the head (unverified live). The wingmen's sideways slides are the explicit 116-a-turn position steps
+above.
 
 **The angel** is a real, fully initialised one: `alloc_unit` runs `init_unit_class` (0x4ED580; the one-shot skip
 flag 0x89CE37 is not set here), so type 8's init plays sound 0xD8 and `init_person` puts it in person state 28,

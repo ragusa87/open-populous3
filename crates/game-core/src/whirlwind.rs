@@ -18,8 +18,8 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Turns it acts [exe].
 pub const ACTIVE: u32 = 200;
-/// Turns it shrinks after, acting on nothing [exe]: one segment off its top a turn, its bottom staying on the ground
-/// (reported: the trace's "lifts off" draws it rising into the sky, not what the game shows).
+/// Turns it shrinks after, acting on nothing [exe]: one segment off its top a turn, every one left drawn
+/// `SEGMENT_STEP` lower (rev/spell-effects.md "Whirlwind mechanics").
 pub const DISSIPATE: u32 = 24;
 /// The first turns, homing on its target; after, it drifts away from the caster [exe].
 pub const WANDER: u32 = 100;
@@ -140,7 +140,7 @@ pub fn effect(
             tint: Tint::Gold,
         })
         .collect();
-    w.place(ground, rng);
+    w.place(ground, TOP, rng);
     Effect::new(
         owner,
         at,
@@ -242,7 +242,8 @@ impl Whirlwind {
         let ground = world
             .terrain
             .height_at(self.x as u32, self.z as u32, WORLD_UNITS_PER_CELL);
-        self.place(ground, rng);
+        let top = if active { TOP } else { TOP - SEGMENT_STEP };
+        self.place(ground, top, rng);
         let blend = blend_under(world, self.bottom);
         for i in 0..self.segments.len() {
             self.segments[i].tint = self
@@ -263,7 +264,7 @@ impl Whirlwind {
             self.bottom,
             dust_tint(blend),
         )));
-        if blend.is_none() && self.turn % SPLASH_EVERY == 0 {
+        if blend.is_none() && self.turn.is_multiple_of(SPLASH_EVERY) {
             events.push(WorldEvent::SpawnEffect(crate::splash::effect(
                 owner,
                 self.bottom,
@@ -274,13 +275,14 @@ impl Whirlwind {
     }
 
     /// Re-places the segments still standing over `ground`, each a random step from the one above, at its own
-    /// index's height: `TOP - SEGMENT_STEP × (index + 1)`, so the bottom stays on the ground as the top goes.
-    fn place(&mut self, ground: i32, rng: &mut Lcg) {
+    /// index's height: `top - SEGMENT_STEP × (index + 1)`, `top` being `TOP` while it acts and `SEGMENT_STEP` lower
+    /// once it dissipates, so the top goes as its bottom sinks just under the ground.
+    fn place(&mut self, ground: i32, top: i32, rng: &mut Lcg) {
         let (mut x, mut z) = (self.x, self.z);
         for s in &mut self.segments {
             x = x.wrapping_add(jitter(rng) as u16);
             z = z.wrapping_add(jitter(rng) as u16);
-            (s.x, s.z, s.height) = (x, z, ground + TOP - SEGMENT_STEP * (s.index as i32 + 1));
+            (s.x, s.z, s.height) = (x, z, ground + top - SEGMENT_STEP * (s.index as i32 + 1));
         }
         self.bottom = (x, z);
     }
@@ -673,7 +675,7 @@ mod tests {
     }
 
     #[test]
-    fn shrinks_from_the_top_on_the_ground_and_ends_after_224_turns() {
+    fn shrinks_from_the_top_one_step_lower_and_ends_after_224_turns() {
         let mut map = land();
         cast(&mut map, AT);
         map.run(Ticks::new(ACTIVE + 1));
@@ -685,8 +687,12 @@ mod tests {
         let ground =
             map.terrain
                 .height_at(w.pos().0 as u32, w.pos().1 as u32, WORLD_UNITS_PER_CELL);
-        assert_eq!(bottom.height - ground, 0, "the bottom stays on the ground");
-        assert_eq!(w.segments()[0].height - ground, 1260, "the top one gone");
+        assert_eq!(
+            bottom.height - ground,
+            -SEGMENT_STEP,
+            "all drawn one step lower"
+        );
+        assert_eq!(w.segments()[0].height - ground, 1170, "the top one gone");
         map.run(Ticks::new(15));
         assert!(whirlwind_of(&map).1.segments().is_empty());
         map.run(Ticks::new(DISSIPATE - 16));
@@ -802,38 +808,6 @@ mod tests {
     }
 
     #[test]
-    fn no_brave_thrown_from_the_top_survives_whatever_turn_it_lands_on() {
-        for seed in 0..8 {
-            let mut map = GameMap::sandbox_whirlwind().seeded(seed);
-            let mut thrown_high = std::collections::BTreeSet::new();
-            for _ in 0..ACTIVE + DISSIPATE + 60 {
-                map.tick();
-                for u in map
-                    .units
-                    .iter()
-                    .filter(|u| u.kind == UnitKind::Brave && u.out_of_whirlwind)
-                {
-                    let ground =
-                        map.terrain
-                            .height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
-                    if u.motion.height.is_some_and(|h| h - ground > 1300) {
-                        thrown_high.insert(u.id);
-                    }
-                }
-            }
-            assert!(!thrown_high.is_empty());
-            let alive: Vec<_> = thrown_high
-                .iter()
-                .filter(|&&id| map.unit(id).is_some_and(|u| u.is_alive()))
-                .collect();
-            assert!(
-                alive.is_empty(),
-                "seed {seed}: {alive:?} survived (a heal turn between the landing and its held-off death)"
-            );
-        }
-    }
-
-    #[test]
     fn whoever_stands_under_its_bottom_segment_is_caught() {
         let mut map = land();
         let mut rng = Lcg(5);
@@ -937,6 +911,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Whirlwind { at },
+            on: None,
         });
         map.run(Ticks::new(30));
         assert!(

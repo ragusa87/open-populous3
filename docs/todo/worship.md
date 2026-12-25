@@ -8,8 +8,6 @@ undone.
 - [ ] Ground dust: draw the burst at ground − 112 as the original (our sprite anchor is its centre).
 - [ ] Scenery 9 looks: the totem pole's swing (188/189) while active and prayed at; the stone head's morph between
   key frames 83/84 (ours turns the head); its sound 0xC1 per nod; the scales (150 head, 160 others).
-- [ ] [spec] Effect 5 "burn cell" as a gift (rev/worship.md "Worship: ... gift effects"): it "each turn" sets its
-  cell's flammable scenery alight: for how long does the effect stay (ours burns once, at release)?
 - [ ] Effect 39's look: hfx 1108 and its light (ours draws Blast's own burst for 12 turns), sound 0xB2.
 - [ ] Client `TotemView` keyed by `TotemId` instead of the `Vec` index (cleanup, with the building/unit views).
 
@@ -24,8 +22,6 @@ undone.
   rev/worship.md "Discovery cinematic: the reward flies to the panel"); keep the 82-turn cap as the landing
   fallback should a flight ever outlast it; mana and other rewards' swirl cinematic (untraced)
   ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
-- [ ] [spec] A spell discovery's flying glyph (worship.md "Discovery cinematic"): which sprite and palette it is drawn
-  in during the flight. Reported: yellow in the original while it flies, ours shows it in its panel tile's colours.
 
 ## Prisons
 - [ ] Human check of level 15 with an install: break the prison before the computer's countdown ends and the

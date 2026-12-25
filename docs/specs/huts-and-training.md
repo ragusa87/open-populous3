@@ -93,8 +93,8 @@ hut (max size) hides the red bar, it does not show it at 0.
      below its capacity) scans the 3 × 3 cells round the cell one cell out from its door, in the traced order, and
      sends in the first brave of its tribe there that is out in the open and genuinely idle (`Unit::idle_ticks`,
      standing still) more than 16 turns; one per hut per scan. A human tribe's brave is housed only this way: idle by
-     a door, in after 17 to 32 idle turns; anywhere else it stays out. Ours measures "one cell out" from our door
-     point (`Building::door`) [guess: where the original's door is].
+     a door, in after 17 to 32 idle turns; anywhere else it stays out. "One cell out" is measured from
+     `Building::door`, in the same cell as the original's for every hut style and facing [files].
    - **A computer tribe's own search**: on the turns its idle brave looks for a plan (256 idle turns, then every 128)
      and joined none, it walks into the first of its tribe's built huts with room (creation order, not the nearest)
      within 16 cells (squared whole-cell distance).
@@ -127,8 +127,10 @@ hut (max size) hides the red bar, it does not show it at 0.
    documented simplification, since the real population at that exact moment isn't threaded through to there;
    the very next breeding tick recomputes the real target anyway. A hut already standing when a level loads
    (`buildings_from_level`, through the plain `Building::new`) starts at `breed` 0, with no head start at all
-   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). Later: a
-   small star animation where the brave appears (client).
+   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). As the
+   original (rev/buildings.md "Breeding"), a star shines at the hut's door point, not on the brave, for 16 turns
+   (`Unit::bred`, `convert_flash.rs`): `hfx0-0.dat` alpha sprites 1441-1448 looped one frame per drawn frame with an
+   install, our small gold star without; sound 0x28 for the local player's tribe (`audio_world::arrival_cue`).
 6. **Growing** (red bar, done - `hut_growth.rs`): every `GROW_EVERY` (16 turns [exe]), a small or medium hut (a
    large one has no next size) with nobody inside is left alone (kept, not reset [exe, confirmed]); otherwise
    `grow` gains `GROW_STEP` (8) x occupants [exe, confirmed - not this entry's own earlier "a little faster with
@@ -157,12 +159,15 @@ hut (max size) hides the red bar, it does not show it at 0.
      (1800), every 128 turns (10.7 s), while the next size would fit, the first occupant brave with nothing in
      hand goes out to cut a load and comes back in. The tree is the first with wood in the hut's search order
      (`hut_growth::wood_search_rank`, rev/buildings.md "Who builds the next size"): rings of whole cells round
-     the door's cell, out to ring 16, each clockwise from straight out of the door [guess: the order within a
-     ring], on explored cells only for a tribe with fog. The original lists wood piles in the same zone; ours
-     trees only. With no such tree the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
-     each try). Very likely the community's "three pieces start the upgrade, only two are used". Where that wood
-     ends up is not traced: ours keeps it in the brave's hands, delivered to the next size's site when it builds
-     it [guess].
+     the door's cell, out to ring 16, each walked as `data/MWSEARCH.DAT`'s order: from the side opposite the door
+     (straight back towards the hut), turning +z -> +x -> -z -> -x whatever the facing; on explored cells only for a
+     tribe with fog. Pieces of wood on the ground count like trees, as in
+     the original. With neither the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
+     each try; its tooltip says so). Very likely the community's "three pieces start the upgrade, only two are
+     used". The brave drops its load as wood piles at the
+     hut's door before going back in (`GameMap::come_in`: anyone entering a building puts down what it carries at
+     the door), and the new site's builders find it like any piece of wood on the ground (rev/buildings.md "Who
+     builds the next size").
 
    Damage while growing [ours, unsure, not traced]: the growing part takes the damage first, like extra health
    on top of the hut; once it is gone, the hut falls back to its size before growing (the growth is lost) and
@@ -203,13 +208,14 @@ A training hut makes no mana [community]. As in the game (checked by someone who
    (`Order::Enter { building }`) joins its queue, in order of arrival, however many there are (200 is fine). A
    unit already of the hut's kind (or the shaman) inside trains nothing (no cost, the store stays empty) and stays
    until someone queued would train: every 16 turns (`training::GIVE_WAY_EVERY`) the hut then puts it out, the
-   queue's leading run of its own kind going to the back first (`queue_after_giving_way`) (rev/buildings.md "The
+   queue's leading run of its own kind going to the back first (`queue_after_giving_way`); it keeps its order to go in,
+   so it queues again behind them and goes back in after the training (rev/buildings.md "The
    queue at the door", "A specialist inside an idle training hut gives way" [exe]; correcting this rule's earlier
    "trained all the same and comes out unchanged").
 2. **Queue**: one standing spot per unit (`game_core::slots`), starting at the front door and going on around
    the building; when a ring is full it goes on next to it, folding back like a snake. Queued units stand on the
    map, selectable and orderable as usual. When the head goes in, or a queued unit is given another order and
-   leaves, everyone behind it moves up one spot.
+   leaves, everyone behind it moves up one spot, one after the other.
 3. **One at a time**: the head of the queue walks in by the door and is trained for a while. The hut's tooltip
    shows the training progress, and the unit inside can be selected. In the original [exe] the bar is the training
    building's stored mana over its cost, blinking while it is short of mana (rev/buildings.md "The panel's
@@ -218,8 +224,8 @@ A training hut makes no mana [community]. As in the game (checked by someone who
    in the queue is admitted 12 turns after the previous one comes out, walks in for about 20 turns, and trains
    66-68 turns (rule 4): a specialist every ~100 turns. Someone who reaches the door while another is inside or
    still walking in restarts its order and joins the back of the queue, so the training order is not the queue
-   order. The code reads 5 slots and a joint conversion, but that never shows in play; which test enforces one at
-   a time is not identified, so keep `capacity` 1. (The earlier "1 752 turns between the first two, unexplained"
+   order. The exe's table holds 5 slots, but the run-time value is 1 for every training kind (measured
+   2026-12-23, rev/buildings.md "The queue at the door"), so `capacity` 1 is the original's. (The earlier "1 752 turns between the first two, unexplained"
    was the player's own late order.)
 4. **Mana** [exe]: no duration: the training building stores mana taken from each income before the spells (at
    most `cost / 32` per pass), never from the bank, and trains when the store reaches the cost. Income comes every
@@ -252,10 +258,11 @@ the cost the trainee is replaced (rule 5, ghost flag kept): the new person appea
 walks out by the door to a free spot, so the one going in and the one coming out are seen apart.
 
 The queue (`training::tend_queues`, before `tend_training`; "The queue at the door" [exe]): sent into a training
-unit (`Order::Enter`), a follower walks to its door; coming within `QUEUE_REACH` (2.6 cells per axis) of it, it goes
-straight in when nobody queues, nobody else is let in and walking (`Building::admitted`) and there is room, else
-joins the end of the queue (`Building::queue`) as `Action::Queuing`: the queue builds up in the order people arrive,
-chained from the door. Each rank has its spot (`queue_spot`): a quarter cell apart (`QUEUE_STEP`) along the
+unit (`Order::Enter`), a follower walks to its door; coming within `QUEUE_REACH` (2.6 cells per axis) of it, it joins
+the end of the queue (`Building::queue`) as `Action::Queuing` when someone queues, is inside or is walking in from
+the door; else it goes on to the door, where the first one there goes in. Someone who gets there while another is
+inside or walking in goes to the back of the queue (`GameMap::come_in`) [exe, measured]. The queue builds up in the
+order people arrive, chained from the door. Each rank has its spot (`queue_spot`): a quarter cell apart (`QUEUE_STEP`) along the
 walls at the door's distance, from beside the door (the doorway stays free) round the building; a full lap goes on
 a row further out, turning the other way [ours: past one lap is not traced]. A spot on ground nobody can walk on
 (another building, the sea) or already given gives way to the nearest free one within 2 cells, failing that one near
@@ -263,12 +270,15 @@ the door [user's account of the game]; someone with no way to its spot is strand
 spots are kept on the building (`queue_spots`, `spots_on`): extended as the queue grows, found again when the
 ground changes. At its spot each one faces the one ahead (the head
 faces the door) [ours]. Anyone given another order leaves the
-queue and those behind move up at once [ours: the original ripples, 2 turns per rank]. The head goes in when there
-is room and the admission gate is open: `ADMIT_GAP` (16) turns after one went in, `LEFT_GAP` (12) after one came
-out [exe]. Queued people count as working (`headcount`). Not yet: queued orders carried over, those already of the
-building's kind letting others pass (and a specialist inside an idle training hut put out for a brave waiting),
-late arrivals at the door sent to the back of the queue, the computer players' cost, damage sending the trainee
-out. One inside at a time is right (measured 2026-12-15), not the exe's count of five.
+queue; the ranks behind a gap move up as a ripple, each `RIPPLE` (2) turns after the one ahead (`Building::queue_ranks`,
+`move_up`) [exe], and every 16 turns someone at its spot who is already of the hut's kind swaps places with the one
+behind who is not (`let_pass`) [exe]. The head, standing at its spot, is let
+in (`Building::admitted`) when nobody is inside and the admission gate is open, even while someone else is still
+walking in (one of the two then goes to the back) [exe]: `ADMIT_GAP` (16) turns after one went in, `LEFT_GAP` (12) after one came
+out [exe]. A trainee's chained orders wait and go to the specialist made of it (`Unit::take_chain_of`) [exe]. A hut that is
+damaged ends its queue where it stands and sends its trainee out unchanged (`cancel_training`), its repairers excepted.
+Queued people count as working (`headcount`). Not yet: a head let in while someone else still walks in sent to the back
+of the queue. One inside at a time is right (measured 2026-12-15), not the exe's count of five.
 
 ## Balance and game turns
 The original counts in game turns, 12 per second (rev/turn.md "Turns and timing"); one of our ticks is one
@@ -309,7 +319,8 @@ time to train one warrior and its mana, how fast the red bar fills.
 
 ## Open questions
 - Huts: what exactly counts as busy (idle people make 4 [exe]); what damage really does to a growing hut; whether
-  the shaman counts towards breeding; where a growing hut's pre-gathered wood goes. Answered since: the population
+  the shaman counts towards breeding. Answered since: where a growing hut's pre-gathered wood goes (a pile at its
+  door, rule 6), the population
   band (flat bands of 10 people, rule 5), the red bar (rule 6), the wood per size (uniform), idle braves housing
   themselves (rule 3), the training time (none fixed, rule 4; 66-68 turns for a human warrior with enough income),
   one trainee at a time (rule 3), who builds when a hut grows (its occupant braves, sent automatically, rule 6) or

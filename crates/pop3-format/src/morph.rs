@@ -78,7 +78,9 @@ impl Morphs {
     /// Records with a base object and at least one key frame; unused ones (base −1, count 0) are skipped.
     pub fn parse(data: &[u8]) -> Self {
         let records = data
-            .chunks_exact(RECORD_SIZE)
+            .as_chunks::<RECORD_SIZE>()
+            .0
+            .iter()
             .filter_map(|r| {
                 let (base, n) = (i32_at(r, 0), i32_at(r, 4));
                 if base < 0 || n <= 0 || n as usize > MAX_KEYS {

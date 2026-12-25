@@ -1,32 +1,96 @@
 //! Braves building (docs/specs/buildings.md "Building it"): placing a plan, assigning braves to it
 //! (`Order::Build`), and what each assigned brave does when it is free, every tick:
-//! - carrying wood: takes it to the pile by the door;
-//! - plan not flat yet: one brave fetches the first piece, the others jump on the footprint's height
-//!   points, each at least once and until it is at the site's level, nearest first, one brave per
-//!   point; once all are done the
+//! - carrying wood: takes it to the door, holds it `HAND_OVER` turns, then it is part of the building;
+//! - new to a plan not flat yet: walks up to its middle and idles a while (`Gather`);
+//! - plan not flat yet: one brave fetches the first piece, the others jump on the footprint's height points off the
+//!   site's level, nearest first, one brave per point, until each is there; once all are and the first piece has come the
 //!   ring around is blended (`Building::flatten`) and it is under construction;
-//! - under construction (walled, `GameMap::update_walls`): takes a piece from the pile, walks in by the
-//!   door and builds it in from inside, else fetches wood while less is delivered and on the way than
-//!   needed, else walks in and hammers until there is wood;
+//! - under construction (walled, `GameMap::update_walls`): fetches wood while less is delivered and on the way than
+//!   needed, else hammers by it;
 //! - built: released.
 //!
 //! Integers only, units in id order.
 
-use crate::building::{Building, BuildingId, BuildingKind, DOOR_GAP, Stage};
+use crate::building::{Building, BuildingId, BuildingKind, Stage};
 use crate::command::Command;
 use crate::map::{GameMap, torus_dist2};
-use crate::placement::can_place;
+use crate::placement::can_plan;
 use crate::slots;
 use crate::terrain::DirtyRect;
-use crate::time::Countdown;
+use crate::time::{Countdown, Ticks};
 use crate::tribes::TribeId;
 use crate::unit::{
     Action, BUILD_TICKS, Inside, JUMP_TICKS, Order, Unit, UnitEvent, UnitId, UnitKind,
 };
 use crate::wood::WoodPiece;
 
-/// Height a brave's jump moves a height point towards the site's level.
-pub const JUMP_STEP: u16 = 32;
+/// How far a brave's jump moves a height point towards the site's level: a small hut's, any other kind's
+/// (rev/buildings.md "Flattening jobs, levelling and plans" [exe]).
+pub const JUMP_STEP_SMALL_HUT: u16 = 40;
+pub const JUMP_STEP: u16 = 24;
+/// A height point this near the site's level is level.
+pub const LEVEL_SLACK: u16 = 1;
+/// How long a brave holds the wood he brought before it is part of the building (rev/buildings.md "Measured on level 1: a
+/// warrior hut built by 6 braves").
+pub const HAND_OVER: Ticks = Ticks::new(7);
+/// A brave at a plan with nothing to do idles this many turns, and up to `.1` - 1 more, before he looks again.
+pub const PLAN_IDLE: (u32, u32) = (8, 8);
+
+/// How long an idle member of a vehicle hut's crew stands at each point outside it, and up to `.1` - 1 turns more, and
+/// how long one back with wood waits at its door before he puts it down (rev/vehicles.md "Vehicle huts: crew and wood
+/// trips" [exe]).
+const CREW_STAND: (u32, u32) = (16, 32);
+const CREW_UNLOAD: Ticks = Ticks::new(8);
+/// How far from its hut's crew point (`crew_point`) the idle crew mills about, world units (building type +0x24,
+/// rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]).
+const CREW_AROUND: i32 = 128;
+
+/// Where a vehicle hut's idle crew gathers (rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]): its walk-in
+/// point moved 512 along its facing (away from the door) for a boat hut, 1280 a quarter turn off it for a balloon
+/// hut; None for any other building.
+pub fn crew_point(b: &Building) -> Option<(u16, u16)> {
+    let (ox, oz) = b.kind.footprint().offset;
+    match b.kind {
+        BuildingKind::BoatHut => Some(b.local_point((ox, oz + 512))),
+        BuildingKind::AirshipHut => Some(b.local_point((ox - 1280, oz))),
+        _ => None,
+    }
+}
+
+/// How far a brave put to a plan not flat yet has come with gathering at it, before he takes a job (rev/buildings.md
+/// "Flattening jobs, levelling and plans" [exe]); of a vehicle hut's crew, how far with milling about it (`New`: not
+/// come to the hut yet).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Gather {
+    #[default]
+    New,
+    /// Walking to his spot on the circle round its middle.
+    Walking,
+    /// Idling there.
+    Waiting(Countdown),
+    /// Done: ready for a job.
+    Ready,
+}
+
+/// How far from a plan's middle its braves gather, world units: half its kind's work radius.
+pub fn gather_radius(kind: BuildingKind) -> i32 {
+    use BuildingKind::*;
+    match kind {
+        DrumTower | WallPiece => 16,
+        Temple | SpyTraining | WarriorTraining | FirewarriorTraining | Reconversion => 256,
+        _ => 128,
+    }
+}
+
+/// How far a jump at a plan of `kind` moves its height point.
+pub fn jump_step(kind: BuildingKind) -> u16 {
+    if kind == (BuildingKind::Hut { size: 1 }) {
+        JUMP_STEP_SMALL_HUT
+    } else {
+        JUMP_STEP
+    }
+}
+
 /// A click this close (world units) to a site's footprint is on it.
 pub const AROUND: i32 = 400;
 /// A brave this close (world units) to the door puts his wood on the pile.
@@ -43,6 +107,10 @@ pub const JUMP_RADIUS: i64 = 256;
 pub fn fetch_budget(assigned: usize, needed: usize) -> usize {
     (assigned / 2).max(1).min(needed)
 }
+
+/// How often a plan's workers are looked for, and after how many looks in vain it goes.
+const PLAN_CHECK: crate::time::Every = crate::time::Every::new(128);
+const PLAN_CHECKS: u8 = 50;
 
 impl GameMap {
     /// The building whose stored corner is `site`.
@@ -67,7 +135,7 @@ impl GameMap {
         facing: u8,
     ) -> Option<BuildingId> {
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
-        if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
+        if self.balance.wood.building(kind) == 0 || !can_plan(self, &b) {
             return None;
         }
         if let Some(t) = self.tribe_state.get_mut(player.as_usize()) {
@@ -87,6 +155,26 @@ impl GameMap {
             return;
         };
         self.remove_building(i);
+    }
+
+    /// A plan nobody has worked on for `PLAN_CHECKS` checks is taken away, its wood lost (rev/buildings.md "Flattening
+    /// jobs, levelling and plans").
+    pub(crate) fn drop_unattended_plans(&mut self, now: crate::time::Tick) {
+        if !PLAN_CHECK.fires(now, 0) {
+            return;
+        }
+        for b in (0..self.buildings.len()).rev() {
+            if self.buildings[b].stage() != Stage::Blueprint {
+                continue;
+            }
+            let id = self.buildings[b].id;
+            let attended = self.workers(id).next().is_some();
+            let plan = &mut self.buildings[b];
+            plan.unattended = if attended { 0 } else { plan.unattended + 1 };
+            if plan.unattended >= PLAN_CHECKS {
+                self.remove_building(b);
+            }
+        }
     }
 
     /// Switches dismantling of `player`'s building `building` (id), flat and taking wood. On, everyone
@@ -149,7 +237,7 @@ impl GameMap {
             return Vec::new();
         };
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
-        if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
+        if self.balance.wood.building(kind) == 0 || !can_plan(self, &b) {
             return Vec::new();
         }
         self.orders_to_build(&b, units)
@@ -209,6 +297,7 @@ impl GameMap {
         if room {
             self.units[i].start(Order::Stop);
             self.units[i].work = Some(id);
+            self.units[i].gather = Gather::New;
         } else {
             self.units[i].start(Order::MoveTo {
                 x: door.0,
@@ -217,31 +306,17 @@ impl GameMap {
         }
     }
 
-    /// Unit `i` leaves the building it works on (another order): a piece being built goes back on
-    /// the pile.
+    /// Unit `i` leaves the building it works on (another order), with the wood it carries.
     pub(crate) fn unassign(&mut self, i: usize) {
-        let Some(building) = self.units[i].work.take() else {
-            return;
-        };
-        if matches!(self.units[i].action, Action::Building { .. })
-            && let Some(b) = self.building_index(building)
-        {
-            self.buildings[b].stock += 1;
-        }
+        self.units[i].work = None;
     }
 
-    /// Assigned braves of `building` other than `except` bringing wood: carrying, fetching, cutting, or
-    /// building a piece taken off the pile; a stranded one is not, so someone else goes instead.
+    /// Assigned braves of `building` other than `except` bringing wood: carrying, fetching or cutting; a stranded one is not, so someone else goes instead.
     fn wood_on_the_way(&self, building: BuildingId, except: UnitId) -> usize {
         self.workers(building)
             .filter(|u| u.id != except)
             .filter(|u| !matches!(u.action, Action::Stranded { .. }))
-            .filter(|u| {
-                u.carrying > 0
-                    || u.fetching().is_some()
-                    || u.cutting().is_some()
-                    || matches!(u.action, Action::Building { .. })
-            })
+            .filter(|u| u.carrying > 0 || u.fetching().is_some() || u.cutting().is_some())
             .count()
     }
 
@@ -251,14 +326,12 @@ impl GameMap {
         let b = self.building_index(self.units[i].work?)?;
         match event {
             UnitEvent::Jumped { at } => {
-                if !self.buildings[b].jumped.contains(&at) {
-                    self.buildings[b].jumped.push(at);
-                }
+                let step = jump_step(self.buildings[b].kind);
                 let (h, level) = (self.terrain.get(at.0, at.1), self.buildings[b].level);
                 let h = if h < level {
-                    (h + JUMP_STEP).min(level)
+                    (h + step).min(level)
                 } else {
-                    h.saturating_sub(JUMP_STEP).max(level)
+                    h.saturating_sub(step).max(level)
                 };
                 self.terrain.set(at.0, at.1, h);
                 Some(DirtyRect {
@@ -270,17 +343,30 @@ impl GameMap {
                 self.dismantle_piece(self.buildings[b].id)
             }
             UnitEvent::Built => {
-                let huts = self.balance.huts;
-                let b = &mut self.buildings[b];
-                b.used = (b.used + 1).min(b.cost);
-                if b.stage() == Stage::Built {
-                    crate::hut_growth::on_completed(&huts, b);
-                    let (id, door) = (b.id, b.door());
-                    self.release_builders(id, door);
-                }
+                let brought = std::mem::take(&mut self.units[i].carrying);
+                self.buildings[b].stock += brought;
+                self.build_in(b);
                 None
             }
             _ => None,
+        }
+    }
+
+    /// The wood brought to building `b`, once under construction and not burning, is part of it at once; with the last
+    /// piece it stands, and its braves are released.
+    fn build_in(&mut self, b: usize) {
+        let huts = self.balance.huts;
+        let b = &mut self.buildings[b];
+        if !b.flat || b.stage() == Stage::Built || b.burning.is_some() || b.stock == 0 {
+            return;
+        }
+        let pieces = b.stock.min(b.cost.saturating_sub(b.used));
+        b.used += pieces;
+        b.stock = 0;
+        if b.stage() == Stage::Built {
+            crate::hut_growth::on_completed(&huts, b);
+            let (id, door) = (b.id, b.door());
+            self.release_builders(id, door);
         }
     }
 
@@ -385,8 +471,23 @@ impl GameMap {
         if carrying > 0 {
             let door = building.door();
             if torus_dist2(me, door) <= DELIVER_RADIUS * DELIVER_RADIUS {
-                self.units[i].carrying = 0;
-                self.buildings[b].stock += 1;
+                if building.stage() == Stage::Built {
+                    let u = &mut self.units[i];
+                    match &mut u.gather {
+                        Gather::Waiting(left) => {
+                            if left.tick() {
+                                (u.carrying, u.gather) = (0, Gather::Ready);
+                                self.buildings[b].stock += carrying;
+                            }
+                        }
+                        _ => u.gather = Gather::Waiting(Countdown::new(CREW_UNLOAD)),
+                    }
+                } else {
+                    self.units[i].action = Action::Building {
+                        left: Countdown::new(HAND_OVER),
+                    };
+                    self.units[i].facing = facing_to(me, building.centre());
+                }
             } else {
                 self.units[i].start(Order::MoveTo {
                     x: door.0,
@@ -397,6 +498,9 @@ impl GameMap {
         }
         if building.stage() == Stage::Built {
             return self.crew_step(i, b);
+        }
+        if !building.flat && !self.gathered(i, &building) {
+            return None;
         }
         let assigned = self.workers(site).count();
         let wanted = fetch_budget(assigned, building.wood_wanted() as usize)
@@ -416,28 +520,14 @@ impl GameMap {
             }
             return None;
         }
+        // Wood that lay by the door already.
+        self.build_in(b);
+        if self.buildings[b].stage() == Stage::Built {
+            return None;
+        }
         let inside = self.units[i].inside.map(|i| i.building) == Some(site);
         let door = building.door();
-        if building.stock > 0 && inside {
-            self.buildings[b].stock -= 1;
-            self.units[i].action = Action::Building {
-                left: Countdown::new(BUILD_TICKS),
-            };
-            self.units[i].facing = facing_to(me, building.centre());
-        } else if building.stock > 0 && torus_dist2(me, door) <= DELIVER_RADIUS * DELIVER_RADIUS {
-            self.units[i].enter(
-                Inside {
-                    building: site,
-                    door,
-                },
-                work_point(&building, id),
-            );
-        } else if building.stock > 0 {
-            self.units[i].start(Order::MoveTo {
-                x: door.0,
-                z: door.1,
-            });
-        } else if wanted && self.went_for_wood(i) {
+        if wanted && self.went_for_wood(i) {
         } else if inside || building.covers(me, RESERVE_AROUND) {
             self.units[i].action = Action::Hammering;
             if !inside {
@@ -501,27 +591,35 @@ impl GameMap {
         b.stage() == Stage::Built && crate::vehicle::VehicleKind::made_by(b.kind).is_some()
     }
 
-    /// Free crew member `i` of the vehicle hut `b` goes on: fetches wood while the pile and the wood on the way are
-    /// short of the vehicle's cost, else works inside (`Hammering`; `GameMap::tend_vehicle_huts` counts it).
+    /// Free crew member `i` of the vehicle hut `b` goes on: once he has been in, he is sent for wood in his turn
+    /// (`vehicle::sends_for_wood`) while the pile and the wood on the way are short of the vehicle's cost, else he
+    /// mills about outside (`mill_about`).
     fn crew_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
         let building = self.buildings[b].clone();
         let (me, id) = ((self.units[i].x, self.units[i].z), self.units[i].id);
         let cost = crate::vehicle::VehicleKind::made_by(building.kind)
             .map_or(0, |k| self.balance.wood.vehicle(k));
+        let on_the_way = self.wood_on_the_way(building.id, id);
         if building.burning.is_none()
-            && cost.saturating_sub(building.stock) as usize > self.wood_on_the_way(building.id, id)
+            && self.units[i].gather != Gather::New
+            && cost.saturating_sub(building.stock) as usize > on_the_way
+            && crate::vehicle::sends_for_wood(
+                self.workers(building.id).count(),
+                on_the_way,
+                building.crew_wait,
+            )
         {
             self.fetch_wood(i);
             if !self.units[i].is_free() {
+                self.buildings[b].crew_wait = 0;
+                self.units[i].gather = Gather::Ready;
                 return None;
             }
         }
         let door = building.door();
-        if self.units[i]
-            .inside
-            .is_some_and(|ins| ins.building == building.id)
-        {
-            self.units[i].action = Action::Hammering;
+        let inside = self.units[i].inside.map(|ins| ins.building) == Some(building.id);
+        if inside || self.units[i].gather != Gather::New {
+            self.mill_about(i, &building);
         } else if torus_dist2(me, door) <= DELIVER_RADIUS * DELIVER_RADIUS {
             self.units[i].enter(
                 Inside {
@@ -539,13 +637,97 @@ impl GameMap {
         None
     }
 
-    /// Whether the plan's height point `p` is done: at the plan's level and jumped on at least once.
-    fn ground_done(&self, b: &Building, p: (i32, i32)) -> bool {
-        self.terrain.get(p.0, p.1) == b.level && b.jumped.contains(&p)
+    /// Idle crew member `i` of the vehicle hut `b` stands a while, then walks to a random point around it.
+    fn mill_about(&mut self, i: usize, b: &Building) {
+        match self.units[i].gather {
+            Gather::Walking => {
+                let (least, more) = CREW_STAND;
+                let turns = least + self.rng.next_u32() % more;
+                let u = &mut self.units[i];
+                u.action = Action::Idle;
+                u.gather = Gather::Waiting(Countdown::new(Ticks::new(turns)));
+            }
+            Gather::Waiting(mut left) => {
+                self.units[i].gather = if left.tick() {
+                    Gather::Ready
+                } else {
+                    Gather::Waiting(left)
+                };
+            }
+            Gather::New | Gather::Ready => {
+                let to = self.point_around(b).or(crew_point(b)).unwrap_or(b.door());
+                self.units[i].start(Order::MoveTo { x: to.0, z: to.1 });
+                self.units[i].gather = Gather::Walking;
+            }
+        }
     }
 
-    /// Brave `i` jumps on the nearest height point of plan `b` still off its level or never jumped on that no other
-    /// brave is on or going to from nearer, walking there first; with none left the plan is flat. A farther walker's
+    /// A random point `CREW_AROUND` from vehicle hut `b`'s crew point people can stand on, None when a few tries find
+    /// none.
+    fn point_around(&mut self, b: &Building) -> Option<(u16, u16)> {
+        const TRIES: usize = 8;
+        let (x, z) = crew_point(b)?;
+        (0..TRIES).find_map(|_| {
+            let angle = self.rng.next_u32() % crate::angle::TURN;
+            let (dx, dz) = crate::angle::rotate((CREW_AROUND, 0), angle);
+            let p = (x.wrapping_add(dx as u16), z.wrapping_add(dz as u16));
+            let cell = ((p.0 / 512) as i32, (p.1 / 512) as i32);
+            (!self.behind_walls(p)
+                && !crate::unit::is_sea(&self.terrain, cell)
+                && crate::physics::walkable(&self.terrain, p))
+            .then_some(p)
+        })
+    }
+
+    /// Whether brave `i` has gathered at plan `b` (`Gather`): he walks up to a random point on the circle round its
+    /// middle, then idles there a while.
+    fn gathered(&mut self, i: usize, b: &Building) -> bool {
+        match self.units[i].gather {
+            Gather::New => {
+                let angle = self.rng.next_u32() % crate::angle::TURN;
+                let (dx, dz) = crate::angle::rotate((gather_radius(b.kind), 0), angle);
+                let (x, z) = b.centre();
+                self.units[i].start(Order::MoveTo {
+                    x: x.wrapping_add(dx as u16),
+                    z: z.wrapping_add(dz as u16),
+                });
+                self.units[i].gather = Gather::Walking;
+                false
+            }
+            Gather::Walking => {
+                self.idle_at_plan(i, b);
+                false
+            }
+            Gather::Waiting(mut left) => {
+                let done = left.tick();
+                self.units[i].gather = if done {
+                    Gather::Ready
+                } else {
+                    Gather::Waiting(left)
+                };
+                done
+            }
+            Gather::Ready => true,
+        }
+    }
+
+    /// Brave `i` idles where he stands, facing the middle of plan `b`, before he looks for a job.
+    fn idle_at_plan(&mut self, i: usize, b: &Building) {
+        let (least, more) = PLAN_IDLE;
+        let turns = least + self.rng.next_u32() % more;
+        let u = &mut self.units[i];
+        u.facing = facing_to((u.x, u.z), b.centre());
+        u.action = Action::Idle;
+        u.gather = Gather::Waiting(Countdown::new(Ticks::new(turns)));
+    }
+
+    /// Whether the plan's height point `p` is level.
+    fn ground_done(&self, b: &Building, p: (i32, i32)) -> bool {
+        self.terrain.get(p.0, p.1).abs_diff(b.level) <= LEVEL_SLACK
+    }
+
+    /// Brave `i` jumps on the nearest height point of plan `b` still off its level that no other
+    /// brave is on or going to from nearer, walking there first; with none left, and its first wood there, the plan is flat. A farther walker's
     /// claim does not count: on a crowded site it may never reach a point another brave stands on.
     fn flatten_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
         let building = self.buildings[b].clone();
@@ -564,11 +746,15 @@ impl GameMap {
             .filter(|&p| !self.ground_done(&building, p))
             .collect();
         if uneven.is_empty() {
+            if building.wood_wanted() > 0 {
+                self.wait_at_site(i, &building);
+                return None;
+            }
             self.buildings[b].flat = true;
-            self.buildings[b].jumped.clear();
             let dirty = self.buildings[b].flatten(&mut self.terrain);
             self.update_walls();
             self.clear_wood_under(&self.buildings[b].clone());
+            self.build_in(b);
             return Some(dirty);
         }
         let claimed = |p: (i32, i32)| {
@@ -610,13 +796,12 @@ impl GameMap {
         !self.units[i].is_free()
     }
 
-    /// Brave `i`, with nothing to do on `b` for now, hammers where it stands by the site rather than idling, or walks
-    /// back to its door when it is away; free all along, it takes the next task the moment one comes up.
+    /// Brave `i`, with nothing to do at plan `b` for now, idles where he stands by it, or walks back to its door when he is
+    /// away.
     fn wait_at_site(&mut self, i: usize, b: &Building) {
         let me = (self.units[i].x, self.units[i].z);
         if b.covers(me, AROUND) || torus_dist2(me, b.door()) <= DELIVER_RADIUS * DELIVER_RADIUS {
-            self.units[i].action = Action::Hammering;
-            self.units[i].facing = facing_to(me, b.centre());
+            self.idle_at_plan(i, b);
         } else {
             let door = b.door();
             self.units[i].start(Order::MoveTo {
@@ -629,15 +814,12 @@ impl GameMap {
     /// Wood lying in `b`'s walls is moved out in front of its door, a little past its pile, where braves
     /// can still take it.
     fn clear_wood_under(&mut self, b: &Building) {
-        let f = b.kind.footprint();
+        let door = b.local_door();
         let mut k: i32 = 0;
         for w in 0..self.wood.len() {
             if self.walls.at(cell((self.wood[w].x, self.wood[w].z))) == Some(b.id) {
                 let (col, row) = (k % 4, k / 4);
-                let (x, z) = b.local_point((
-                    f.offset.0 + (col * 2 - 3) * 80,
-                    f.offset.1 - f.half.1 - DOOR_GAP - 350 - row * 90,
-                ));
+                let (x, z) = b.local_point((door.0 + (col * 2 - 3) * 80, door.1 - 350 - row * 90));
                 self.wood[w] = WoodPiece::new(x, z);
                 k += 1;
             }
@@ -676,6 +858,40 @@ fn facing_to(from: (u16, u16), to: (u16, u16)) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vehicle_hut_s_crew_point_is_behind_a_boat_hut_and_beside_a_balloon_hut() {
+        let hut = |kind, facing| {
+            Building::new(
+                kind,
+                crate::tribes::TribeId::Blue,
+                20 * 512,
+                20 * 512,
+                facing,
+            )
+        };
+        let boat = hut(BuildingKind::BoatHut, 0);
+        let (m, p) = (boat.middle(), crew_point(&boat).unwrap());
+        assert_eq!(
+            (p.0 as i32 - m.0 as i32, p.1 as i32 - m.1 as i32),
+            (0, 512),
+            "away from its door"
+        );
+        let turned = hut(BuildingKind::BoatHut, 2);
+        let (m, p) = (turned.middle(), crew_point(&turned).unwrap());
+        assert_eq!(
+            (p.0 as i32 - m.0 as i32, p.1 as i32 - m.1 as i32),
+            (512, 0),
+            "turns with it"
+        );
+        let balloon = hut(BuildingKind::AirshipHut, 0);
+        let (m, p) = (balloon.middle(), crew_point(&balloon).unwrap());
+        assert_eq!(
+            (p.0 as i32 - m.0 as i32, p.1 as i32 - m.1 as i32),
+            (-1280, 0)
+        );
+        assert_eq!(crew_point(&hut(BuildingKind::Hut { size: 1 }, 0)), None);
+    }
     use crate::map::GameMap;
     use crate::tribes::Owner;
 
@@ -898,7 +1114,7 @@ mod tests {
     }
 
     #[test]
-    fn another_order_unassigns_and_puts_the_piece_back() {
+    fn another_order_unassigns_and_the_brave_keeps_his_wood() {
         let mut map = sandbox();
         let units = braves(&map, 1);
         let site = place(
@@ -907,23 +1123,56 @@ mod tests {
             corner(24, 0),
             &units,
         );
-        let b = &mut map.buildings[site];
-        (b.flat, b.stock) = (true, 1);
-        let at = b.id;
-        run_until(&mut map, 400, |m| {
-            matches!(
-                m.units.iter().find(|u| u.id == units[0]).unwrap().action,
-                Action::Building { .. }
-            )
+        map.buildings[site].flat = true;
+        let at = map.buildings[site].id;
+        run_until(&mut map, 2000, |m| {
+            matches!(m.unit(units[0]).unwrap().action, Action::Building { .. })
         })
-        .expect("builds");
-        assert_eq!(map.buildings[site].stock, 0);
+        .expect("hands his wood over");
+        assert_eq!(map.buildings[site].used, 0, "not yet part of it");
         map.apply(&Command::OrderUnit {
             player: TribeId::Blue,
             unit: units[0],
             order: Order::Stop,
         });
-        assert_eq!((map.buildings[site].stock, map.workers(at).count()), (1, 0));
+        let b = &map.buildings[site];
+        assert_eq!((b.stock, b.used, map.workers(at).count()), (0, 0, 0));
+        assert_eq!(map.unit(units[0]).unwrap().carrying, 1);
+    }
+
+    #[test]
+    fn braves_gather_round_a_plan_and_idle_before_they_take_a_job() {
+        let mut map = sandbox();
+        let units = braves(&map, 3);
+        let site = place(
+            &mut map,
+            BuildingKind::Hut { size: 1 },
+            corner(24, 0),
+            &units,
+        );
+        let centre = map.buildings[site].centre();
+        run_until(&mut map, 400, |m| {
+            matches!(m.unit(units[0]).unwrap().gather, Gather::Waiting(_))
+        })
+        .expect("there");
+        let u = map.unit(units[0]).unwrap();
+        assert!(torus_dist2((u.x, u.z), centre) < 512 * 512);
+        assert_eq!(u.action, Action::Idle);
+        let idled = run_until(&mut map, 30, |m| {
+            m.unit(units[0]).unwrap().gather == Gather::Ready
+        })
+        .expect("goes on") as u32;
+        assert!(
+            (PLAN_IDLE.0 - 1..=PLAN_IDLE.0 + PLAN_IDLE.1).contains(&idled),
+            "{idled}"
+        );
+    }
+
+    #[test]
+    fn a_jump_moves_its_point_40_at_a_small_hut_24_elsewhere() {
+        assert_eq!(jump_step(BuildingKind::Hut { size: 1 }), 40);
+        assert_eq!(jump_step(BuildingKind::Hut { size: 2 }), 24);
+        assert_eq!(jump_step(BuildingKind::Temple), 24);
     }
 
     #[test]
@@ -962,6 +1211,26 @@ mod tests {
             again > gone && map.building(gone).is_none(),
             "same corner, new id"
         );
+    }
+
+    #[test]
+    fn a_plan_nobody_works_on_goes_after_50_checks() {
+        let mut map = sandbox();
+        let site = place(&mut map, BuildingKind::Hut { size: 1 }, corner(24, 0), &[]);
+        let id = map.buildings[site].id;
+        let check = |map: &mut GameMap, n: u32| {
+            map.drop_unattended_plans(crate::time::Tick::from_wire(n * 128));
+        };
+        (1..50).for_each(|n| check(&mut map, n));
+        assert!(map.building(id).is_some());
+        let brave = braves(&map, 1)[0];
+        let i = map.unit_index(brave).unwrap();
+        map.units[i].work = Some(id);
+        check(&mut map, 50);
+        assert_eq!(map.building(id).unwrap().unattended, 0, "counted afresh");
+        map.units[i].work = None;
+        (51..101).for_each(|n| check(&mut map, n));
+        assert!(map.building(id).is_none());
     }
 
     #[test]
@@ -1241,7 +1510,7 @@ mod tests {
     }
 
     #[test]
-    fn wood_brought_lands_on_the_pile() {
+    fn wood_brought_goes_into_the_building() {
         let mut map = sandbox();
         map.wood.clear();
         let units = braves(&map, 1);
@@ -1253,7 +1522,10 @@ mod tests {
         );
         map.wood
             .push(WoodPiece::new(corner(22, 3).0, corner(22, 3).1));
-        run_until(&mut map, 600, |m| m.buildings[site].stock == 1).expect("delivered");
+        run_until(&mut map, 600, |m| {
+            m.buildings[site].stock + m.buildings[site].used == 1
+        })
+        .expect("delivered");
         assert!(map.wood.is_empty());
     }
 
@@ -1344,13 +1616,11 @@ mod tests {
     /// it for good, and no order (a formation move among them) can free it, since leaving by the door
     /// is the only way out of a building under construction (docs/specs/buildings.md "Walking around
     /// buildings") and nothing ever reopens or routes around a blocked door. `placement::can_place`
-    /// (`nothing_may_wall_a_door_shut_either_ones`) now stops a *new* placement from causing this, but
-    /// this test seals the door with `add_building` directly (standing for a layout already on the map,
-    /// e.g. an original level) to show that door still has no rescue once sealed - unfixed; the worker
-    /// needs its own recovery (TODO).
+    /// (`nothing_may_wall_a_door_shut_either_ones`) stops a *new* placement from causing this; this
+    /// test seals the door with `add_building` directly (standing for a layout already on the map,
+    /// e.g. an original level): ordered away, it is put down outside (`GameMap::free_the_walled_in`).
     #[test]
-    #[ignore = "known bug: a worker whose door is already sealed (not by a fresh placement) has no way out"]
-    fn a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out() {
+    fn a_worker_trapped_when_its_only_door_cell_gets_walled_gets_out_when_ordered_away() {
         let mut map = sandbox();
         let units = braves(&map, 6);
         let site = place(
@@ -1410,12 +1680,13 @@ mod tests {
         }
         for &id in &trapped {
             let u = map.units.iter().find(|u| u.id == id).unwrap();
-            assert_eq!(
-                (u.x, u.z),
-                far,
-                "brave {} never reached the order's target, stuck inside {:?}",
+            assert!(
+                u.inside.is_none() && torus_dist2((u.x, u.z), far) < 2048 * 2048,
+                "brave {} never reached the order's target {far:?}, inside {:?}, at {:?} {:?}",
                 id.raw(),
-                u.inside
+                u.inside,
+                (u.x, u.z),
+                u.action
             );
         }
     }
@@ -1578,7 +1849,7 @@ mod tests {
     }
 
     #[test]
-    fn braves_with_nothing_to_do_on_a_site_hammer_by_it_from_the_start() {
+    fn braves_with_nothing_to_do_idle_by_a_plan_and_hammer_by_a_building() {
         let mut map = sandbox();
         let units = braves(&map, 8);
         assert_eq!(units.len(), 8);
@@ -1591,7 +1862,8 @@ mod tests {
             for (k, id) in units.iter().enumerate() {
                 let u = map.unit(*id).unwrap();
                 hammered_outside |= u.action == Action::Hammering && u.inside.is_none();
-                idle[k] = if u.work == Some(at) && u.action == Action::Idle {
+                let flat = map.buildings[site].flat;
+                idle[k] = if flat && u.work == Some(at) && u.action == Action::Idle {
                     idle[k] + 1
                 } else {
                     0
@@ -1605,7 +1877,7 @@ mod tests {
         assert_eq!(map.buildings[site].stage(), Stage::Built);
         assert!(
             hammered_outside,
-            "those waiting for the ground to be flat hammer by the site"
+            "those waiting for wood hammer by the site"
         );
     }
 

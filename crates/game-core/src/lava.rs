@@ -12,9 +12,7 @@
 //! the mark in the original") as a destroyed building's own, all its cells at once (they share one blend clock, so
 //! they all cross `GONE_BLEND` the same turn). `Mode::Flowing` (Volcano's flow): starts as a small seed disc, each
 //! turn every cell mature enough (`blend >= MATURE_BLEND`) pushes into its real downhill neighbour (source height
-//! −2, target height +4, target `blend += BLEND_GAIN`) or, flat, deepens itself (height +10) — our own reading of
-//! the per-cell downhill direction from the live terrain, since the original's own field source for it is not
-//! traced ("Open"). An accumulator tracks how much spreading happened (+16 a push, −8 a flat step); growth ends at
+//! −2, target height +4, target `blend += BLEND_GAIN`) or, flat, deepens itself (height +10) (`downhill`). An accumulator tracks how much spreading happened (+16 a push, −8 a flat step); growth ends at
 //! `GROWTH_TURNS` or once the accumulator passes `ACCUMULATOR_CAP`, whichever first — at that same moment, with
 //! the footprint now fixed (no more spreading), the whole patch is scorched into permanent ash (`WorldEvent::Scorch`)
 //! right away, not once fading finishes: the cells then spend `FADE_TURNS` only visually cooling (`blend -=
@@ -57,6 +55,8 @@ const STATIC_LIFETIME_TURNS: u32 = (MATURE_BLEND - GONE_BLEND) as u32 / STATIC_D
 pub const INITIAL_RADIUS_CELLS: f32 = 1.5;
 /// Growth lasts at most this many turns (16.0 s, confirmed) before fading starts regardless.
 pub const GROWTH_TURNS: u32 = 192;
+/// An earthquake's flows grow an eighth of that (rev/fire.md "Earthquake lava flows").
+pub const EARTHQUAKE_GROWTH_TURNS: u32 = GROWTH_TURNS / 8;
 /// Or ends sooner once the spread accumulator passes this (confirmed).
 const ACCUMULATOR_CAP: i32 = 0x20000;
 /// Fading lasts this many turns (1.3 s, confirmed) before the footprint becomes ash.
@@ -137,6 +137,11 @@ pub fn effect(owner: impl Into<Owner>, at: (u16, u16), cells: Vec<(i32, i32)>) -
 /// Volcano's own flow, lit by tribe `owner` once the cone finishes rising, seeded over `INITIAL_RADIUS_CELLS`
 /// around `at` (world units) on a `size`-cell torus.
 pub fn flowing(owner: impl Into<Owner>, at: (u16, u16), size: i32) -> Effect {
+    flowing_for(owner, at, size, GROWTH_TURNS)
+}
+
+/// The same flow growing for `growth` turns: an earthquake's are short (`EARTHQUAKE_GROWTH_TURNS`).
+pub fn flowing_for(owner: impl Into<Owner>, at: (u16, u16), size: i32, growth: u32) -> Effect {
     let cells = disc(at, INITIAL_RADIUS_CELLS, size)
         .into_iter()
         .map(|pos| FlowCell {
@@ -147,12 +152,12 @@ pub fn flowing(owner: impl Into<Owner>, at: (u16, u16), size: i32) -> Effect {
         .collect();
     let phase = Phase::Growing {
         accumulator: 0,
-        left: Countdown::new(Ticks::new(GROWTH_TURNS)),
+        left: Countdown::new(Ticks::new(growth)),
     };
     Effect::new(
         owner,
         at,
-        Countdown::new(Ticks::new(TOTAL_FLOW_TURNS)),
+        Countdown::new(Ticks::new(growth + FADE_TURNS)),
         EffectKind::Lava(Lava {
             cells,
             mode: Mode::Flowing(phase),
@@ -160,23 +165,35 @@ pub fn flowing(owner: impl Into<Owner>, at: (u16, u16), size: i32) -> Effect {
     )
 }
 
+/// The 8 neighbours in the original's order: N, E, S, W, then NE, SE, SW, NW. The first of the lowest wins.
+const COMPASS: [(i32, i32); 8] = [
+    (0, -1),
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+    (1, -1),
+    (1, 1),
+    (-1, 1),
+    (-1, -1),
+];
+
 /// The world-unit centre of cell `(x, z)`, wrapped to `size` cells.
-fn cell_centre((x, z): (i32, i32), size: i32) -> (u16, u16) {
+pub(crate) fn cell_centre((x, z): (i32, i32), size: i32) -> (u16, u16) {
     let at = |c: i32| {
         (c.rem_euclid(size) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
     };
     (at(x), at(z))
 }
 
-/// Our own reading of which way lava at `pos` flows (the original's own per-cell downhill field is not traced:
-/// "Open" in rev/fire.md "Volcano lava flow"): the lowest of its 8 neighbours on the real terrain, if
-/// lower than `pos` itself; None when `pos` is a local low point (flat, by the trace's own terms).
+/// Which way lava at `pos` flows (rev/fire.md "Volcano lava flow"): the lowest of its 8 neighbours, the first in
+/// `COMPASS` order on a tie, if lower than `pos` itself; None when none is (flat). The original stores it on each
+/// cell whenever a height edit touches the cell; every edit of a neighbour is taken to refresh it too, so reading the
+/// live ground is the same [guess].
 fn downhill(world: &GameMap, pos: (i32, i32), size: i32) -> Option<(i32, i32)> {
     let h = world.terrain.get(pos.0, pos.1);
-    (-1..=1)
-        .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
-        .filter(|&d| d != (0, 0))
-        .map(|(dx, dz)| ((pos.0 + dx).rem_euclid(size), (pos.1 + dz).rem_euclid(size)))
+    COMPASS
+        .iter()
+        .map(|&(dx, dz)| ((pos.0 + dx).rem_euclid(size), (pos.1 + dz).rem_euclid(size)))
         .min_by_key(|&(x, z)| world.terrain.get(x, z))
         .filter(|&(x, z)| world.terrain.get(x, z) < h)
 }
@@ -530,11 +547,8 @@ mod tests {
         map.unit_mut(ghost_in_halo).unwrap().statuses.ghost = true;
         map.tick();
         assert!(
-            matches!(
-                map.unit(ghost_on_cell).unwrap().action,
-                Action::OnFire { .. }
-            ),
-            "has no real body (docs/plans/ghost.md): caught fire, not spared"
+            map.unit(ghost_on_cell).is_none_or(|u| !u.is_alive()),
+            "has no real body: gone as it catches fire"
         );
         assert!(
             matches!(

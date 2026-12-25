@@ -123,6 +123,25 @@ door point cell: building -> TOO CLOSE, blocked -> OBSTACLE, steep, coast -> Wat
   corner-touching buildings in the shipped levels were placed by the editor.
 - Messages: Too Close, Too Far (with the "Try building a Guard Tower" variant before level 4), Water, Too Steep,
   Obstacle, Reincarnation Site, Damaged Land, Fog of War.
+- **When and where a refusal shows** (traced 2026-12-23): only after a refused click, never while the plan is
+  merely held over a bad spot. The check runs when the plan is placed (0x4B9190), clearing the tribe's reason
+  bits (`+0x93D` &= 0x803FFFFF) and setting the failed ones; a later successful placement clears them again.
+```text
+refused click (process_cmd 0x4ACD5F): show-now flag (0x68C6C0 bit 0x1, via 0x49A060), error sound 0x25
+every drawn frame, pointer over the land (0x87CABC bit 0x1) and no widget hovered (0x4AF340):
+    local tribe +0x93D & 0x7FC00000 (any reason) and (show-now, or the last world tooltip was this one,
+        mode 7, on the cell now under the pointer) -> world tooltip (0x44D2A0, mode 7) = the message (0x49A070)
+    else the ordinary cell tooltip (mode 2, after its usual delay)
+world tooltip, new cell or mode: text recomputed, box at pointer + (8, 20) px, delay restarted; with show-now
+    the delay is skipped (shown at once) and show-now is cleared
+same cell and mode: stays shown
+```
+  So the message pops up at once by the pointer on the refused click, stays while the pointer stays on that cell
+  (the pointer's half-cell grid rounded to a cell), and goes as soon as the pointer moves to another cell (the
+  ordinary cell tooltip takes over); hovering back does not bring it back. One message, the first set reason in
+  this order: Fog of War (0x40000000), Water (0x1000000), Too Far or its guard-tower variant (0x400000), Too Close
+  (0x800000), Coast (0x2000000), Reincarnation Site (0x4000000), Damaged Land (0x8000000), Too Steep
+  (0x10000000), Obstacle (0x20000000).
 - Facing: every kind rotates through 4 shapes (`objects/shapes.dat`, 64 records of 48 bytes: width, height, origin,
   door point, slot points, mask). Door side by facing (angle = facing x 512): 0 -z, 1 -x, 2 +z, 3 +x for all kinds.
   The player's facing is per kind, starts at 0, is kept for the session, and Space turns it by one (sound 0x26); it
@@ -145,6 +164,32 @@ door point cell: building -> TOO CLOSE, blocked -> OBSTACLE, steep, coast -> Wat
   points, the building's facing, built along with the hut (same staged renderer until completion), passed on when
   the hut grows, deleted with it.
 - Who brings the wood for a growing hut is not traced (the bigger hut starts in state 2 with 100 wood).
+
+### Shape records: anchor, origin, points (objects/shapes.dat) [exe, files]
+Traced 2026-12-23 (0x403610 init, 0x404420 walk-in point, 0x4B9A20 footprint walk) and read from the file.
+```text
+anchor (+0x7A, +0x7C) = the building's position with the low 9 bits cleared (x & ~511, z & ~511), set at init:
+    the corner (lowest x and z) of the 512-unit cell it stands in. A level file's building is stored exactly on a
+    cell corner (level-format.md), so there the anchor is its stored position.
+shape index = objs record of the building's object (+0x33, which is its mesh +0x63 for a building), byte
+    +0x2C + facing (facing = +0x26 / 512, 0..3): four shape bytes per object, one per facing, read
+    individually (consecutive in every shipped record, e.g. 39-42). Records are 54 bytes from the start of the
+    objs file. The exe's object ids are bank-2 ids: a hut is 107 + 12 x style + 3 x tribe + (size - 1), bank 0's
+    145 + ... minus 38 (objects.md); both files hold the same shape bytes for them.
+shape record (shapes.dat, 64 records of 48 bytes from offset 0, then the masks):
+    +0     width, +1 height (cells)
+    +2, +3 origin, in half cells (always even): base = anchor - origin x 256 is the grid's corner; e.g. 3 x 3
+           and 4 x 4 shapes (2, 2): the anchor cell is the second cell; 5 x 5 (4, 4): the middle one
+    +4, +5 walk-in point, x 64 from the grid's corner (3 x 3: about 12, 12 = 768, the middle)
+    +6, +7 door point, x 64 (0x4044B0)
+    +8 .. +0x19  six (x, ?, z) byte triples, the trailing ones 0 (not traced here)
+    +0x1A .. +0x2B six fire points (x, mult, z), x 32 from the grid's corner (rev/fire.md "A burning
+           building's fire points")
+    +0x2C  u32 offset of its mask in the mask bytes that follow the 64 records (file offset 3072 + offset),
+           one byte per grid cell (width x height; bit 0x1 footprint, 0x4 ring: "Building placement" above)
+```
+- Every point is already in world axes for that facing (one record per facing); nothing is rotated.
+- The fire, walk-in and door points all count from the grid's corner `anchor - origin x 256`.
 
 ### The hammering pose [exe]
 A brave building a structure is in work sub-state 2 (0x4958F0) of the generic work order (order kind 6; the
@@ -340,6 +385,18 @@ levelling job: wait 8 turns; pick the first point off target, scanning cyclicall
     the jump animation; then move that point toward the target by 40 (small hut) or 24 (every other type) and
     play sound 0x02; repeat on the same point until it is level, then pick the next; none left -> gather again
 ```
+- **The jump's timing** (traced 2026-12-23, 0x497030, `+0xA8` steps): wait 3 turns (step 0x15), then the jump
+  animation (step 0x1C): `+0x70` = frames x (draw-class speed byte + 1); a brave (types 2-6) plays object 38 =
+  `VSTART` 12, 4 frames (`VFRA-0.ANI` chain, every direction), draw classes 14-17 speed byte 0 (one frame a
+  turn), so 4 turns; then one turn of step 9: within 32 units of its spot it pulls the point (40 or 24) and plays
+  sound 0x02, then back to step 0x15 for the same point or, the point level, step 4 (8 turns' wait) and step 7
+  (pick the next point, walk). So a jump is 3 + 4 + 1 = 8 turns per pull. The shaman, or a brave carrying wood:
+  wait 6 turns (pose set 2 turns before the end), then step 8, a one-turn hop (height + 48), then step 9 (height
+  back to the ground).
+- **The gathering circle's centre** (0x4982E0): the plan's work point (0x4BA130) = the plan's anchor cell corner
+  + `objects/shapes.dat` bytes +4/+5 x 64, the footprint's middle (the same point a person walks in to); a random
+  angle 0-2047 and the radius above (half the type's `+0x22` work radius while the plan has no building; the full
+  radius once it has one).
 - On nearly flat ground every gap is under 24, so one jump finishes a point (the measured "one jump per point").
   No claim of a point was found, so two braves may jump on the same one (inferred).
 - Every levelling path wraps correctly at the 128-cell map edge.
@@ -384,6 +441,13 @@ every 4 turns, per hut:
     breed += 2 * (inside + 1)
     if breed >= target: alloc a brave (class 1, type 2) at the door, breed = 0     # same pass
 ```
+- **The star over a bred brave** (0x404E2C-0x404F5B, traced 2026-12-23): the new brave gets sound 0x28 (only
+  for the local player's tribe), then a sparkle effect 7/0x3C is created at the hut's door point (anchor - shape
+  origin x 256 + shape bytes +6/+7 x 64) with the hut's tribe, its look replaced (0x4EE700): draw class 0x29
+  (renderer kind 1, a camera-facing `hfx0-0.dat` billboard, 8 frames, clock step 4 = one frame per drawn frame,
+  looping; colour class 15, i.e. 0, "Alpha tables and colour classes"), first sprite 0x5A1: hfx 1441-1448, alpha
+  sprites (inside 1090-1499), not the levelling's gold sparkle 1288-1303; life `+0x6C` = 16 turns (1.33 s), then
+  deleted (effect state 47's countdown), it does not follow the brave.
 - `P` is a weighted head count: `sum(count[type] * CONV_<type>)` over braves, warriors, preachers, spies and
   firewarriors. The file's `CONV_<PERSON>` are all 1, so `P` is the number of those people, without the shaman or
   wildmen. The exe defaults are 1 for a brave, 3 for a warrior, preacher or spy, and 6 for a firewarrior.
@@ -481,10 +545,22 @@ every 128 turns (class_counter & 0x7F == 0), when grow >= 1800 (3/4 of 2400) and
   directional mode, starting from the hut's facing), filled outward in five passes, one band of rings each: 0-6,
   7-10, 11-13, 14-15, 16 (table `0x5CA2E0`). So it reaches 16 cells; for the player's tribe only explored cells
   count (rev/fog-of-war.md "Fog of war"). The tree picked is the first usable entry of that list (`0x493910`).
+- Order within a ring (0x49A2F0 mode 2, read 2026-12-23): `data/MWSEARCH.DAT` stores each ring's cells as
+  (dx, dz) byte pairs going round from +z towards +x, then -z, then -x (ring 1: (0,1), (1,1), (1,0), (1,-1)...);
+  the walk starts at entry `count x angle / 2048` and wraps. With the hut's facing (angle = facing x 512) that is
+  the side opposite the door (facing 0: door -z, start +z; facing 1: door -x, start +x), i.e. from the door point
+  straight back towards the hut, then round in the +z -> +x -> -z -> -x sense whatever the facing. Each ring's
+  first cell comes twice (iterator quirk, harmless for a list).
+- **Where the load goes** (kind 7 0x4340A0 steps 4-5, kind 8 0x434610 sub 1, read 2026-12-23): with its load the
+  brave walks to the hut's door point (0x4044B0), the order checking the hut's growth placement (0x40B4F0) every
+  16 turns on the way and giving up when it fails; at the door (within 112 units) it drops its whole carry as
+  wood piles at its feet (0x4D58C0: one scenery 5/0xB, tribe 0xFF, per 100 wood, sound 0x0B each), then goes in
+  (kind 8, which drops again whatever it still holds on arrival at the door). So the wood lies as a pile by the
+  door; nothing hands it to the hut. When the hut grows, the new site's builders fetch wood through the usual
+  search, which lists wood piles like trees, nearest rings first, so that pile is the first taken (inferred).
 - So from three quarters of the way, one of its braves goes out every 128 turns (10.7 s) to cut a load and comes
-  back in. Very likely the community's "three pieces start the upgrade, only two are used" (huts-and-training.md
-  "Huts"): wood fetched ahead of the size-up. Where that wood ends up (kept in the brave's carry and handed to the
-  new site, or dropped at the door as a pile) is not traced (unverified).
+  back in, leaving it by the door. Very likely the community's "three pieces start the upgrade, only two are
+  used" (huts-and-training.md "Huts"): wood fetched ahead of the size-up.
 
 Time to start growing, at 12 turns per second:
 
@@ -638,6 +714,21 @@ sub 4/5 (entering): inside < slots: walk in (0x404420), entering count +0xAD += 
     training" are `+0x14` bit 0x800000 (set the turn after the trainee is inside, cleared the turn it leaves, all
     8 times) and `+0x9C` bit 0x80 (0x8C while training, 0x408/0x40C between trainees, 0x2000 at a queue
     rebuild). One of those most likely gates it (unverified), or the capacity actually read is 1 for this hut.
+  - **Static re-read, 2026-12-23: neither flag gates it.** Sub 3 (table 0x435130 entry 3 = 0x434AB6) tests exactly
+    the four terms above (`+0xA6` < type `+0x20`, `+0xAB` == 0, `+0xA2` == own id `+0x24`, `+0x5F` == 0) and
+    nothing else; no code of the order (0x434610-0x43512F) reads building `+0x14` bit 0x800000 or `+0x9C` bit
+    0x80 (it reads `+0x9C` bits 0x8, "accepts people", and 0x2000, the ripple). Bit 0x800000 is a look: the
+    attached-effect list (0x895FB9, 0x509290/0x504920) sets it on the local player's building while 0x5092E0 says
+    "busy" (`+0x9C` bit 0x80) and an effect is attached, clears it otherwise. So the hold is outside the test:
+    either sub 3 does not run for the head on those turns (its person state or `order_execute`'s pre-dispatch,
+    0x432590), or a compared value differs from what the log read.
+  - **Measured 2026-12-23: the capacity read at run time is 1** (pop3-rev `docs/cheat.md` "Training queue, live",
+    `mesurements/train_queue*.log`; 4 braves sent at a warriors' hut on another level). While one trains, the
+    queue head sits in sub 3 with speed `+0x5F` 0, gate 0, `+0xA2` = itself and 1 inside, and is not let in; it is
+    let in on the turn the gate reaches 0 after the trainee came out. The live building table holds 1 at type
+    `+0x20` for all four training types (5-8; the exe file's table says 5, the other fields read are the file's),
+    so the test "inside < slots" is "nobody inside". What lowers it at load was not found (no direct write to
+    0x5A7248 + type x 0x4C).
   - A person who reaches the door while another is inside or still entering (+0xAD 1) fails: sub 4 or 5 -> 8 on
     the next turn, then sub 0 (its order restarts), 1, 2, 3, and it joins the **back** of the queue. Seen at the
     order (two braves reached the door together, one went in) and for three admitted heads whose walk-in overlapped
@@ -660,8 +751,11 @@ sub 4/5 (entering): inside < slots: walk in (0x404420), entering count +0xAD += 
     occupant is put out.
 
   So a specialist who walked into its own kind's hut (n = 0, no training) leaves within 16 turns for a brave
-  waiting outside. Whether the second "put out" does anything when the first already ran is not checked; not
-  checked live either (send a warrior into the empty warrior hut, then a brave).
+  waiting outside. **Measured 2026-12-23** (pop3-rev `docs/cheat.md` "Orders by command injection, guard post ring
+  and give-way, live", save "25bis"): a warrior inside an idle warriors' hut was put out 8 turns after a brave
+  joined the queue (gate 12). He kept his go-in order and queued again behind the brave, who was let in when the
+  gate reached 0, trained 68 turns and came out a warrior; the first warrior went back in 13 turns later, the hut
+  idle again. Whether the second "put out" does anything when the first already ran is not checked.
 - Leaving the queue: any other order ends state 0xA/0xE; the queue rebuild (0x409580, run every turn by queued
   people not in sub 3) unlinks anyone no longer queued for this building, stores the first freed rank in
   building +0xAC and sets +0x9C bit 0x2000; the next queued person to run sees the bit and starts the ripple at
@@ -708,12 +802,9 @@ of the same 9 and stays there. The whole search restarts every 256 turns. A dama
 state 1, so she stands beside it until the next restart after the repair, then goes back in. Level 25's red script
 puts its spell-defence point on its drum tower.
 
-**Level 2 (prediction from the script, not measured).** Only green (tribe 3) has units: 11 braves, 6 warriors, a
-shaman, a warrior hut, 3 large huts and a drum tower. The 6 warriors start placed (1 in the tower, 2 at a marker,
-3 between two markers). No `PREF_*` attribute is set, so native training never starts; the script's only training
-is "every 64 turns, if more than 10 people and fewer than 2 warriors, train 2 - warriors". So green trains nothing
-until blue has killed at least 5 of its warriors, then about 132-170 turns per warrior, probably overshooting to 2
-or more as on level 1. It also stations its shaman at (25, 65) and may build a second drum tower there.
+**Level 2 (prediction from the script, not measured).** Only green plays. It sets no `PREF_*` attribute, so
+native training never starts; its warriors come only from its script, which tops them up once blue has killed most
+of them, probably overshooting as on level 1. It also stations its shaman by a drum tower.
 
 ### The panel's training bar
 The building panel (`draw_ui_panel` 0x504BC0, switch on the panel kind: training buildings are kind 5, case

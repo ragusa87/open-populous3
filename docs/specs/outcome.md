@@ -53,11 +53,11 @@ The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 tur
   comes back (measured: her spirit was deleted at the next turn divisible by 16, the tribe's buildings gone with
   it). It also leaves the tribe's Angels of Death at life 2.
 - Ours (`GameMap::tribe_goes_out`, from `check_elimination`): the tribe is marked out (`TribeState::out`), its site
-  disabled and marked sinking (`ReincarnationSite::sunk`: the client lowers its pillars over 4 s [guess], then
-  they stay buried), its Angels of Death left at `OUT_ANGEL_LIFE` 2, and every turn after, each of its buildings
-  takes `OUT_DECAY` 40 wear (`decay_gone_tribes`: an ordinary building is gone in 50 turns). The original
-  [exe]: 100 wood every ~23 turns after a first hit within 3 turns, and the pillars sinking one every 8 turns
-  over about 88 turns (rev/turn.md "Tribe-out check", the two clocks). A shaman spirit of a tribe without people already never comes back (above).
+  disabled and marked sinking (`ReincarnationSite::sunk`: the client lowers one more pillar every 8 turns, slot 7
+  first, each over 32 turns, about 88 in all), its Angels of Death left at `OUT_ANGEL_LIFE` 2, and its buildings put on
+  the fast clock (`decay_gone_tribes`): a first 100 wood lost within about 3 turns, then `OUT_DECAY` 24 and up to 127
+  more wear a turn, 100 wood every ~23 turns, the vault never (rev/turn.md "Tribe-out check: every 16 turns" [exe]).
+  A shaman spirit of a tribe without people already never comes back (above).
 - Single player: the player loses with no person left (or on the script's level-lost trigger, which kills every one
   of its people), and wins when every opponent is out (or on the level-won trigger). Multiplayer: any tribe with no
   person is out, then the alliances decide the winner.
@@ -84,13 +84,14 @@ Allies never attack each other: `attack::attack_goal` and `spotting::first_seen`
 whose damage the original keeps to enemies skip the caster's side too (rev/spell-effects.md "Friendly fire":
 blast, firestorm and insects do not damage allies): Blast pushes friendly people (own, allied, wildmen) only on its
 last turn, at most `BLAST_FRIEND_AFFECT` of them, and never hurts them (`blast.rs`); Firestorm's fireballs neither
-hurt nor panic them (`panicking_blast::sparing_effect`; Volcano's still hit everyone); the swarm stings and raids
+hurt nor panic them (`panicking_blast`); the swarm stings and raids
 only enemies (`swarm.rs`); a firewarrior's shot hurts only enemies in its cell (`firebolt.rs`, rev/combat.md
 "every enemy (not of an allied tribe)"). A preacher preaches only to people of a tribe it is not allied with
 (`sermon.rs`, rev/preach.md). The original's test is one-way: the acting tribe's own mask (`mask[actor] & other`,
 every site read: the melee scan, the AI's attack helpers, the angel, the spy notice, rev/combat.md "Auto-attack"),
-and an alliance is set by one side only (the in-game toggle, `tribe_cmd 0x49`, flips only the issuer's bit). Ours reads "allied" either way
-(`Tribes::same_team`); the same answer while alliances are mutual, as the level headers' are. The spotting people
+and an alliance is set by one side only (the in-game toggle, `tribe_cmd 0x49`, flips only the issuer's bit). Ours
+does the same (`Tribes::friendly(actor, other)`); only who wins with whom reads either side's mask
+(`Tribes::same_team`, `teams`). The spotting people
 do while carrying out most orders (rev/combat.md "Auto-attack", per-kind radius) skips allies the same way.
 
 ## Armageddon
@@ -142,8 +143,12 @@ every `Command`, and the client locks every manual input (`armageddon::input_loc
 arena, framing it whole (`ORBIT_DISTANCE`, `ORBIT_PITCH`), and turns around it for the whole match (`orbit_yaw`,
 `ORBIT_SPEED`: a full turn in about 40 s, on UI time).
 
+As the match starts the screen flashes white, fading in 0.9 s into a dark red tint that stays for the match
+(`veil_colour`), and a bar per tribe at the top shows the share of its fighters left, its shaman not counted
+(`survivors`); all `[ours]`.
+
 Not done: the trace's "weakest shaman struck by blast or lightning at intervals" (the design strikes a shaman when
-her fighters are gone instead), and the client's flash, arena tint and survivor bars ([todo/spells.md](../todo/spells.md)).
+her fighters are gone instead).
 
 ## Local player
 The client assumes the local player is blue (`units::PLAYER`): `game_end::verdict`'s `local`, spell casting, camera

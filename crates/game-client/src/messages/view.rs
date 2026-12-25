@@ -21,7 +21,7 @@ const BUTTON: [usize; 3] = [821, 830, 839];
 /// The letter on the Return Zoom icon [ours].
 const PALE_YELLOW: Color = Color::srgb(1.0, 0.93, 0.62);
 /// How long the dialog grows from its icon, seconds (fps / 5 frames).
-const GROW_SECS: f32 = 0.2;
+pub(super) const GROW_SECS: f32 = 0.2;
 
 #[derive(Component)]
 pub(super) struct IconColumn;
@@ -56,6 +56,8 @@ pub fn original_picture(kind: MessageKind) -> Picture {
         MessageKind::Objective => Picture::Sprite(175),
         MessageKind::Information => Picture::Sprite(174),
         MessageKind::SpellCastAlert | MessageKind::BattleAlert => Picture::Sprite(176),
+        MessageKind::PreachAlert => Picture::Sprite(179),
+        MessageKind::FireboltAlert => Picture::Sprite(178),
         MessageKind::WorshipAlert => Picture::Sprite(172),
         MessageKind::ReturnZoom => Picture::Letter('R'),
     }
@@ -69,6 +71,8 @@ pub fn our_tile(kind: MessageKind) -> (char, Color) {
         MessageKind::Information => ('i', Color::srgb(0.22, 0.5, 0.82)),
         MessageKind::SpellCastAlert => ('*', Color::srgb(0.8, 0.3, 0.6)),
         MessageKind::BattleAlert => ('!', Color::srgb(0.82, 0.24, 0.2)),
+        MessageKind::PreachAlert => ('+', Color::srgb(0.82, 0.24, 0.2)),
+        MessageKind::FireboltAlert => ('~', Color::srgb(0.82, 0.24, 0.2)),
         MessageKind::WorshipAlert => ('W', Color::srgb(0.3, 0.68, 0.4)),
         MessageKind::ReturnZoom => ('R', Color::srgb(0.45, 0.48, 0.52)),
     }
@@ -101,6 +105,12 @@ pub fn label_text(choice: Choice) -> u32 {
 /// (rev/ui.md "Message dialog assets and colours").
 pub fn big_font(w: f32, h: f32) -> bool {
     w * h >= 640.0 * 480.0
+}
+
+/// Where the dialog's lines wrap, in 480ths of the window's height: 20/32 of the width of the 3D view, `view_w` x
+/// `h` pixels (rev/ui.md "Dialog layout").
+pub fn wrap_width(view_w: f32, h: f32) -> i32 {
+    (view_w * 20.0 / 32.0 * 480.0 / h.max(1.0)) as i32
 }
 
 /// How far grown the dialog is, 0..1, `t` seconds after it started.
@@ -168,7 +178,7 @@ pub(super) fn hide_outside_game(
     for mut v in &mut column {
         v.set_if_neq(visibility(shown));
     }
-    let open = falling.growing.is_some();
+    let open = falling.drawn().is_some();
     for mut v in &mut dialog {
         v.set_if_neq(visibility(dialog_shown(*state.get(), open)));
     }
@@ -235,7 +245,11 @@ pub(super) fn icons(
                 Held(false),
                 stretched(Handle::default()),
             ));
-            match original_picture(m.kind) {
+            let spell = m
+                .about
+                .and_then(|a| a.spell)
+                .and_then(crate::hud::spells::panel_glyph);
+            match spell.map_or(original_picture(m.kind), Picture::Sprite) {
                 Picture::Sprite(i) => {
                     if let Some((image, size)) = sprites.sprite(i, &mut images) {
                         icon.with_child((
@@ -260,6 +274,9 @@ pub(super) fn icons(
                         Pickable::IGNORE,
                     ));
                 }
+            }
+            if let Some(about) = m.about {
+                icon.with_child(tribe_bar(about.tribe));
             }
             if m.zoom.is_some()
                 && let Some((image, size)) = sprites.sprite(ZOOM_MARK, &mut images)
@@ -297,6 +314,9 @@ pub(super) fn icons(
                 TextColor(Color::WHITE),
                 Pickable::IGNORE,
             ));
+            if let Some(about) = m.about {
+                icon.with_child(tribe_bar(about.tribe));
+            }
             if m.zoom.is_some() {
                 icon.with_child((
                     Node {
@@ -314,6 +334,32 @@ pub(super) fn icons(
             }
         }
     }
+}
+
+/// An alert's tribe bar in an icon `w` x `h` (layout pixels): its inset from the sides and the bottom, and its height
+/// (rev/ui.md "Alerts, group numbers and tower coverage" [exe]).
+fn bar_rect(w: f32, h: f32) -> (f32, f32) {
+    ((w / 16.0).floor().max(3.0), (h / 8.0).floor().max(5.0))
+}
+
+/// The other tribe's colour near an alert's bottom edge: filled translucent, with a 1-pixel opaque outline.
+fn tribe_bar(tribe: game_core::tribes::TribeId) -> impl Bundle {
+    let (inset, height) = bar_rect(ICON.0, ICON.1);
+    let colour = crate::sites::tribe_color(tribe);
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: ux(inset),
+            right: ux(inset),
+            bottom: uy(inset),
+            height: uy(height),
+            border: UiRect::all(ux(1.0)),
+            ..default()
+        },
+        BackgroundColor(colour.with_alpha(0.5)),
+        BorderColor::all(colour),
+        Pickable::IGNORE,
+    )
 }
 
 fn icon_node(y: i32) -> Node {
@@ -340,11 +386,11 @@ pub(super) fn dialog(
     root: Single<(Entity, &mut Visibility, Option<&Children>), With<DialogRoot>>,
     mut built: Local<Option<Dialog>>,
     assets: Res<DialogAssets>,
-    window: Option<Single<&Window>>,
+    (window, panel): (Option<Single<&Window>>, Res<crate::hud::PanelWidth>),
     mut images: ResMut<Assets<Image>>,
 ) {
     let (root, mut vis, children) = root.into_inner();
-    let want = falling.growing.map(|(d, _)| d);
+    let want = falling.drawn();
     if want == *built {
         return;
     }
@@ -369,7 +415,8 @@ pub(super) fn dialog(
         }
         Dialog::Plain(t) => (book.get_message(t), Buttons::Ok, None),
     };
-    let small = window.is_some_and(|w| !big_font(w.width(), w.height()));
+    let (w, h) = window.map_or((640.0, 480.0), |w| (w.width(), w.height()));
+    let small = !big_font(w, h);
     if let (PanelLook::Original, Some(art), true) = (*look, assets.art.as_ref(), sprites.original())
     {
         spawn_original(
@@ -379,6 +426,7 @@ pub(super) fn dialog(
             buttons,
             art,
             small,
+            wrap_width(w - panel.0, h),
             &book,
             &mut images,
         );
@@ -434,9 +482,9 @@ fn image(images: &mut Assets<Image>, pic: dialog_art::Picture) -> Handle<Image> 
 }
 
 /// The original dialog (rev/ui.md "Dialog layout", "Message dialog assets and colours"): the box at 33 % over the
-/// scene, the text from its padding [guess: two paddings in from the box's corner], the buttons `0.75 ah` above the
-/// bottom, one under the text's left edge, several spread across the text's width; their labels in the same font.
-/// Lines wrap at 400 units less the paddings [ours: the original's wrap width is not traced].
+/// scene, the text's block in its middle one button height down, the buttons `0.75 ah` above the bottom, one under the
+/// text's left edge, several spread across the text's width; their labels in the same font. Lines wrap at `wrap_at`
+/// (`wrap_width`).
 #[allow(clippy::too_many_arguments)]
 fn spawn_original(
     commands: &mut Commands,
@@ -445,6 +493,7 @@ fn spawn_original(
     buttons: Buttons,
     art: &Art,
     small: bool,
+    wrap_at: i32,
     book: &MessageBook,
     images: &mut Assets<Image>,
 ) {
@@ -456,7 +505,7 @@ fn spawn_original(
         .sprites
         .get(FILL)
         .map_or((16, 16), |s| (s.width as i32, s.height as i32));
-    let lines = wrap(font, &text, (400.0 - 6.0 * aw as f32) as i32);
+    let lines = wrap(font, &text, wrap_at);
     let text_pic = render_text(font, &art.palette, &lines);
     let labels: Vec<(Choice, Picture)> = choices(buttons)
         .iter()
@@ -478,7 +527,7 @@ fn spawn_original(
     let (tw, th) = (text_pic.w as f32, text_pic.h as f32);
     let box_image = image(images, render_box(&art.hfx, &art.palette, m.tiles, tile));
     let text_image = image(images, text_pic);
-    let left = 2.0 * m.pad;
+    let left = (bw - tw.max(m.row())) / 2.0;
     let row: f32 = m.button_w.iter().sum();
     let spread = if labels.len() > 1 {
         ((tw.max(row) - row) / (labels.len() - 1) as f32).max(m.gap)
@@ -524,7 +573,7 @@ fn spawn_original(
             d.spawn((
                 DialogText,
                 stretched(text_image),
-                absolute(left, 2.0 * m.pad, tw, th),
+                absolute((bw - tw) / 2.0, m.button_h, tw, th),
                 Pickable::IGNORE,
             ));
             for (choice, at, w, label, (lw, lh)) in placed {
@@ -660,17 +709,20 @@ pub(super) fn dialog_frame(
     }
 }
 
-/// The dialog grows out of its icon over `GROW_SECS`.
+/// The dialog grows out of its icon over `GROW_SECS`, and shrinks back into where it is, or last was, once closed.
 pub(super) fn grow(
     time: Res<Time>,
     falling: Res<Falling>,
     mut boxes: Query<(&mut UiTransform, &UiGlobalTransform, &ComputedNode), With<DialogBox>>,
     icons: Query<(&MessageIcon, &UiGlobalTransform)>,
+    mut last: Local<Option<(Dialog, Vec2)>>,
 ) {
-    let Some((dialog, since)) = falling.growing else {
-        return;
+    let secs = |since: f32| time.elapsed_secs() - since;
+    let (dialog, t) = match (falling.growing, falling.shrinking) {
+        (Some((d, since)), _) => (d, grown(secs(since))),
+        (None, Some((d, since))) => (d, 1.0 - grown(secs(since))),
+        (None, None) => return,
     };
-    let t = grown(time.elapsed_secs() - since);
     for (mut tf, global, computed) in &mut boxes {
         let to_logical = computed.inverse_scale_factor();
         let shifted = Vec2::new(logical_px(tf.translation.x), logical_px(tf.translation.y));
@@ -679,9 +731,11 @@ pub(super) fn grow(
             Dialog::Message(id) => icons
                 .iter()
                 .find(|(i, _)| i.0 == id)
-                .map(|(_, g)| g.translation * to_logical),
+                .map(|(_, g)| g.translation * to_logical)
+                .or_else(|| last.filter(|(d, _)| *d == dialog).map(|(_, at)| at)),
             Dialog::Plain(_) => None,
         };
+        *last = icon.map(|at| (dialog, at));
         let offset = icon.map_or(Vec2::ZERO, |i| (i - centre) * (1.0 - t));
         let want = UiTransform {
             translation: Val2::px(offset.x, offset.y),
@@ -714,6 +768,12 @@ pub(super) fn scale_text(windows: Query<&Window>, mut texts: Query<(&Lines, &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tribe_bar_is_inset_three_and_five_high_on_an_alert_icon() {
+        assert_eq!(bar_rect(32.0, 25.0), (3.0, 5.0));
+        assert_eq!(bar_rect(96.0, 64.0), (6.0, 8.0));
+    }
 
     #[test]
     fn an_open_dialog_hides_under_the_pause_menu() {
@@ -762,6 +822,12 @@ mod tests {
             [Choice::Ok, Choice::Delete]
         );
         assert_eq!(choices(Buttons::OkSaveExit).len(), 3);
+    }
+
+    #[test]
+    fn lines_wrap_at_five_eighths_of_the_view() {
+        assert_eq!(wrap_width(540.0, 480.0), 337);
+        assert_eq!(wrap_width(1080.0, 960.0), 337, "whatever the resolution");
     }
 
     #[test]

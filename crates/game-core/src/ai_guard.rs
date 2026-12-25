@@ -7,7 +7,7 @@
 //! where it stands, which drops the guard. Reaches the simulation only through commands, like the rest of `ai.rs`.
 
 use crate::command::Command;
-use crate::map::{GameMap, torus_dist2};
+use crate::map::GameMap;
 use crate::patrol::PatrolAction;
 use crate::tribes::TribeId;
 use crate::unit::{Action, Order, UnitId, UnitKind};
@@ -165,28 +165,22 @@ impl GameMap {
         true
     }
 
-    /// Up to `troops` of each kind of `owner`'s free people, nearest `at` first.
+    /// Up to `troops` of each kind of `owner`'s free people, by the computer's worker pick round `at` (`ai_pick`).
     fn guard_recruits(&self, owner: TribeId, troops: [u8; 4], at: (u16, u16)) -> Vec<UnitId> {
         let mut recruits = Vec::new();
         for (kind, n) in TROOP_KINDS.into_iter().zip(troops) {
-            let mut free: Vec<_> = self
-                .units
-                .iter()
-                .filter(|u| {
+            recruits.extend(
+                self.ai_pick(at, n as usize, crate::ai_pick::Skip::default(), |u| {
                     u.owner == owner
                         && u.kind == kind
-                        && u.is_alive()
                         && !u.statuses.ghost
                         && u.is_free()
                         && u.work.is_none()
                         && u.aboard.is_none()
                         && u.queued_patrol().is_empty()
                         && !matches!(u.action, Action::Attacking { .. })
-                })
-                .map(|u| (torus_dist2(at, (u.x, u.z)), u.id))
-                .collect();
-            free.sort();
-            recruits.extend(free.into_iter().take(n as usize).map(|(_, id)| id));
+                }),
+            );
         }
         recruits
     }

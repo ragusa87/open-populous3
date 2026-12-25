@@ -238,7 +238,7 @@ there, it is not a separate thing in the file).
 | 8 | u32 | BuildingsAvailableLevel (0 everywhere) |
 | 12 | u32 | BuildingsAvailableOnce (0 everywhere) |
 | 16 | u32 | SpellsAvailableLevel, aka SpellsNotCharging, same bits (0 everywhere) |
-| 20 | u8[32] | SpellsAvailableOnce (0 in the campaign, junk text in some multiplayer levels) |
+| 20 | u8[32] | SpellsAvailableOnce (0 in the campaign, junk text in some multiplayer levels): in the game, one byte per spell id whose low nibble is that spell's charges (rev/economy.md "Start") |
 | 52 | u16 | VehiclesAvailable: bit N = vehicle model N |
 | 54 | u8 | TrainingManaOff (0) |
 | 55 | u8 | Flags (0) |
@@ -261,6 +261,13 @@ there, it is not a separate thing in the file).
   17-31 for buildings, bit 0 and 5-15 for vehicles. So:
   - vehicles 0xffe1 = none, 0xffe7 = both boats, 0xffeb = boat + airship 1, 0xffff = all;
   - levels with boat or airship huts allow the matching vehicles.
+- **Starting spell records** [exe] (rev/economy.md "Start"): bytes 0-55 are copied whole into a tribe's live spell
+  record. In single player only the player's (tribe 0) comes from here, on a direct level load (from the star map
+  it is the campaign's own record); each computer opponent's comes from bytes 80-135 of its own `cpatrNNN.dat`
+  (same layout: its learned spells, buildings, charges at bytes 100-131, vehicles), so a computer's spells are its
+  `cpatr` mask, not this header's. The charge bytes are 0 in every campaign header and every `cpatr`: every tribe
+  starts with no charge. In multiplayer every tribe's record is cleared and given the game setup's masks, so the
+  junk text here is never read as charges.
 - **Tribes in play** (byte 88, e.g. 2 for a 1v1; rev/levels.md "Level header tribes, level 54 and level
   names"): `N` makes tribes 0..N-1 active, from blue with no gaps; only the opponents' scripts (tribes 1..N-1) are
   loaded and every thing owned by a tribe >= N is left out at load, neutral things kept. Ours: `tribes::InPlay`,
@@ -331,7 +338,8 @@ LandBlocks, LandOrients, start info and access info can be zero (the editor does
 
 Used by the game: masks (spell and build books), tribes' AI scripts and allies (`Tribes`), the fog and omni flags,
 the markers (`GameMap::markers`), the bank (trees only, objects.md "Banks"), discoveries and triggers (totems,
-vaults, `TRIGGER_THING`). Not yet: flags 0x10/0x20, `NoAccessSquares`, the walk-in triggers
+vaults, `TRIGGER_THING`). `NoAccessSquares` are neither
+walked nor built on (`GameMap::no_access`). Not yet: flags 0x10/0x20, the walk-in triggers
 ([todo/level-data.md](../todo/level-data.md), [todo/triggers.md](../todo/triggers.md),
 [todo/tribes.md](../todo/tribes.md)). The start camera
 (612, 614) frames a new map (`GameMap::start_camera`): set in levels 3, 5 and 79, the angle alone in level 21, 0 in the others.

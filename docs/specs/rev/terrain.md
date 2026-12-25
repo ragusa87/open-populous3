@@ -79,6 +79,15 @@ if blend != 0: altitude_index += 0x4B                          # +75 again (blen
                                                                 #   land"; flat land has blend 1, corrected 2026-11-27)
 altitude_index = clamp(altitude_index, 0, 0x3FE)                # 1022 of bigfade's 1152 rows
 ```
+No floor guards the low end (re-read 2026-12-23, `set_texture_landscape_main` 0x4BE8EA..0x4BE90B and
+`landscape_texture_32` 0x4BFCB4..0x4BFD10): the clamp above is the only one before the pixel loop, it only caps
+the top, and the jittered row below is added straight into the `bigf0-X.dat` index (only `brightness` is clamped,
+to 0..255). What keeps flat land off the water rows is the second +75: the blend writer (`level_land_processing_2`
+0x44E23F..0x44E26E) leaves blend 0 only when the highest of the point and its 8 neighbours is 0, and otherwise
+stores `clamp((max - min) >> 3, 1, 127)`, so a perfectly flat point above sea level has blend 1 and takes row
+height + 150. Example: a flat plaza at height 88 takes row 238, `DISP_SENSITIVITY` 650, jitter at most
+floor(650 x -128 / 1024) = -82 rows, lowest row 156; a flat point at height 1 (row 151, sensitivity 389, up to 49
+rows down) can reach water rows, the low-land speckle of "Sea, shore and land".
 Each of a quad's 4 corners gets its own `altitude_index` and `light` this way (no cross-cell averaging at this
 step, same as blend); both are then interpolated across the quad with the same Gouraud setup as the cliff path
 (value << 16 at the corners, per-step delta << 12). Per rendered pixel:

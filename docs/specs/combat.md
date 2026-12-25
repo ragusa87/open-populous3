@@ -28,12 +28,7 @@ rev/README.md (sections named below); the names here are ours. Tags: **[exe]** t
 - Past full by up to one heal [exe]: the original adds the heal while below full with no clamp, so life can end up
   over max by up to one heal's worth; the next heal tick then takes the already-full branch (`Health::heal_past_max`).
 - In the air, a deadly hit does not kill at once: the unit flies on and dies on landing [exe].
-- No healing for a while after surviving a lightning hit (`Unit::statuses.struck_by_lightning`, matching the
-  original's state 44 "struck by lightning" blocking the life step like dying does): the exact duration isn't
-  traced (every lightning hit our code deals today kills outright, so nothing alive reaches this yet), kept as a
-  short, tagged guess (`status::LIGHTNING_STRUCK_STEPS`). The original has no survivor to apply it to: state 44
-  always ends in death 17 turns after the strike, and blocks the life step for exactly those turns
-  (rev/fire.md "Lightning, from cast to corpse"). The angel of death never heals (`KindStats::heal` None).
+- Struck by lightning, no healing: dead 17 turns later (spells.md "Lightning"). The angel of death never heals (`KindStats::heal` None).
 
 ## Fight numbers
 - Per kind (`KindStats`): a blow's strength at full life (constant.dat values: 60, the warrior 360), a rank (brave,
@@ -183,29 +178,50 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
 
 ## Attacking a building
 `crate::wreck` ("Attacking a building" [exe]); the attacker's own work, no coordinator except the pull-out.
-- `Order::Attack` on an enemy building walks the attacker to its door. Arrived (`ARRIVED` 32 per axis): it hacks
-  (`Action::Hacking`), `HACK_AT_DOOR` (16) turns at the door, the building shaking. Then, if people are inside,
-  everyone comes out onto the porch: the first is pulled out, thrown from the door outwards at `PULL_SPEED` (100)
-  with a small lift `PULL_LIFT` [guess: ours does not slide], and a challenge (`Approach::PulledOut`) starts with it
-  already `Shoved`; the others come out at the door and attack the attacker (`come_out_to_fight`; one that cannot
-  attack goes straight back in). The fight over, the winner goes in by the door: the attacker back onto the
-  building (`Unit::resume_after_fight`), those who came out back inside (`Unit::return_after_fight`, an
-  `Order::Enter` chained by `go_idle`). [user observation, 2026-11-14: "all the units go out and fight on the
-  porch", the winner going in; the trace reads "one occupant is pulled out ... again while people are inside",
-  which may be the same thing one per turn - [buildings backlog](../todo/buildings.md).] Empty: it walks straight in by the
-  door, through the walls (`Action::BreakingIn`, `Unit::breaking_into`: not one of its people, so it is drawn and
-  shows more as the building loses its pieces), to a spot `WANDER` (360) from the building's middle, inside its
-  footprint (the trace's own point; not in another building's walls, else the middle), and hacks for 8 + a draw
-  below 16 turns, adding its kind's `sabotage` (brave, preacher, spy 7; warrior 12; shaman 10; firewarrior 16) to
-  the building's `wear` each turn; then to another such spot, and again. Someone gone in meanwhile: it goes back to
-  the door first [ours]. A unit standing in a building's walls walks through that building's walls (out by
-  wherever is nearest).
+- Occupants who see the attacker come out to fight it by themselves first ("Spotting": housed people look): the
+  pull-out below only brings out those who never look (spies, wildmen; a preacher only for a priest), or when the
+  attacker comes from outside every occupant's look.
+- `Order::Attack` on an enemy building walks the attacker to its door (`AT_DOOR` 56 per axis), then in by the door,
+  through the walls, to its middle (`Building::middle`, the shape's walk-in point; `Action::BreakingIn` with
+  `to_middle`, `IN_MIDDLE` 112 per axis; `Unit::breaking_into`: never one of its people, so it is drawn and shows
+  more as the building loses its pieces). There: an unfinished building is defended by whoever stands on it
+  (`on_the_plan`: anyone the attacker may fight, its builders first of all): it goes for the nearest, then back.
+  People inside: it hacks `HACK_AT_DOOR` (16) turns without damage (`Action::Hacking` with `evicting`), the
+  building shaking, then pulls one of them out, at most one every `PULL_EVERY` (32) turns whoever attacks
+  (`Building::pulled`; one that comes too soon waits there): carried from the middle straight out along the door
+  line (`challenge::Role::Carried`, `carry_point`: `CARRY_SPEED` 130 a turn for `CARRY_TICKS` 18, about 4.7 cells,
+  some 2 cells past the door; measured, rev/combat.md "Measured with blind occupants"), in a challenge
+  (`Approach::PulledOut`), the attacker charging at it by the door; set down, it waits for the charge. The fight
+  over: the attacker back onto the building from its door (`Unit::resume_after_fight`, so 16 more turns before its
+  next pull); the one pulled out stays outside, idle. An occupant that went out on its own to fight walks back in
+  once its fight is behind it (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`). An attacker
+  inside the building (walking in, hacking) is reached by its door (`GameMap::way_in`: the door first, then
+  straight in through that building's walls) and, challenged there, carried out the same way with the fight
+  outside, then goes back to the
+  building (rev/combat.md "Occupants defending their building"); one that goes for someone it sees from there
+  goes back to it too [ours: the original's kept order, not traced for this case]. The
+  people of a building at build stage 3 or 4 are thrown out together by the first piece it loses (below), which
+  is when they all fight by it. Empty: it
+  walks to a spot round the middle at the type's reach (`hack_reach`: huts, gate, boat and balloon huts 256; drum
+  tower, wall and guard post 32; temple and training huts 512; not in another building's walls, else the middle;
+  the shaman the middle itself) and hacks for 8 + a draw below 16 turns, adding its kind's `sabotage` (brave, spy
+  7; warrior 12; shaman 10; firewarrior 16) to the building's `wear` each turn; then to another such spot, and
+  again. Someone gone in meanwhile: back to the middle first [ours]. A prison has no door for it: it is attacked,
+  for good, from a spot `PRISON_REACH` (360) from its centre pushed out of its wall cells (`prison_spot`), on a
+  side drawn at random [exe], ours from the attacker's id (`prison_side`), its own side when nobody can stand there
+  [ours]. A unit standing in a building's walls walks
+  through that building's walls (out by wherever is nearest).
+- Who: brave, warrior, shaman and spy (`may_attack_building`; a spy alone sets it on fire instead, units.md
+  "Spies"); the firewarrior shoots from range ("Firebolts"); never a preacher (its attack on a building finds
+  nothing) nor the Angel of Death (never given the order).
 - The building (`Building::tend_wear`, every turn, `GameMap::tend_building_wear` after the fires): it shakes
   `SHAKE_TICKS` (6) after each blow; its wear fades by one every 4 turns; at its limit (`wear_limit`: 2000; walls
   and gates 16 000; the prison 22 000; a vault never) the wear drops by the limit and it loses a piece of wood
-  (`lose_a_piece`): damage smoke, a large building's people thrown out [which kinds are large: guess], no repairs
+  (`lose_a_piece`): damage smoke, everyone inside thrown out if its build stage was 3 or more before that
+  (`Building::build_stage`: 4 × wood in it / its cost, 4 when finished), no repairs
   for `REPAIR_DELAY` (1200 turns); with no wood left it is destroyed (its people thrown out) and leaves ashes.
-- Firewarrior bolts and Blast's own blast add wear too (`BLAST_DAMAGE_BLDG` 40 once per building the blast ever
+- A Firestorm fireball wears every building within 2 cells of where it lands by the same 40, on its first turn
+  (`PanickingBlast::wear`). Firewarrior bolts and Blast's own blast add wear too (`BLAST_DAMAGE_BLDG` 40 once per building the blast ever
   reaches, `firebolt::TARGET_DAMAGE` 100 when a bolt's own target is the building), feeding the same accumulator
   as hacking.
 - Not yet: enemies standing on a plan counting as its people, the flying faces of the partial explosion, the player
@@ -227,7 +243,8 @@ one removed any other way (a plan cancelled) leaves none.
 - Lava and earthquake ground share the same mark once they cool/fade (`lava::Lava::turn`, `WorldEvent::Scorch`):
   Volcano's flowing lava, its whole footprint in one shot once fading ends; Earthquake's static fissure, all its
   cells at once (they share one blend clock) once they drop below `GONE_BLEND`.
-- Not yet: the hover text over ashes; the long damage smoke at the ashes; the whirlwind's destruction.
+- The pointer resting on ashes shows a tooltip saying that nothing can be built there yet (`HoverTarget::Ashes`).
+- Not yet: the long damage smoke at the ashes; the whirlwind's destruction.
 
 ## Spotting
 `crate::spotting` ("Auto-attack" [exe]): people who see an enemy attack it on their own, before the attacks are
@@ -247,10 +264,16 @@ followed each turn (`GameMap::spot_enemies`).
   walking on an order or attacking, `sight_at_work`, its own cell (the order bytes, corrected 2026-12-15:
   rev/combat.md "Auto-attack"; a self-issued attack's flag would give it the full sight, not modelled [ours]);
   working (cutting, picking up, flattening, building, hammering, round a fire, praying), `sight_at_work` too;
-  stranded, breaking in or guarding the shaman, nothing; busy (fighting, panicking, thrown, casting, drowning,
-  entering, inside, dead), no look at all. Someone already attacking what it finds keeps its order.
+  guarding the shaman, its full sight round itself, any enemy person (rev/ui.md "Guard the shaman"), back to guarding
+  once the fight is behind it (`Unit::guard_after_fight`);
+  stranded or breaking in, nothing; busy (fighting, panicking, thrown, casting, drowning,
+  entering, inside, dead), no look at all; but idle in a hut (`GameMap::housed`), its full sight round where it
+  stands inside, enemy buildings and fights included as when idle, and a hit takes it out of the hut at once to
+  fight (rev/combat.md "Occupants defending their building"; the people of training, tower and vehicle huts stay
+  in [guess]).
+  Someone already attacking what it finds keeps its order.
 - The shaman's look [exe] (rev/combat.md "Auto-attack", `GameMap::priest_seen`): she never looks for an ordinary
-  fight. Only while attacking, every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not
+  fight. Only while attacking (at a building: between its hacking spots, never while she hacks, measured), every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not
   fighting, not listening, alive, visible, not allied, not a spy fooling her) in her square and, on a hit, drops her
   target and attacks it instead. She ignores ordinary enemies with this look, never preaches with it, and never
   looks when idle or walking; not during Armageddon, not as a ghost. Radius: her own cell (the computer's orders

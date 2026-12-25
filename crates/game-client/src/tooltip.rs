@@ -82,6 +82,8 @@ pub enum Target {
     Campfire(u32),
     /// A piece of wood on the ground, its index in `GameMap::wood`.
     Wood(usize),
+    /// A cell in ashes.
+    Ashes((i32, i32)),
 }
 
 /// One slot: its icon, the unit a click on it selects, and whether that unit is selected.
@@ -365,6 +367,9 @@ pub fn building_model(
         building: b.id,
         on: b.dismantling,
     });
+    if b.no_wood_nearby && map.hut_grow_target(b).is_some() {
+        model.lines.push("No wood nearby".into());
+    }
     model.bars.extend(map.hut_breed_target(b).map(|target| Bar {
         kind: BarKind::Birth,
         fill: (b.breed.min(target) as u32 * game_core::vault::FULL as u32 / target.max(1) as u32)
@@ -385,18 +390,14 @@ pub fn building_model(
         blocked: p.short,
         fine: Some((p.stored as u32, p.cost as u32)),
     }));
-    let wood_short = map
-        .wood_slots(holder)
-        .is_some_and(|w| w.filled < w.capacity);
-    model.bars.extend(map.launch_progress(i).map(|l| {
-        let (done, of) = l.progress();
-        Bar {
+    model
+        .bars
+        .extend(map.launch_progress(i).map(|(there, of)| Bar {
             kind: BarKind::Training,
-            fill: (done as u32 * game_core::vault::FULL as u32 / of.max(1) as u32) as u16,
-            blocked: wood_short,
+            fill: (there as u32 * game_core::vault::FULL as u32 / of.max(1) as u32) as u16,
+            blocked: false,
             fine: None,
-        }
-    }));
+        }));
     model
 }
 
@@ -553,6 +554,7 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
         Target::Swamp(id) => map.effects.contains(id),
         Target::Campfire(id) => map.campfires.iter().any(|f| f.id == id),
         Target::Wood(i) => i < map.wood.len(),
+        Target::Ashes(cell) => !map.ashes.buildable(cell),
     }
 }
 
@@ -575,6 +577,13 @@ fn model_of(
         Target::Swamp(id) => swamp_model(map, id),
         Target::Campfire(id) => campfire_model(map, id, selected),
         Target::Wood(_) => Some(wood_model()),
+        Target::Ashes(_) => Some(TooltipModel {
+            lines: vec![
+                "Scorched ground".to_string(),
+                "Nothing can be built here yet".to_string(),
+            ],
+            ..default()
+        }),
     }
 }
 
@@ -961,11 +970,16 @@ struct TooltipState {
     lost_at: Option<f32>,
 }
 
+/// The option that keeps every tooltip away, the world's and the panel's (the flyby's own still show).
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct TooltipsOff(pub bool);
+
 pub struct TooltipPlugin;
 
 impl Plugin for TooltipPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<IconImages>()
+            .init_resource::<TooltipsOff>()
             .init_resource::<ShownBars>()
             .add_systems(PreStartup, load_sprites)
             .add_systems(Startup, spawn_tooltip)
@@ -1013,9 +1027,11 @@ fn show_tooltip(
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
     map: Res<CurrentMap>,
-    (hovered, spell): (
+    (hovered, spell, sim_now, off): (
         Res<crate::hover::Hovered>,
         Res<crate::hud::spells::SelectedSpell>,
+        Res<crate::sim_time::SimNow>,
+        Res<TooltipsOff>,
     ),
     heights: Res<ModelHeights>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
@@ -1043,19 +1059,20 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps, fires, woods): (
+    (vehicles, curve, swamps, fires, woods, rig): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
         Query<(&crate::campfire::FireView, &GlobalTransform)>,
         Query<(&crate::wood::WoodView, &GlobalTransform)>,
+        Res<crate::camera::CameraRig>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
         return;
     };
     let now = time.elapsed_secs();
-    let target = match hovered.0.filter(|_| spell.0.is_none()) {
+    let target = match hovered.0.filter(|_| spell.0.is_none() && !off.0) {
         Some(crate::hover::HoverTarget::Building(id)) => Some(Target::Building(id)),
         Some(crate::hover::HoverTarget::Tree(i)) => Some(Target::Tree(i)),
         Some(crate::hover::HoverTarget::Totem(id)) => Some(Target::Totem(id)),
@@ -1063,6 +1080,7 @@ fn show_tooltip(
         Some(crate::hover::HoverTarget::Swamp(id)) => Some(Target::Swamp(id)),
         Some(crate::hover::HoverTarget::Campfire(id)) => Some(Target::Campfire(id)),
         Some(crate::hover::HoverTarget::Wood(i)) => Some(Target::Wood(i)),
+        Some(crate::hover::HoverTarget::Ashes(cell)) => Some(Target::Ashes(cell)),
         _ => None,
     }
     .filter(|&t| exists(&map.0, t));
@@ -1085,7 +1103,8 @@ fn show_tooltip(
     let rested = state.hovered_since.2 || now - state.hovered_since.1 >= crate::nature::HOVER_SECS;
     let lost_for = state.lost_at.map_or(0.0, |t| now - t);
     let before = state.shown;
-    state.shown = sticky(state.shown, target, rested, over, lost_for);
+    state.shown = crate::flyby::tooltip_now(&map.0, &sim_now)
+        .or_else(|| sticky(state.shown, target, rested, over, lost_for));
     state.revealed =
         (state.revealed && state.shown == before) || (clicked && state.shown == target);
     let model = state
@@ -1129,6 +1148,12 @@ fn show_tooltip(
                 let (_, gt) = woods.iter().find(|(v, _)| v.0 == i)?;
                 gt.translation() + Vec3::Y * crate::wood::TOOLTIP_HEIGHT
             }
+            Target::Ashes((x, z)) => crate::grounded::ground_point(
+                &map.0.terrain,
+                rig.focus,
+                &curve.0,
+                Vec2::new(x as f32 + 0.5, z as f32 + 0.5),
+            ),
         };
         cam.world_to_viewport(cam_t, top).ok()
     });
@@ -1876,17 +1901,11 @@ mod tests {
             vec![Icon::Wood, Icon::Wood, Icon::NoWood, Icon::NoWood],
             "2 of a boat's 4"
         );
-        assert!(model.bars.is_empty(), "no work yet");
-        let mut launch = game_core::vehicle::Launch::default();
-        launch.advance(game_core::vehicle::VehicleKind::Boat.crew());
-        map.buildings[hut].launch = Some(launch);
-        let bar = building_model(&map, hut, &[], false).bars[0];
         assert_eq!(
-            (bar.kind, bar.blocked),
-            (BarKind::Training, true),
-            "short of wood"
+            (model.bars[0].kind, model.bars[0].fill),
+            (BarKind::Training, game_core::vault::FULL / 2),
+            "half of it there"
         );
-        assert!(bar.fill > 0);
     }
 
     #[test]

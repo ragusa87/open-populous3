@@ -313,6 +313,7 @@ impl Plugin for CameraPlugin {
                 frame_new_map.run_if(resource_changed::<crate::world::LevelList>),
             )
             .add_systems(Update, sync_world_view.in_set(crate::menu::Gameplay))
+            .add_systems(Update, centre_right_of_panel)
             .add_systems(
                 Update,
                 zoom_in_at_click
@@ -335,6 +336,39 @@ impl Plugin for CameraPlugin {
                 )
                     .chain(),
             );
+    }
+}
+
+/// The ground view's projection centred in the window's part right of the side panel, on its full height (rev/camera.md
+/// "Landscape projection" [exe]: at 640 x 480 the centre is 50 px right of the screen's): a virtual image `panel` wider,
+/// of which the window shows the right part. None without a panel.
+pub fn panel_centred_view(panel: u32, window: UVec2) -> Option<bevy::camera::SubCameraView> {
+    (panel > 0 && window.x > 0 && window.y > 0).then(|| bevy::camera::SubCameraView {
+        full_size: UVec2::new(window.x + panel, window.y),
+        offset: Vec2::ZERO,
+        size: window,
+    })
+}
+
+/// Keeps the ground view centred right of the panel (`panel_centred_view`); the globe keeps its own placement.
+fn centre_right_of_panel(
+    panel: Res<crate::hud::PanelWidth>,
+    rig: Res<CameraRig>,
+    mut cams: Query<&mut Camera, With<GameCamera>>,
+) {
+    for mut cam in &mut cams {
+        let (Some(size), Some(scale)) = (cam.physical_target_size(), cam.target_scaling_factor())
+        else {
+            continue;
+        };
+        let wanted = if rig.in_globe() {
+            None
+        } else {
+            panel_centred_view((panel.0 * scale).round() as u32, size)
+        };
+        if cam.sub_camera_view != wanted {
+            cam.sub_camera_view = wanted;
+        }
     }
 }
 
@@ -1116,5 +1150,18 @@ mod tests {
         assert!(rig.in_globe() && rig.distance == globe_view(rig.fov).1 && rig.yaw == 0.0);
         rig.toggle_globe(true);
         assert_eq!((rig.distance, rig.yaw), (42.0, 2.0));
+    }
+
+    #[test]
+    fn the_ground_view_is_centred_right_of_the_panel() {
+        let v = panel_centred_view(100, UVec2::new(640, 480)).unwrap();
+        let centre_in_window = v.full_size.x as f32 / 2.0 - v.offset.x;
+        assert_eq!(
+            centre_in_window, 370.0,
+            "(100 + 640) / 2: 50 px right of the window's"
+        );
+        assert_eq!(v.size, UVec2::new(640, 480));
+        assert_eq!(v.full_size.y, 480, "the full height");
+        assert!(panel_centred_view(0, UVec2::new(640, 480)).is_none());
     }
 }

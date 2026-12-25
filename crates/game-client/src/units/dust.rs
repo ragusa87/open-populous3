@@ -1,4 +1,4 @@
-//! A puff of dust where a unit touches down after floating (teleport landing): the original
+//! A puff of dust where a unit touches down after floating (teleport landing) or a throw: the original
 //! blended dust cloud (`hfx0-0.dat` 1225-1239, through the alpha table) when allowed, else soft
 //! motes moving as `effects::DUST` (spreading around the feet, rising a little, growing, fading),
 //! facing the camera. Cosmetic only, on simulation time: born at the tick the touchdown was seen,
@@ -109,9 +109,37 @@ struct DustAssets {
     cloud: Vec<FrameAsset>,
 }
 
+/// Something else touched the ground at `at` (cells): a puff there.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct DustAt {
+    pub at: Vec2,
+    pub born: Tick,
+    pub look: Look,
+}
+
+/// What a puff is made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    #[default]
+    Dust,
+    /// Pale mist: a Ghost Army appearing, a ghost dying (our motes; the original cloud keeps its colours).
+    Mist,
+}
+
+impl Look {
+    /// What our motes' brown is lit by.
+    fn tint(self) -> LinearRgba {
+        match self {
+            Look::Dust => LinearRgba::WHITE,
+            Look::Mist => LinearRgba::rgb(1.0, 1.3, 2.2),
+        }
+    }
+}
+
 #[derive(Component)]
 struct Puff {
     born: Tick,
+    look: Look,
 }
 
 #[derive(Component)]
@@ -125,10 +153,12 @@ pub struct DustPlugin;
 
 impl Plugin for DustPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets)
+        app.add_message::<DustAt>()
+            .add_systems(Startup, load_assets)
             .add_systems(
                 Update,
-                spawn_puffs
+                (ghost_puffs, spawn_puffs)
+                    .chain()
                     .after(super::run_ticks)
                     .in_set(crate::menu::Gameplay),
             )
@@ -174,7 +204,68 @@ fn load_assets(
     });
 }
 
-/// A puff at each unit that touched down since the last frame.
+/// The puffs of a Ghost Army's cast [ours: fewer than the original's 81], and how far round the point (cells).
+const MIST_PUFFS: u32 = 20;
+const MIST_REACH: f32 = 1.5;
+
+/// Where the mist of the cast `id` puffs up, cells from its point: spread evenly over a disc.
+fn mist_spots(id: u32) -> impl Iterator<Item = Vec2> {
+    (0..MIST_PUFFS).map(move |k| {
+        let out = MIST_REACH * ((k as f32 + 0.5) / MIST_PUFFS as f32).sqrt();
+        Vec2::from_angle(id as f32 + k as f32 * 2.399_963) * out
+    })
+}
+
+/// Mist where a Ghost Army is cast, and where a ghost is gone (rev/spell-effects.md "Ghost Army mechanics").
+fn ghost_puffs(
+    map: Res<CurrentMap>,
+    clock: Res<super::SimClock>,
+    mut game: Local<u32>,
+    mut casts: Local<Vec<u32>>,
+    mut ghosts: Local<Vec<(game_core::unit::UnitId, Vec2)>>,
+    mut puffs: MessageWriter<DustAt>,
+) {
+    let map = &map.0;
+    let new_game = std::mem::replace(&mut *game, clock.game) != clock.game;
+    let mut mist = |at: Vec2| {
+        puffs.write(DustAt {
+            at,
+            born: map.now,
+            look: Look::Mist,
+        });
+    };
+    let now: Vec<(u32, Vec2)> = map
+        .effects
+        .entries()
+        .filter(|(_, e)| matches!(e.kind, game_core::effect::EffectKind::GhostArmy(_)))
+        .map(|(id, e)| {
+            let at = Vec2::new(e.x as f32, e.z as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
+            (id.raw(), at)
+        })
+        .collect();
+    let there: Vec<_> = map
+        .units
+        .iter()
+        .filter(|u| u.statuses.ghost && u.is_alive())
+        .map(|u| (u.id, clock.cell_pos(u)))
+        .collect();
+    if !new_game {
+        for (id, at) in now.iter().filter(|(id, _)| !casts.contains(id)) {
+            mist_spots(*id).for_each(|spot| mist(*at + spot));
+        }
+        // An Armageddon wipes them all at once, unseen under its flash.
+        for (_, at) in ghosts
+            .iter()
+            .filter(|(id, _)| map.armageddon().is_none() && !there.iter().any(|t| t.0 == *id))
+        {
+            mist(*at);
+        }
+    }
+    *casts = now.into_iter().map(|(id, _)| id).collect();
+    *ghosts = there;
+}
+
+/// A puff at each unit that touched down since the last frame, and where asked (`DustAt`).
 fn spawn_puffs(
     mut commands: Commands,
     map: Res<CurrentMap>,
@@ -182,15 +273,23 @@ fn spawn_puffs(
     assets: Res<DustAssets>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut was_landing: Local<Vec<bool>>,
+    mut asked: MessageReader<DustAt>,
 ) {
     let actions: Vec<Action> = map.0.units.iter().map(|u| u.action).collect();
+    let thrown = |i: usize| actions[i] == Action::Tumbling && map.0.units[i].motion.airborne();
+    let mut puffs: Vec<DustAt> = asked.read().copied().collect();
     for (i, down) in touchdowns(&was_landing, &actions).into_iter().enumerate() {
-        if !down {
-            continue;
+        if down && !thrown(i) {
+            puffs.push(DustAt {
+                at: clock.cell_pos(&map.0.units[i]),
+                born: map.0.now,
+                look: Look::Dust,
+            });
         }
-        let at = clock.cell_pos(&map.0.units[i]);
+    }
+    for DustAt { at, born, look } in puffs {
         let puff = (
-            Puff { born: map.0.now },
+            Puff { born, look },
             Grounded { at, half: 0.0 },
             Transform::default(),
             Visibility::Hidden,
@@ -224,7 +323,8 @@ fn spawn_puffs(
     }
     *was_landing = actions
         .iter()
-        .map(|a| matches!(a, Action::Landing))
+        .enumerate()
+        .map(|(i, a)| matches!(a, Action::Landing) || thrown(i))
         .collect();
 }
 
@@ -303,7 +403,7 @@ fn animate_puffs(
             mt.translation = facing.inverse() * (pull + pose.offset * scale);
             mt.scale = Vec3::splat(pose.size * scale);
             if let Some(mut mat) = mats.get_mut(&material.0) {
-                mat.base_color = Color::srgba(1.0, 1.0, 1.0, pose.opacity);
+                mat.base_color = puff.look.tint().with_alpha(pose.opacity).into();
             }
         }
     }
@@ -320,6 +420,15 @@ mod tests {
         assert_eq!(cloud_frame(LIFE, 15), 14);
         assert_eq!(cloud_frame(LIFE * 2.0, 15), 14);
         assert_eq!(cloud_frame(0.3, 0), 0);
+    }
+
+    #[test]
+    fn the_mist_covers_a_disc_round_the_cast() {
+        let spots: Vec<Vec2> = mist_spots(7).collect();
+        assert_eq!(spots.len(), MIST_PUFFS as usize);
+        assert!(spots.iter().all(|s| s.length() <= MIST_REACH));
+        let middle = spots.iter().sum::<Vec2>() / spots.len() as f32;
+        assert!(middle.length() < 0.3, "all round: {middle}");
     }
 
     #[test]

@@ -354,6 +354,7 @@ impl Melee {
                 amount: hit,
                 kind: DamageKind::Melee,
                 from: Some(a.owner),
+                by: Some(a.id),
             });
             lost.push((t.id, hit));
             if blow != Blow::Clean {
@@ -368,6 +369,7 @@ impl Melee {
                     amount: back,
                     kind: DamageKind::Melee,
                     from: Some(t.owner),
+                    by: Some(t.id),
                 });
                 lost.push((a.id, back));
             }
@@ -413,8 +415,14 @@ impl GameMap {
         melee.relocate(self);
         let ring = ring_place(melee.at, melee.angle, 2, 0);
         let id = self.new_id_of();
-        let at = melee.at;
+        let (at, tribes) = (melee.at, melee.tribes);
         self.coordinators.melees.insert(id, melee);
+        self.alert_battle(
+            crate::message::MessageKind::BattleAlert,
+            at,
+            tribes.0,
+            tribes.1,
+        );
         for (unit, place) in [(attacker, ring), (target, at)] {
             if let Some(u) = self.unit_mut(unit) {
                 u.join(Action::Melee {
@@ -1046,11 +1054,7 @@ mod tests {
                 attacker.z.wrapping_sub((dz / 8) as u16),
             )
         };
-        map.apply(&Command::Cast {
-            player: TribeId::Blue,
-            spell: crate::spell::Spell::Blast { at: blast_at },
-        });
-        map.run(crate::unit::CAST_RELEASE);
+        map.release(TribeId::Blue, crate::spell::Spell::Blast { at: blast_at });
         until(&mut map, 300, |m| {
             !matches!(
                 m.unit(attacker).unwrap().action,
@@ -1115,6 +1119,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at: blast_at },
+            on: None,
         });
         map.run(crate::unit::CAST_RELEASE);
         // The fireball still has to fly in (blast.rs "From cast to effect") before it throws her: wait for that

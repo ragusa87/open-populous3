@@ -21,6 +21,10 @@ arrival:    if record +0x2F (burn, blast, lightning, whirlwind, insects) and the
             enemy: the shot is deflected to a random point 8 cells away, owned by the shield's tribe; repeat
             else: spawn each effect of record +0x28..+0x2C at the target, delete the spell unit
 ```
+- Homing (record +0x1B bit 0x40, read from the exe 2026-12-23): burn, blast, lightning, whirlwind, insect plague,
+  invisibility, hypnotism, ghost army, convert wild, shield, bloodlust. Never homing (the shot keeps the cast
+  point): firestorm, erosion, swamp, land bridge, angel of death, earthquake, flatten, volcano, armageddon,
+  teleport.
 - Nothing appears directly at the target: every spell flies first. Without a shaman the spell fizzles (a debug
   tribe flag instead drops record +0x26 from the tribe's base).
 - Whirlwind and land bridge also receive the caster position (land bridge is created at the caster, aimed at the
@@ -31,14 +35,30 @@ arrival:    if record +0x2F (burn, blast, lightning, whirlwind, insects) and the
 interpolated linearly to the next band; `ALT_BAND_0..7_SPELL_INCR` is 80, 90, ..., 150 % (file; exe all 100 %).
 A shaman in a finished drum tower gets +1/3. The range is checked by the UI and the shaman's walk-to-cast state,
 not again when the command is executed.
-- Height: the caster's own z (on the ground, the terrain under her, split along each cell's own diagonal).
+- Height: the caster's own z (on the ground, the terrain under her, split along each cell's own diagonal; aboard,
+  her vehicle's z + her seat's height, 60 in a balloon, 48 in a boat: rev/vehicles.md "Vehicle huts: crew and wood trips").
 - The band percents are kept as percent × 256 / 100, truncated (204, 230, 256, 281, 307, 332, 358, 384), and
   `range = pct × SP_W_RANGE >> 8`: band 4 is 119.9 %, not 120 %. Under 0.5 % short, never more.
 - Distance: horizontal, wrapping, a true square root, from the shaman to the target point.
 - Target point: the hovered unit's exact position when the cursor is on a unit, else the exact ground point
   under the cursor (not snapped to a cell). With something highlighted, its own position and cell replace the
   ground point and cell under the cursor (the ground seen behind a sprite is never the target): a hovered
-  building gives its door point, an own person inside a building or vehicle gives that building or vehicle.
+  building is itself the target, an own person inside a building or vehicle gives that building or vehicle.
+- A hovered building (corrected 2026-12-23: never its door point). The hover's highlight point is the shape's
+  interior walk-in point (0x404420, objects/shapes.dat bytes +4/+5: the footprint's middle), but the cast
+  (ui_cmd 0x6A, 0x4AC26E) carries the building's id (spell +0x6A, shot +0x98) and aims at its own position
+  (`+0x3D`, inside its anchor cell, always a footprint cell); a homing spell (record +0x1B bit 0x40: burn,
+  blast, lightning, whirlwind, insect plague, invisibility, hypnotise, ghost army, convert wild, shield,
+  bloodlust) re-reads it every turn (0x4C1D61, shot 0x4BAE35), the others keep the cast point, the same position.
+  The range is measured to that point.
+- Lightning on a building (0x511B04): its strike reads the building id stamped on the target point's map cell
+  (cell +8, low 10 bits) and, for a class-2 unit, ignites it (0x408CB0: nothing for a fireproof type, building
+  type +0x4A bit 0x1, the vault and the prison only; nothing if already burning; the attacker's tribe kept). No
+  tribe test: an own or allied building burns too. No radius: a strike on the bare door cell (outside the
+  footprint, not stamped) burns nothing. Measured 2026-12-23 (pop3-rev `docs/cheat.md` "Hut with 3 people inside,
+  live"): the HUD takes a hovered enemy hut as Lightning's target (the cursor shows the spell badge); the shaman
+  in her cast pose (person state 22) at turn 0, the hut burning (building state 4) at turn 8, its 4 people out by
+  turn 15, the hut down to a plan (state 1) at turn 134. Not checked: whether a plan's cells carry its id.
 - Tutorial Blast step, measured live: from the script's marker on the ridge the range is 7.43 cells and the
   second-to-last brave is 7.81 cells away, so the original is out of range too. Clicking the brave makes the
   shaman walk to cast; walking down the ridge loses distance faster than range, so she is in range about one cell
@@ -59,6 +79,16 @@ not again when the command is executed.
   for 3 turns on a low arc (height 174, 230, 172, 0), 2.56 cells in all; person state 17 in flight, 3 four turns
   after the hit.
 - Clicking a unit aims at the unit's own position (its feet), never at the ground seen behind its sprite.
+- **When a click is "on" a person** (traced 2026-12-23, `draw_polygons` person path 0x4697BB-0x46986D): there is no
+  world distance at all. Each frame, while drawing, every person sprite whose on-screen rectangle holds the cursor
+  becomes the hovered thing (`0x87CAC2`, its box kept at `0x87CAC4..0x87CACA`), each later one overwriting the
+  earlier, so the last drawn wins (the frontmost, given the far-to-near draw order, unverified). The rectangle is
+  the frame as drawn: its drawn width centred on the sprite's screen anchor, its drawn height up from it, so it
+  scales with the zoom and the sprite's own size; a person not drawn (fog, an invisible enemy) cannot be hovered.
+  Not hoverable this way: a person on a finished drum tower's platform (`0x4DE610`: own `+0xE` bit 0x80 and its
+  cell's building a tower in state 2), and one whose `+0x35` bit 0x80 is clear (role not traced). In a mode flagged
+  by `0x89C663` bit 0x40 only the person already hovered is re-confirmed (role not traced). The cast then carries
+  that person as its target (`0x46E250`: the target point is its position) and a homing shot follows it.
 
 ### Walk-to-cast (person state 38) and move arrival [exe, measured]
 Traced 2026-12-08, checked against the tutorial run.

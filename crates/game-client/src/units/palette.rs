@@ -203,7 +203,7 @@ pub fn palettize(tribes: &[TribeArt]) -> Vec<IndexedArt> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::art::{DIRS, Pose, generated_art};
+    use crate::units::art::{Pose, generated_art};
     use game_core::unit::UnitKind;
 
     fn expand(f: &IndexedFrame, table: &[[u8; 4]]) -> Vec<u8> {
@@ -212,14 +212,10 @@ mod tests {
 
     fn see_through_as_zero(f: &Frame) -> Vec<u8> {
         f.rgba
-            .chunks_exact(4)
-            .flat_map(|p| {
-                if p[3] == 0 {
-                    RGBA_NONE
-                } else {
-                    p.try_into().unwrap()
-                }
-            })
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| if p[3] == 0 { RGBA_NONE } else { *p })
             .collect()
     }
 
@@ -250,11 +246,8 @@ mod tests {
             for (tribe, table) in &shared.tables {
                 assert_eq!(table[TRANSPARENT as usize], RGBA_NONE);
                 for &pose in &Pose::ALL {
-                    for dir in 0..DIRS {
-                        for (ix, f) in shared.poses[pose as usize][dir]
-                            .iter()
-                            .zip(tribes[*tribe].frames(pose, dir))
-                        {
+                    for (dir, frames) in shared.poses[pose as usize].iter().enumerate() {
+                        for (ix, f) in frames.iter().zip(tribes[*tribe].frames(pose, dir)) {
                             assert_eq!(
                                 expand(ix, table),
                                 see_through_as_zero(f),

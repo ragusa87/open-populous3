@@ -116,11 +116,14 @@ pub const SPIRIT_CLIMB_RATE: i32 = 40;
 pub const CHOP_TICKS: Ticks = Ticks::new(20);
 /// Picking up a piece of wood lying on the ground: the original's `CHOP_TIME` at a wood pile.
 pub const PICK_TICKS: Ticks = Ticks::new(3);
-/// With nothing more to do, a brave holds his piece of wood this long before putting it down.
-pub const HOLD_TICKS: Ticks = Ticks::secs(3);
-/// A brave's jump flattening one height point of a building site.
-pub const JUMP_TICKS: Ticks = Ticks::millis(800);
-/// A brave building one piece of wood into a building (a guess).
+/// With nothing more to do, a brave holds his piece of wood this long before putting it down
+/// (rev/combat.md "Pre-fight waits, settling and juggling" [exe]).
+pub const HOLD_TICKS: Ticks = Ticks::new(10);
+/// A brave's jump flattening one height point of a building site: 3 turns' wait, a 4-turn jump, the pull on the
+/// next turn; the shaman's and a wood carrier's 6 turns' wait and a one-turn hop come to the same 8 (rev/buildings.md
+/// "Flattening jobs, levelling and plans" [exe]).
+pub const JUMP_TICKS: Ticks = Ticks::new(3 + 4 + 1);
+/// A brave taking one piece of wood out of a building (a guess).
 pub const BUILD_TICKS: Ticks = Ticks::secs(5);
 /// A camp fire's guard stands once this near its ring point, world units per axis (rev/orders.md "Guard posts (the
 /// camp fire)": guards arrive within 12; their walk back at 6 units off is folded into it [ours]).
@@ -133,28 +136,26 @@ pub const PANIC_TICKS: Ticks = Ticks::new(64);
 /// The panic run's speed, world units per tick on flat ground (rev/people.md "Walking speeds": 110).
 pub const PANIC_SPEED: i32 = 110;
 /// Length of a panic heading (`panic_heading`), world units: beyond a step, so a step never reaches its end.
-const PANIC_REACH: i32 = 1024;
+pub(crate) const PANIC_REACH: i32 = 1024;
 /// On fire (rev/fire.md "Volcano lava flow", person state 31): the run's length in turns, confirmed.
 pub const BURN_TICKS: Ticks = Ticks::new(70);
 /// On fire: lost a turn is its own max health divided by this, confirmed.
 pub const BURN_DIVISOR: u16 = 32;
+/// How long someone struck by lightning still flies about before falling dead (rev/fire.md "Lightning, from cast
+/// to corpse", measured).
+pub const STRUCK_TICKS: Ticks = Ticks::new(17);
+/// Someone on fire turns to a fresh random heading this often.
+pub const BURN_TURN: u32 = 8;
+/// A trail (`Unit::trail`) has embers in its smoke while it has more than this many turns left, and what someone on
+/// fire keeps it at: smoke alone.
+pub const TRAIL_EMBERS: u8 = 8;
+pub const BURNING_TRAIL: u8 = 4;
 
 /// A thrown unit landing this fast or faster (vertical speed, down negative) is hurt `FALL_DAMAGE`, never on the sea
 /// (rev/people.md "Person physics": "Blown, landing").
 pub const HARD_LANDING: i16 = -200;
 /// `FALL_OUT_OF_WW_DAMAGE` [exe, measured]: not in `constant.dat`, so no balance entry.
 pub const FALL_DAMAGE: u16 = 700;
-
-/// What a hard landing at vertical speed `speed` costs: `FALL_DAMAGE` (measured on blown landings); out of a
-/// whirlwind, `FALL_DAMAGE` per `HARD_LANDING` of speed, so a brave thrown from the top of the funnel dies and a
-/// warrior survives (`[ours]`, reported, not traced: the trace has one flat amount, docs/todo whirlwind).
-pub fn fall_damage(speed: i16, out_of_whirlwind: bool) -> u16 {
-    if !out_of_whirlwind {
-        return FALL_DAMAGE;
-    }
-    (FALL_DAMAGE as i32 * speed as i32 / HARD_LANDING as i32)
-        .clamp(FALL_DAMAGE as i32, u16::MAX as i32) as u16
-}
 
 /// Ground recovery (`Action::Settling`, rev/combat.md "Tumbling and ground recovery"): each wait round is
 /// `4..=31` turns [exe, measured], rolled off the shared LCG there.
@@ -308,6 +309,12 @@ pub enum Action {
         door: Option<(u16, u16)>,
         left: Countdown,
     },
+    /// Running off a guard post's cell as it is placed (rev/orders.md "Guard posts (the camp fire)"): straight along
+    /// `heading` (1024ths) at its walk speed until `left` runs out or a step is refused, then idle where it stands.
+    Scattering {
+        heading: (i16, i16),
+        left: Countdown,
+    },
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
     /// inside: no orders until `left` runs out.
     Panicking {
@@ -351,6 +358,9 @@ pub enum Action {
         point: u8,
         #[serde(default)]
         stepping: bool,
+        /// Its point now, handed out by the post's ring (`GameMap::tend_guard_rings`); before that, `ring_point`.
+        #[serde(default)]
+        spot: Option<(u16, u16)>,
     },
     /// A wildman eating beside a tree, or (`drink`) drinking at the shore (rev/people.md "Wildmen"), `left`
     /// ticks before it wanders off again.
@@ -440,17 +450,21 @@ pub enum Action {
         stage: crate::arson::Stage,
         left: Countdown,
     },
-    /// Hacking at the building `building` (wreck.rs), `left` turns to go; first at its door.
+    /// Hacking at the building `building` (wreck.rs), `left` turns to go; `evicting`: in its middle, without damage,
+    /// before pulling one of its people out.
     Hacking {
         building: crate::building::BuildingId,
         left: Countdown,
-        at_door: bool,
+        evicting: bool,
     },
-    /// An attacker walking in by the door of the enemy `building`, or round inside it, straight to the spot `to` it
-    /// hacks at next (wreck.rs): its walls do not stop it, and it is not one of its people.
+    /// An attacker walking in by the door of the enemy `building` to its middle (`to_middle`), or round inside it,
+    /// straight to the spot `to` it hacks at next (wreck.rs): its walls do not stop it, and it is not one of its
+    /// people.
     BreakingIn {
         building: crate::building::BuildingId,
         to: (u16, u16),
+        #[serde(default)]
+        to_middle: bool,
     },
     /// Waiting in the queue of the training unit `building` (training.rs), standing at or walking to its spot `at`.
     Queuing {
@@ -487,12 +501,6 @@ pub enum Action {
         victim: UnitId,
         left: Countdown,
     },
-    /// An Angel of Death trading blows with the rival angel `rival` by health alone (angel_of_death.rs): closes in
-    /// and clashes once in range, unless still reeling from losing the last clash (`stagger`).
-    Fighting {
-        rival: UnitId,
-        stagger: Countdown,
-    },
     /// Grabbed by the Angel of Death `by`: no orders, no movement of its own, until released to die.
     Grabbed {
         by: UnitId,
@@ -515,6 +523,7 @@ impl Action {
         match self {
             Action::Idle => "Idle",
             Action::Walking { .. } => "Walking",
+            Action::Scattering { .. } => "Walking",
             Action::Stranded { .. } => "Stranded",
             Action::Worshipping { .. } => "Worshipping",
             Action::Casting { .. } => "Casting",
@@ -552,7 +561,7 @@ impl Action {
                 "Attacking"
             }
             Action::Arson { .. } => "Setting fire",
-            Action::Hunting | Action::Closing { .. } | Action::Fighting { .. } => "Hunting",
+            Action::Hunting | Action::Closing { .. } => "Hunting",
             Action::Carrying { .. } => "Carrying",
             Action::Grabbed { .. } => "Captured",
             Action::Whirled { .. } => "Whirled",
@@ -639,7 +648,6 @@ impl Action {
                 | Action::Hunting
                 | Action::Closing { .. }
                 | Action::Carrying { .. }
-                | Action::Fighting { .. }
                 | Action::Grabbed { .. }
                 | Action::Whirled { .. }
         )
@@ -747,9 +755,10 @@ pub enum UnitEvent {
     AtDoor {
         building: BuildingId,
     },
-    /// Her cast jump let `spell` go: the caller makes it take effect.
+    /// Her cast jump let `spell` go, cast on the person `on` if any: the caller makes it fly (`GameMap::launch`).
     Released {
         spell: Spell,
+        on: Option<UnitId>,
     },
     /// Next to the vehicle `vehicle` (id): the caller seats her if she may get on.
     AtVehicle {
@@ -766,7 +775,7 @@ pub enum UnitEvent {
     FireSitePillar {
         slot: u8,
     },
-    /// Thrown, it hit the ground hard (`HARD_LANDING`): the caller hurts it `damage` (`fall_damage`).
+    /// Thrown, it hit the ground hard (`HARD_LANDING`): the caller hurts it `damage`.
     HardLanding {
         damage: u16,
     },
@@ -798,6 +807,11 @@ pub struct Unit {
     pub reload: u8,
     /// Pieces of wood carried (braves, 0 or 1).
     pub carrying: u8,
+    /// The way round an obstacle a panicking run is on, for as long (`run_in_panic`), and its blocked steps.
+    #[serde(default)]
+    detour: Option<((i16, i16), Countdown)>,
+    #[serde(default)]
+    detours: crate::steer::Detours,
     /// Waypoints left on the way to `Walking::to`, next one last.
     route: Vec<(u16, u16)>,
     /// Whether `route` was planned for the current walk; false: plan on the next tick. A ground change does not
@@ -816,6 +830,9 @@ pub struct Unit {
     /// A wildman looks for a shore again from this tick (`wildman::shore_rest`).
     #[serde(default)]
     pub(crate) shore_rest_until: Tick,
+    /// A wildman's stroll, its walk then its stand, ends at this tick (`wildman::stroll`).
+    #[serde(default)]
+    pub(crate) stroll_until: Tick,
     /// The tree (position) she is walking to, to cut it once there.
     to_tree: Option<(u16, u16)>,
     /// The piece of wood (position) she is walking to, to pick it up once there.
@@ -839,6 +856,10 @@ pub struct Unit {
     /// The building (its corner) it was pulled out of to fight at the door (wreck.rs): it goes back in once the
     /// fight is behind it, unless it dies, changes tribe or drops its plans first.
     return_home: Option<(u16, u16)>,
+    /// A guard gone to fight an enemy it saw: it guards the shaman again once the fight is behind it, unless it is
+    /// given another order, dies or drops its plans first.
+    #[serde(default)]
+    guard_after: bool,
     /// Where it was walking when panic, fire or the sea cut in (`interrupt`): it walks on there once that is over
     /// (`go_idle`), as the original never clears a unit's orders on those (units.md "Interrupted, not forgotten").
     resume_walk: Option<(u16, u16)>,
@@ -865,6 +886,8 @@ pub struct Unit {
     kneel: Option<crate::kneel::Kneel>,
     /// The building (id) this brave is assigned to, `Order::Build`.
     pub work: Option<BuildingId>,
+    /// How far it has come with gathering at a plan it works on.
+    pub gather: crate::work::Gather,
     /// The building the unit is in: it walks out by its door before going anywhere.
     pub inside: Option<Inside>,
     /// The vehicle carrying it (`crate::vehicle`): it stands where the vehicle is and goes nowhere on its own.
@@ -872,8 +895,13 @@ pub struct Unit {
     /// An Angel of Death's own state, its flight, kills and remaining life: `None` for everyone else, always
     /// `Some` for one (`GameMap::tend_angels_of_death`, `angel_of_death.rs`).
     pub angel: Option<crate::angel_of_death::Angel>,
-    /// Thrown out of a whirlwind and not landed yet: its landing hurts by its speed (`fall_damage`).
-    pub out_of_whirlwind: bool,
+    /// Turns it still trails smoke, with embers while above `TRAIL_EMBERS` (rev/spells.md "Blast push and flight"),
+    /// only seen.
+    #[serde(default)]
+    pub trail: u8,
+    /// Struck by lightning, it falls dead when this ends (`strike`).
+    #[serde(default)]
+    struck: Option<Countdown>,
     /// Pushed by a simple blast this turn (`blast_pushed`): this turn's move is two steps ("Blast push and flight").
     blast_pushed: bool,
     /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
@@ -885,6 +913,18 @@ pub struct Unit {
     /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
     /// then (client).
     pub converted: Option<Tick>,
+    /// A new convert (the Convert spell's wildman, a sermon's convert): brought home by its computer tribe's task 5,
+    /// or gone after `ai_converts::FRESH_IDLE` idle turns (`GameMap::tend_converts`).
+    #[serde(default)]
+    pub fresh: bool,
+    /// When a hut bred it, and that hut's door point: a star shines there (rev/buildings.md "Breeding", client).
+    #[serde(default)]
+    pub bred: Option<(Tick, (u16, u16))>,
+    /// The person her cast is on (`GameMap::cast_on`): the spell's shot follows it.
+    cast_on: Option<UnitId>,
+    /// An attack it holds aboard a vehicle, which takes it there (`GameMap::tend_riders`).
+    #[serde(default)]
+    pub riding_to: Option<Target>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
     steer: Option<crate::steer::Steer>,
     /// How its formation moves it this turn, given just before (`WorldEvent::Led`, formation.rs) and used up by
@@ -937,11 +977,16 @@ impl Unit {
             health: Health::full(kind.max_health()),
             speed: kind.default_speed(),
             hurt: Hurt::default(),
-            out_of_whirlwind: false,
+            trail: 0,
+            struck: None,
             blast_pushed: false,
             ordered_move: false,
             brisk: 0,
             converted: None,
+            fresh: false,
+            bred: None,
+            cast_on: None,
+            riding_to: None,
             steer: None,
             lead: None,
             lead_refused: false,
@@ -952,6 +997,8 @@ impl Unit {
             statuses: Statuses::default(),
             action: Action::Idle,
             carrying: 0,
+            detour: None,
+            detours: crate::steer::Detours::default(),
             reload: 0,
             route: Vec::new(),
             planned: false,
@@ -961,6 +1008,7 @@ impl Unit {
             to_graze: None,
             tree_rest_until: Tick::ZERO,
             shore_rest_until: Tick::ZERO,
+            stroll_until: Tick::ZERO,
             to_tree: None,
             to_wood: None,
             to_house: None,
@@ -970,6 +1018,7 @@ impl Unit {
             arson: None,
             resume_attack: None,
             return_home: None,
+            guard_after: false,
             resume_walk: None,
             patrol: crate::patrol::PatrolQueue::default(),
             idle_ticks: 0,
@@ -979,6 +1028,7 @@ impl Unit {
             kneel: None,
             shuffle: None,
             work: None,
+            gather: Default::default(),
             inside: None,
             aboard: None,
             angel: None,
@@ -1161,14 +1211,24 @@ impl Unit {
         self.action = Action::Landing;
     }
 
-    /// Her cast jump, releasing `spell` `CAST_RELEASE` into it (`UnitEvent::Released`); whether she took it.
-    /// Ignored while drowning, dying or dead; another order before the release cancels it.
-    pub fn cast_spell(&mut self, spell: Spell) -> bool {
+    /// The person her coming cast is on, kept while she walks into range.
+    pub(crate) fn aim_on(&mut self, on: Option<UnitId>) {
+        self.cast_on = on;
+    }
+
+    pub(crate) fn aimed_on(&self) -> Option<UnitId> {
+        self.cast_on
+    }
+
+    /// Her cast jump, releasing `spell`, cast on the person `on` if any, `CAST_RELEASE` into it
+    /// (`UnitEvent::Released`); whether she took it. Ignored while drowning, dying or dead; another order before the
+    /// release cancels it.
+    pub fn cast_spell(&mut self, spell: Spell, on: Option<UnitId>) -> bool {
         if !self.takes_orders() {
             return false;
         }
         self.order(Order::Cast);
-        self.spell = Some(spell);
+        (self.spell, self.cast_on) = (Some(spell), on);
         true
     }
 
@@ -1184,8 +1244,8 @@ impl Unit {
         true
     }
 
-    /// Aboard a vehicle that carries her towards where `spell` is aimed, she casts it once within range
-    /// (`GameMap::cast_when_in_range`); whether she took it. Another order on the way cancels it.
+    /// Aboard a vehicle, she casts `spell` once it has been brought within range (`GameMap::cast_when_in_range`);
+    /// whether she took it.
     pub fn ride_to_cast(&mut self, spell: Spell) -> bool {
         if !self.takes_orders() || self.aboard.is_none() {
             return false;
@@ -1211,8 +1271,21 @@ impl Unit {
 
     /// The spell she is walking into range to cast, if any.
     pub fn walking_to_cast(&self) -> Option<Spell> {
+        let uncast = self.steer.is_some_and(|s| s.uncast.is_some());
         self.spell
-            .filter(|_| !matches!(self.action, Action::Casting { .. }))
+            .filter(|_| !uncast && !matches!(self.action, Action::Casting { .. }))
+    }
+
+    /// In range on her walk to cast, but with no charge left: she walks on towards the target `UNCAST_TURNS` more,
+    /// then stops and forgets the spell (rev/spells.md "Walk-to-cast (person state 38) and move arrival").
+    pub fn walk_on_uncast(&mut self) {
+        let Some(to) = self.spell.and_then(|s| s.aim_point()) else {
+            return;
+        };
+        let mut steer = crate::steer::Steer::new((self.x, self.z), to, self.speed);
+        steer.uncast = Some(crate::steer::UNCAST_TURNS);
+        self.steer = Some(steer);
+        self.action = Action::Walking { to };
     }
 
     /// Where the current cast jump takes her, if anywhere.
@@ -1236,6 +1309,7 @@ impl Unit {
         }
         self.queue.clear();
         self.patrol.clear();
+        self.guard_after = false;
         self.start(order);
         self.note_ordered(&order);
     }
@@ -1298,6 +1372,7 @@ impl Unit {
         if self.shore_rest_until.since(until) < 0 {
             self.shore_rest_until = until;
         }
+        self.stroll_until = until;
     }
 
     /// The walk to eat or drink it is on, if any.
@@ -1398,6 +1473,14 @@ impl Unit {
         }
     }
 
+    /// Of a vehicle hut's crew, come to the hut and with nothing to do: milling about outside or still inside.
+    pub(crate) fn idle_in_crew(&self) -> bool {
+        self.carrying == 0
+            && self.fetching().is_none()
+            && (self.is_free() || matches!(self.action, Action::Walking { .. }))
+            && (self.inside.is_some() || self.gather != crate::work::Gather::New)
+    }
+
     /// Idle, or only holding a piece of wood before putting it down: free for the next order.
     pub fn is_free(&self) -> bool {
         matches!(
@@ -1453,6 +1536,11 @@ impl Unit {
         if self.is_alive() {
             self.queue = vec![order];
         }
+    }
+
+    /// The chained orders of someone it stands in for (a trainee's, given to the specialist made of it).
+    pub(crate) fn take_chain_of(&mut self, other: &Unit) {
+        self.queue = other.queue.clone();
     }
 
     /// Takes the next chained order, if any.
@@ -1520,6 +1608,13 @@ impl Unit {
         ground: &impl Ground,
         site: Option<&ReincarnationSite>,
     ) -> Option<UnitEvent> {
+        if let Some(left) = &mut self.struck
+            && left.tick()
+        {
+            self.struck = None;
+            self.die(true);
+            return Some(UnitEvent::Died);
+        }
         let lead = self
             .lead
             .take()
@@ -1581,6 +1676,7 @@ impl Unit {
         // never subject to gravity or a touchdown - it has its own, simpler, ungoverned rise in its own branch
         // below instead of going through the general physics step meant for a thrown or falling person.
         let blast_pushed = std::mem::take(&mut self.blast_pushed);
+        self.trail = self.trail.saturating_sub(1);
         let blown_on_ground = self.sliding();
         self.slide_if_steep(ground.terrain());
         if self.motion.airborne()
@@ -1593,8 +1689,21 @@ impl Unit {
             } else {
                 physics::step
             };
-            let touchdown;
-            ((self.x, self.z), self.motion, touchdown) = step((self.x, self.z), self.motion, below);
+            let (from, before) = ((self.x, self.z), self.motion.velocity);
+            let mut touchdown;
+            ((self.x, self.z), self.motion, touchdown) = step(from, self.motion, below);
+            let bounced = physics::bounce(from, (self.x, self.z), (before.x, before.z), |c| {
+                ground.walled(c)
+            });
+            if let Some((free, (x, z))) = bounced {
+                let turned = |now: i16, sign: i16| now.abs() * sign.signum();
+                (self.x, self.z) = free;
+                let v = &mut self.motion.velocity;
+                (v.x, v.z) = (turned(v.x, x), turned(v.z, z));
+                if let Some(t) = &mut touchdown {
+                    t.slide = (turned(t.slide.0, x), turned(t.slide.1, z));
+                }
+            }
             if let Some(touchdown) = touchdown
                 && let Some(event) = self.touch_down(ground, touchdown)
             {
@@ -1610,7 +1719,17 @@ impl Unit {
                 self.motion.velocity,
                 self.speed,
             );
+            let v = self.motion.velocity;
+            let bounced = physics::bounce((self.x, self.z), at, (v.x, v.z), |c| ground.walled(c));
+            let (dx, dz) = (torus_delta(self.x, at.0), torus_delta(self.z, at.1));
+            if (dx, dz) != (0, 0) {
+                self.facing = octant(dx, dz);
+            }
             (self.x, self.z) = at;
+            if let Some((free, (x, z))) = bounced {
+                (self.x, self.z) = free;
+                self.motion.velocity = Velocity::new(x, 0, z);
+            }
         }
         if self.aboard.is_some()
             && self.is_alive()
@@ -1645,7 +1764,9 @@ impl Unit {
         match self.action {
             Action::Idle => self.stand_idle(now),
             Action::Hammering | Action::Worshipping { .. } => {}
-            Action::AroundFire { fire, point, .. } => self.guard_fire(fire, point, ground),
+            Action::AroundFire {
+                fire, point, spot, ..
+            } => self.guard_fire(fire, point, spot, ground),
             Action::Walking { to } | Action::Stranded { to } if self.inside.is_some() => {
                 // Out by the door first, then on.
                 let door = self.inside.map_or(to, |i| i.door);
@@ -1668,11 +1789,16 @@ impl Unit {
             Action::Attacking { .. } => {}
             Action::Guarding { .. } => {}
             Action::Hacking { .. } => {}
-            Action::BreakingIn { building, to } => {
+            Action::BreakingIn {
+                building,
+                to,
+                to_middle,
+            } => {
                 if self.step_towards(to, ground, self.speed) == Step::Blocked {
                     self.action = Action::BreakingIn {
                         building,
                         to: (self.x, self.z),
+                        to_middle,
                     };
                 }
             }
@@ -1681,7 +1807,6 @@ impl Unit {
             Action::Hunting
             | Action::Closing { .. }
             | Action::Carrying { .. }
-            | Action::Fighting { .. }
             | Action::Grabbed { .. }
             | Action::Whirled { .. } => {}
             Action::Throwing { target, mut left } => {
@@ -1735,6 +1860,9 @@ impl Unit {
             Action::Walking { to } | Action::Stranded { to } => {
                 let stranded_check = matches!(self.action, Action::Stranded { .. })
                     && STRANDED_CHECK.fires(now, self.id.raw());
+                if !self.planned && self.brisk == 0 {
+                    self.brisk = walk_extra(self.id, now, self.speed);
+                }
                 if !self.planned || stranded_check {
                     self.plan(to, ground, true);
                 }
@@ -1752,6 +1880,7 @@ impl Unit {
                                 fire,
                                 point,
                                 stepping: false,
+                                spot: None,
                             };
                         } else if let Some(tree) = self.to_tree.take() {
                             let (dx, dz) =
@@ -1832,7 +1961,8 @@ impl Unit {
                     let release = (left.done() == CAST_RELEASE)
                         .then(|| self.spell.take())
                         .flatten();
-                    return release.map(|spell| UnitEvent::Released { spell });
+                    let on = self.cast_on;
+                    return release.map(|spell| UnitEvent::Released { spell, on });
                 }
                 self.action = Action::Idle;
                 if let Some(to) = self
@@ -1862,18 +1992,35 @@ impl Unit {
                     Action::Alighting { from, height, left }
                 }
             }
+            Action::Scattering { heading, mut left } => {
+                let to = (
+                    self.x
+                        .wrapping_add((heading.0 as i32 * self.speed / 1024) as u16),
+                    self.z
+                        .wrapping_add((heading.1 as i32 * self.speed / 1024) as u16),
+                );
+                self.action =
+                    if left.tick() || self.step_towards(to, ground, self.speed) == Step::Blocked {
+                        Action::Idle
+                    } else {
+                        Action::Scattering { heading, left }
+                    };
+            }
             Action::Panicking { away, mut left } => {
                 if left.tick() {
                     self.go_idle();
                     return None;
                 }
-                self.action = Action::Panicking {
-                    away: self.run_in_panic(away, ground),
-                    left,
-                };
+                self.run_in_panic(away, ground);
+                self.action = Action::Panicking { away, left };
             }
             Action::OnFire { away, mut left } => {
-                if self.health.damage(self.health.max() / BURN_DIVISOR) {
+                self.trail = BURNING_TRAIL;
+                let bloodlust = 1 + self.statuses.bloodlust.is_on() as u16;
+                if self
+                    .health
+                    .damage(self.health.max() / BURN_DIVISOR / bloodlust)
+                {
                     self.die(false);
                     return Some(UnitEvent::Died);
                 }
@@ -1881,15 +2028,13 @@ impl Unit {
                     self.go_idle();
                     return None;
                 }
-                self.action = Action::OnFire {
-                    away: self.run_in_panic(away, ground),
-                    left,
-                };
+                self.run_in_panic(away, ground);
+                self.action = Action::OnFire { away, left };
             }
             #[cfg(test)]
             Action::Gathered { .. } => {}
             Action::Tumbling => {
-                if settled {
+                if settled && self.struck.is_none() {
                     // A fatal hit taken mid-tumble is held off (`take_damage`'s own `!self.thrown()` guard,
                     // `thrown()` true for the whole of `Action::Tumbling`) rather than lost: catch up on it now
                     // that the hold-off itself is ending, instead of settling back to Idle at zero health.
@@ -2055,7 +2200,7 @@ impl Unit {
     }
 
     /// Whether it heals on a `HEAL_EVERY` turn: alive and on the ground, fighting or not, but not while drowning,
-    /// stranded (losing life) or freshly struck by lightning, nor for a kind that never heals.
+    /// stranded (losing life) or struck by lightning, nor for a kind that never heals.
     pub fn heals(&self) -> bool {
         self.kind.stats().heal.is_some()
             && self.is_alive()
@@ -2069,7 +2214,6 @@ impl Unit {
                     | Action::Tumbling
                     | Action::Whirled { .. }
             )
-            && !self.statuses.struck_by_lightning.is_on()
     }
 
     /// Its turn of healing (`HEAL_EVERY`), if it `heals`: already full (or past it, by up to one heal, "Health and
@@ -2130,6 +2274,19 @@ impl Unit {
         };
     }
 
+    /// On fire, due a fresh random heading this turn (every `BURN_TURN` turns of it, `GameMap::tend_burning`).
+    pub(crate) fn burning_turns(&self) -> bool {
+        matches!(&self.action, Action::OnFire { left, .. }
+            if left.done().get() > 0 && left.done().get().is_multiple_of(BURN_TURN))
+    }
+
+    /// On fire, it runs on towards `heading`.
+    pub(crate) fn turn_burning(&mut self, heading: (i16, i16)) {
+        if let Action::OnFire { away, .. } = &mut self.action {
+            *away = heading;
+        }
+    }
+
     /// Leaves its coordinator, if it is in one: back to Idle (`WorldEvent::Release`, or its coordinator gone),
     /// `go_idle`.
     pub fn release(&mut self) {
@@ -2160,11 +2317,20 @@ impl Unit {
         if let Some(site) = self.return_home.take() {
             self.queue.push(Order::Enter { site });
         }
+        if std::mem::take(&mut self.guard_after) {
+            self.queue.push(Order::Guard);
+        }
     }
 
     /// Joining a fight for the building `target` it attacks: back onto it once the fight is behind it.
     pub(crate) fn resume_after_fight(&mut self, target: Target) {
         self.resume_attack = Some(target);
+    }
+
+    /// A guard off to fight an enemy it saw: back to guarding the shaman once the fight is behind it (rev/ui.md
+    /// "A guard's own look": the attack is layered on the guard order).
+    pub(crate) fn guard_after_fight(&mut self) {
+        self.guard_after = true;
     }
 
     /// Pulled out of its building (corner `site`) to fight: back in once the fight is behind it.
@@ -2176,7 +2342,7 @@ impl Unit {
     /// (in the air, or still tumbling to a halt on the ground it fell on) it falls dead on: death comes once it
     /// settles (`touch_down`, the `Action::Tumbling` tick arm; rev/people.md "Health and healing").
     pub fn take_damage(&mut self, amount: u16) -> bool {
-        if !self.is_alive() {
+        if !self.is_alive() || self.health.is_zero() {
             return false;
         }
         let dead = self.health.damage(amount);
@@ -2190,21 +2356,37 @@ impl Unit {
     /// (`hurt.rs`), so no emitter has to track either on its own (docs/specs/coordinators.md "World events"); the
     /// health loss and death itself are `take_damage`'s, unchanged.
     pub(crate) fn take_hit(&mut self, amount: u16, kind: DamageKind, from: Option<Owner>) -> bool {
-        if !self.is_alive() {
+        if !self.is_alive() || self.health.is_zero() {
             return false;
         }
         self.hurt.hit(from);
         let dead = self.take_damage(amount);
         if dead {
             self.hurt.died_from(kind);
-        } else if kind == DamageKind::Lightning {
-            // "Health and healing": state 44 ("struck by lightning") blocks the life step like dying does; a
-            // survivor's exact duration isn't traced (every current lightning hit kills outright, docs/todo/spells.md
-            // "Combat"), so this is a tagged guess kept short, reusing the status step rhythm.
-            self.statuses.struck_by_lightning =
-                crate::status::Timed::steps(crate::status::LIGHTNING_STRUCK_STEPS);
         }
         dead
+    }
+
+    /// Struck by `from`'s lightning ("Lightning, from cast to corpse"): no health left and nothing saves it, but it
+    /// falls dead only `STRUCK_TICKS` turns later, wherever the strike's blast has thrown it by then. False if it
+    /// was dead already.
+    pub(crate) fn strike(&mut self, from: Owner) -> bool {
+        if !self.is_alive() || self.health.is_zero() {
+            return false;
+        }
+        self.drop_plans();
+        self.resume_attack = None;
+        self.hurt.hit(Some(from));
+        self.health.damage(u16::MAX);
+        self.hurt.died_from(DamageKind::Lightning);
+        self.struck = Some(Countdown::new(STRUCK_TICKS));
+        self.action = Action::Tumbling;
+        true
+    }
+
+    /// Turns since lightning struck it, while it is still to fall dead.
+    pub fn struck_for(&self) -> Option<Ticks> {
+        self.struck.map(|left| left.done())
     }
 
     /// Which spirit-rise variant starts now (rev/people.md "Death and the spirit rise") [exe, confirmed]:
@@ -2252,7 +2434,6 @@ impl Unit {
             return None;
         }
         let cell = self.cell();
-        let whirled = std::mem::take(&mut self.out_of_whirlwind);
         // Blown, it stays blown on the ground (`sliding`) until it settles: its death or drowning waits for that
         // ("Knockback and landing").
         if self.action == Action::Tumbling {
@@ -2264,7 +2445,7 @@ impl Unit {
             && !is_sea(ground.terrain(), cell)
         {
             return Some(UnitEvent::HardLanding {
-                damage: fall_damage(touchdown.speed, whirled),
+                damage: FALL_DAMAGE,
             });
         }
         if self.sliding() {
@@ -2291,16 +2472,13 @@ impl Unit {
         None
     }
 
-    /// Enters the ground-recovery grace period after a tumble (`Action::Settling`, `settle_ticks`). Any wood it
-    /// was carrying is put down right away - our own simplification of the original's "once per 100 wood while
-    /// settling" debris drip (we only ever carry one whole load at a time, so there is only ever one drop to make;
-    /// the debris puff itself, and the holding-wood pose while it's still carried, are left out: no such visual
-    /// exists yet, and this detail isn't confirmed live either way, docs/todo/units.md "Units").
+    /// Enters the ground-recovery grace period after a tumble (`Action::Settling`, `settle_ticks`). Wood it carries
+    /// stays in its hands: put down as any idle person's (`HOLD_TICKS`) unless it has something to do with it.
     fn settle(&mut self, now: Tick) -> Option<UnitEvent> {
         self.action = Action::Settling {
             left: Countdown::new(settle_ticks(self.id, now)),
         };
-        (self.carrying > 0).then_some(UnitEvent::PutDown)
+        None
     }
 
     /// Forgets where it was going, what it was to do there and its work.
@@ -2325,16 +2503,33 @@ impl Unit {
         self.patrol.clear();
         self.work = None;
         self.return_home = None;
+        self.guard_after = false;
     }
 
-    /// Cut off by panic, fire or the sea, none of which clears a unit's orders in the original (units.md
+    /// Cut off by panic, fire, the sea or a throw, none of which clears a unit's orders in the original (units.md
     /// "Interrupted, not forgotten"): queue, patrol, work and targets stay; the walk it was on is kept for `go_idle`
     /// (planned again from where it ends up), a cast jump in progress is lost, and so is a spell unless walking to
     /// cast it. Interrupted again before it is over, the walk it first had stays.
     fn interrupt(&mut self) {
         match self.action {
             Action::Walking { to } => self.resume_walk = Some(to),
-            Action::Panicking { .. } | Action::OnFire { .. } | Action::Drowning { .. } => {}
+            Action::Panicking { .. }
+            | Action::OnFire { .. }
+            | Action::Drowning { .. }
+            | Action::Tumbling
+            | Action::Whirled { .. }
+            | Action::Settling { .. } => {}
+            Action::Attacking { target, .. } => {
+                (self.resume_walk, self.resume_attack) = (None, Some(target));
+            }
+            Action::Worshipping { at } => {
+                self.resume_walk = None;
+                self.queue.insert(0, Order::Worship { at });
+            }
+            Action::Guarding { .. } => {
+                self.resume_walk = None;
+                self.queue.insert(0, Order::Guard);
+            }
             _ => self.resume_walk = None,
         }
         if self.resume_walk.is_none() {
@@ -2384,15 +2579,13 @@ impl Unit {
     }
 
     /// Thrown by a spell: `push` adds to its velocity, it leaves the ground (`ground`: the height under it) and
-    /// tumbles, forgetting its plans - except a standing attack order a fight already put on hold
-    /// (`resume_attack`): a blast throwing a fighter out of its ring is exactly the push this survives for
-    /// (rev/combat.md "Resuming a fight cut short by a push"), same as nothing in the original touches it
-    /// either. Nothing for the dead.
+    /// tumbles, its orders kept for when it has settled (`interrupt`, rev/people.md "Knockback and landing"), as an
+    /// attack a fight put on hold is (rev/combat.md "Resuming a fight cut short by a push"). Nothing for the dead.
     pub fn fling(&mut self, push: Velocity, ground: i32) {
         if !self.is_alive() {
             return;
         }
-        self.drop_plans();
+        self.interrupt();
         let v = self.motion.velocity;
         let velocity = Velocity::new(
             v.x.saturating_add(push.x),
@@ -2413,7 +2606,7 @@ impl Unit {
         self.blast_pushed = self.motion.airborne();
     }
 
-    /// Caught by the whirlwind `by` at `step` of its spiral: out of any building, its plans dropped, held where it is
+    /// Caught by the whirlwind `by` at `step` of its spiral: out of any building, its orders kept as in a throw, held where it is
     /// (`ground`: the height under it, when on the ground).
     pub(crate) fn whirled(
         &mut self,
@@ -2421,7 +2614,7 @@ impl Unit {
         step: u8,
         ground: i32,
     ) {
-        self.drop_plans();
+        self.interrupt();
         self.inside = None;
         self.motion = Motion::flying(Velocity::ZERO, self.motion.height.unwrap_or(ground));
         self.action = Action::Whirled { by, step };
@@ -2430,7 +2623,6 @@ impl Unit {
     /// Thrown out of a whirlwind's spiral at `velocity`, by tribe `by`'s spell: an ordinary tumble from there.
     pub(crate) fn thrown_by(&mut self, velocity: Velocity, by: Option<Owner>) {
         self.hurt.hit(by);
-        self.out_of_whirlwind = true;
         self.motion = Motion::flying(velocity, self.motion.height.unwrap_or(0));
         self.action = Action::Tumbling;
     }
@@ -2516,12 +2708,22 @@ impl Unit {
     /// "Resuming a fight cut short by a push").
     pub(crate) fn join(&mut self, action: Action) {
         debug_assert!(action.link().is_some() || matches!(action, Action::Listening { .. }));
-        if let Action::Attacking { target, .. } = self.action {
+        if let Action::Attacking { target, .. } = self.action
+            && self.resume_attack.is_none()
+        {
             self.resume_attack = Some(target);
         }
         (self.route, self.planned, self.teleport_to, self.spell) = (Vec::new(), false, None, None);
         self.queue.clear();
+        if matches!(action, Action::Melee { .. }) {
+            self.show_itself();
+        }
         self.action = action;
+    }
+
+    /// Invisible no more.
+    pub(crate) fn show_itself(&mut self) {
+        self.statuses.invisible = crate::status::Timed::default();
     }
 
     /// Its coordinator sends it to `at` (`WorldEvent::Placed`): a charger's goal, a fighter's place in its melee, or
@@ -2644,28 +2846,60 @@ impl Unit {
             },
             Role::Shoved if self.motion.is_still() => Role::Waiting,
             Role::Shoved => Role::Shoved,
+            Role::Carried { to } if self.stroll_towards(to, crate::challenge::CARRY_SPEED) => {
+                self.planned = false;
+                Role::Waiting
+            }
+            Role::Carried { to } => Role::Carried { to },
         }
     }
 
-    /// One step of a panic run towards `away`, out by the door first when inside; the heading it goes on with,
-    /// turned a quarter left when the way is blocked.
-    fn run_in_panic(&mut self, away: (i16, i16), ground: &impl Ground) -> (i16, i16) {
+    /// One step of a panic run towards `away`, out by the door first when inside. A refused step tries headings ever
+    /// further to one side and the other (`steer::Detours::tries`); the first free one is run along for
+    /// `Detours::hold` turns, then `away` again; it stands with none free. So it slides along walls and coasts.
+    fn run_in_panic(&mut self, away: (i16, i16), ground: &impl Ground) {
         if let Some(inside) = self.inside {
-            match self.step_towards(inside.door, ground, PANIC_SPEED) {
-                Step::Moved => {}
-                Step::Arrived => (self.inside, self.planned) = (None, false),
-                Step::Blocked => {}
+            if self.step_towards(inside.door, ground, PANIC_SPEED) == Step::Arrived {
+                (self.inside, self.planned) = (None, false);
             }
-            return away;
+            return;
         }
+        let mut heading = away;
+        match self.detour.take() {
+            Some((way, mut left)) => {
+                if left.tick() {
+                    self.detours.over();
+                } else {
+                    (heading, self.detour) = (way, Some((way, left)));
+                }
+            }
+            None => self.detours.clear_turn(),
+        }
+        if self.run_along(heading, ground) {
+            return;
+        }
+        let blocked = (heading.0 as i32, heading.1 as i32);
+        self.detours.blocked();
+        for (k, side) in self.detours.tries().into_iter().enumerate() {
+            let steps = side.rem_euclid(2048) as u32 * crate::angle::TURN / 2048;
+            let (x, z) = crate::angle::rotate(blocked, steps);
+            let way = (x as i16, z as i16);
+            if self.run_along(way, ground) {
+                let hold = self.detours.hold(k);
+                self.detour = (hold > 1).then(|| (way, Countdown::new(Ticks::new(hold - 1))));
+                return;
+            }
+        }
+        self.detour = None;
+    }
+
+    /// One running step along `heading`; whether it was allowed.
+    fn run_along(&mut self, heading: (i16, i16), ground: &impl Ground) -> bool {
         let to = (
-            self.x.wrapping_add(away.0 as u16),
-            self.z.wrapping_add(away.1 as u16),
+            self.x.wrapping_add(heading.0 as u16),
+            self.z.wrapping_add(heading.1 as u16),
         );
-        match self.step_towards(to, ground, PANIC_SPEED) {
-            Step::Blocked => (-away.1, away.0),
-            Step::Moved | Step::Arrived => away,
-        }
+        self.step_towards(to, ground, PANIC_SPEED) != Step::Blocked
     }
 
     /// Whether it is already on its way to attack `target`.
@@ -2818,6 +3052,12 @@ impl Unit {
         };
     }
 
+    /// Its walking speed on this walk: its own and what this walk rolled (`brisk`), twice that bloodlusted
+    /// (rev/people.md "Walking speed" [exe]).
+    pub fn pace(&self) -> i32 {
+        (self.speed + self.brisk as i32) * (1 + self.statuses.bloodlust.is_on() as i32)
+    }
+
     /// One step along the route; idle once at `to`. A step that would end in a cell she cannot
     /// cross (a straight leg grazing its corner) replans cell by cell from the current cell centre.
     fn follow_route(&mut self, to: (u16, u16), ground: &impl Ground) {
@@ -2825,7 +3065,7 @@ impl Unit {
             self.action = Action::Idle;
             return;
         };
-        match self.step_towards(next, ground, self.speed + self.brisk as i32) {
+        match self.step_towards(next, ground, self.pace()) {
             Step::Moved => {}
             Step::Arrived => {
                 self.route.pop();
@@ -2857,11 +3097,20 @@ impl Unit {
 
     /// Straight towards `to` at `flat_speed` (world units per tick on flat ground), shortest way
     /// around the torus, never into a cell she cannot cross.
-    /// One turn guarding the camp fire at `fire` from ring point `point` (rev/orders.md "Guard posts (the camp
-    /// fire)"): on the point, stand facing along the ring, a quarter turn from the bearing to the fire; off it, step
-    /// back (the next point if this one is blocked); strayed `GUARD_STRAY` from the fire, walk back by a route.
-    fn guard_fire(&mut self, fire: (u16, u16), point: u8, ground: &impl Ground) {
-        let spot = campfire::ring_point(fire, point);
+    /// One turn guarding the camp fire at `fire` from its point `spot` on the ring (handed out by the post's ring,
+    /// `GameMap::tend_guard_rings`; before that, `ring_point`; rev/orders.md "Guard posts (the camp fire)" [exe,
+    /// measured]): within `GUARD_ARRIVE` of it on both axes, stand facing along the ring, a quarter turn from the
+    /// bearing to the fire; farther, steer at it (lagging behind a turning ring); strayed `GUARD_STRAY` from the
+    /// fire, walk back by a route.
+    fn guard_fire(
+        &mut self,
+        fire: (u16, u16),
+        point: u8,
+        spot: Option<(u16, u16)>,
+        ground: &impl Ground,
+    ) {
+        let given = spot;
+        let spot = spot.unwrap_or_else(|| campfire::ring_point(fire, point));
         let off = |a: (u16, u16), b: (u16, u16), most: i32| {
             torus_delta(a.0, b.0).abs() > most || torus_delta(a.1, b.1).abs() > most
         };
@@ -2870,14 +3119,15 @@ impl Unit {
             self.planned = false;
             self.action = Action::Walking { to: spot };
         } else if off((self.x, self.z), spot, GUARD_ARRIVE) {
-            let point = match self.step_towards(spot, ground, self.speed) {
-                Step::Blocked => (point + 1) % campfire::RING_POINTS,
+            let point = match (self.step_towards(spot, ground, self.speed), given) {
+                (Step::Blocked, None) => (point + 1) % campfire::RING_POINTS,
                 _ => point,
             };
             self.action = Action::AroundFire {
                 fire,
                 point,
                 stepping: true,
+                spot: given,
             };
         } else {
             let (dx, dz) = (torus_delta(self.x, fire.0), torus_delta(self.z, fire.1));
@@ -2888,6 +3138,7 @@ impl Unit {
                 fire,
                 point,
                 stepping: false,
+                spot: given,
             };
         }
     }
@@ -2958,6 +3209,14 @@ impl Unit {
     /// she can cross; slopes slow or speed it like any walk.
     fn steer_step(&mut self, now: Tick, to: (u16, u16), ground: &impl Ground) {
         let Some(mut steer) = self.steer else { return };
+        if let Some(left) = steer.uncast {
+            if left == 0 {
+                (self.steer, self.spell) = (None, None);
+                self.action = Action::Idle;
+                return;
+            }
+            steer.uncast = Some(left - 1);
+        }
         let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
         let left = isqrt((dx * dx + dz * dz) as u32) as i32;
         let here = (self.x, self.z);
@@ -3113,6 +3372,14 @@ pub fn panic_heading(a: u32, b: u32) -> (i16, i16) {
         (dx * PANIC_REACH / len) as i16,
         (dz * PANIC_REACH / len) as i16,
     )
+}
+
+/// What a walk started at `now` adds to a walking `speed`: up to a quarter of it (rev/people.md "Walking speed" [exe]),
+/// drawn from the unit's id and the tick as `settle_ticks`.
+fn walk_extra(id: UnitId, now: Tick, speed: i32) -> u8 {
+    let mut rng = crate::map::Lcg(id.raw().wrapping_mul(2_654_435_761) ^ now.to_wire());
+    rng.next_u32();
+    (rng.next_u32() % (speed / 4).max(1) as u32) as u8
 }
 
 /// How long a tumbled unit settles before it's responsive again (`Action::Settling`): one `SETTLE_WAIT_MIN..=31`
@@ -3511,6 +3778,27 @@ mod tests {
     }
 
     #[test]
+    fn a_panic_run_slides_along_a_coast_and_never_stands() {
+        // Sea from x 20 on: it runs at it aslant and is turned along it.
+        let mut t = land();
+        for z in 0..t.size() as i32 {
+            for x in 20..t.size() as i32 {
+                t.set(x, z, 0);
+            }
+        }
+        let (mut u, site) = shaman_at((18, 10));
+        u.panic((900, 480));
+        let mut at = (u.x, u.z);
+        for _ in 0..PANIC_TICKS.get() - 1 {
+            run(&mut u, &t, &site, 1);
+            assert!((u.x, u.z) != at, "it never stands");
+            assert!(!is_sea(&t, u.cell()));
+            at = (u.x, u.z);
+        }
+        assert!(u.z > 16 * 512, "on along the coast");
+    }
+
+    #[test]
     fn panic_and_fire_keep_the_queue_and_work_and_a_new_order_drops_the_walk() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
@@ -3546,7 +3834,11 @@ mod tests {
         sea_cell(&mut t, (11, 10));
         u.panic((PANIC_REACH as i16, 0));
         run(&mut u, &t, &site, 6);
-        assert_eq!(u.cell(), (10, 11), "blocked going +x, turned to +z");
+        assert_eq!(
+            u.cell(),
+            (11, 11),
+            "blocked going +x, round the sea on the +z side"
+        );
 
         let t = land();
         let (mut u, _) = shaman_at((10, 10));
@@ -3572,7 +3864,8 @@ mod tests {
         let (mut u, site) = shaman_at((127, 0));
         u.order(Order::MoveTo { x: 256, z: u.z });
         u.tick(Tick::ZERO, &t, Some(&site));
-        assert_eq!(u.x, 127 * 512 + 256 + SHAMAN_SPEED as u16);
+        let stepped = (u.x - (127 * 512 + 256)) as i32;
+        assert!((SHAMAN_SPEED..=SHAMAN_SPEED * 5 / 4).contains(&stepped));
         assert_eq!(u.facing, 2);
     }
 
@@ -3937,16 +4230,19 @@ mod tests {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         let spell = Spell::Blast { at: (100, 100) };
-        assert!(u.cast_spell(spell));
+        assert!(u.cast_spell(spell, None));
         let events: Vec<_> = (1..=CAST_TICKS.get())
             .map(|n| (n, u.tick(Tick::ZERO, &t, Some(&site))))
             .filter(|e| e.1.is_some())
             .collect();
         assert_eq!(
             events,
-            [(CAST_RELEASE.get(), Some(UnitEvent::Released { spell }))]
+            [(
+                CAST_RELEASE.get(),
+                Some(UnitEvent::Released { spell, on: None })
+            )]
         );
-        assert!(u.cast_spell(spell));
+        assert!(u.cast_spell(spell, None));
         u.order(Order::Stop);
         run(&mut u, &t, &site, CAST_TICKS.get() as usize);
         assert_eq!(u.action, Action::Idle, "cancelled, nothing released");
@@ -3955,7 +4251,7 @@ mod tests {
     #[test]
     fn pulled_into_a_fight_she_drops_the_spell_she_held() {
         let (mut u, _) = shaman_at((10, 10));
-        assert!(u.cast_spell(Spell::Blast { at: (100, 100) }));
+        assert!(u.cast_spell(Spell::Blast { at: (100, 100) }, None));
         u.join(Action::Melee {
             melee: crate::id::Id::from_raw(1),
             place: (u.x, u.z),
@@ -4166,8 +4462,13 @@ mod tests {
         let t = land();
         let ticks = |kind: UnitKind| {
             let (s, site) = shaman_at((10, 10));
-            let mut u = Unit::new(Id::from_raw(2), TribeId::Blue, kind, (s.x, s.z));
-            walk(&mut u, &t, &site, (s.x + 10 * 512, s.z), 500).unwrap()
+            // Each walk rolls its own pace: many of them, together.
+            (2..42)
+                .map(|id| {
+                    let mut u = Unit::new(Id::from_raw(id), TribeId::Blue, kind, (s.x, s.z));
+                    walk(&mut u, &t, &site, (s.x + 10 * 512, s.z), 500).unwrap()
+                })
+                .sum::<usize>()
         };
         assert!(
             ticks(UnitKind::Spy) < ticks(UnitKind::Brave)
@@ -4236,7 +4537,7 @@ mod tests {
     }
 
     #[test]
-    fn flung_it_forgets_its_plans_and_flies() {
+    fn flung_it_flies_slides_settles_then_walks_on() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         u.order(Order::MoveTo {
@@ -4262,7 +4563,7 @@ mod tests {
         assert_eq!(
             (ticks, u.x),
             (5, x + 370),
-            "flew, landed, then settles there: the walk is forgotten (370, not 5 * 80: air drag)"
+            "flew, landed (370, not 5 * 80: air drag)"
         );
         assert_eq!(u.motion.velocity.x, 70, "landed sliding at its speed then");
         run_until(&mut u, &t, &site, |u| !u.sliding());
@@ -4276,10 +4577,14 @@ mod tests {
             "settling rather than idle at once: {:?}",
             u.action
         );
-        run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
-        assert_eq!(u.x, x + 370 + 42, "still stays, once settled");
-        run(&mut u, &t, &site, 20);
-        assert_eq!(u.x, x + 370 + 42);
+        run_until(&mut u, &t, &site, |u| {
+            !matches!(u.action, Action::Settling { .. })
+        });
+        assert!(
+            matches!(u.action, Action::Walking { .. }),
+            "its order kept: {:?}",
+            u.action
+        );
         let mut dead = Unit {
             action: Action::Dead {
                 left: Countdown::new(REINCARNATION),
@@ -4405,16 +4710,6 @@ mod tests {
     }
 
     #[test]
-    fn out_of_a_whirlwind_the_fall_hurts_by_its_speed_killing_a_brave_from_the_top() {
-        assert_eq!(fall_damage(-376, false), FALL_DAMAGE);
-        assert_eq!(fall_damage(-200, true), FALL_DAMAGE);
-        assert!(
-            fall_damage(-376, true) >= 1000 && fall_damage(-376, true) < 1800,
-            "a brave dies, a warrior lives"
-        );
-    }
-
-    #[test]
     fn a_hard_landing_off_the_sea_is_reported_once_a_soft_one_is_not() {
         let mut t = land();
         let (mut u, site) = shaman_at((10, 10));
@@ -4522,27 +4817,34 @@ mod tests {
     }
 
     #[test]
-    fn surviving_a_lightning_hit_blocks_healing_for_a_while() {
-        let (s, _) = shaman_at((10, 10));
-        let mut u = Unit {
-            health: Health::new(SHAMAN_MAX_HEALTH - 100, SHAMAN_MAX_HEALTH),
-            ..s
-        };
-        assert!(u.heals());
-        assert!(
-            !u.take_hit(10, DamageKind::Lightning, Some(Owner::Tribe(TribeId::Red))),
-            "hurt, not killed"
-        );
-        assert!(!u.heals(), "struck: no healing for a while");
-        u.heal();
-        assert_eq!(
-            u.health.current(),
-            SHAMAN_MAX_HEALTH - 110,
-            "the hit's own damage, no heal added"
-        );
-        let last = 8 * u32::from(crate::status::LIGHTNING_STRUCK_STEPS);
-        (0..last).for_each(|n| u.statuses.tick(crate::time::Tick::from_wire(n), 0));
-        assert!(u.heals(), "worn off");
+    fn struck_by_lightning_it_dies_17_turns_later_in_the_air_or_at_sea() {
+        let mut t = land();
+        for (x, z) in (0..30).flat_map(|z| (0..30).map(move |x| (x, z))) {
+            t.set(x, z, 0);
+        }
+        for airborne in [true, false] {
+            let (mut u, site) = shaman_at((10, 10));
+            assert!(u.strike(Owner::Tribe(TribeId::Red)));
+            assert!(!u.strike(Owner::Tribe(TribeId::Red)), "once");
+            assert!(!u.take_hit(100, DamageKind::Blast, None), "killed already");
+            if airborne {
+                u.fling(Velocity::new(0, 512, 0), 0);
+            }
+            for k in 1..STRUCK_TICKS.get() {
+                assert_eq!(u.tick(Tick::from_wire(k), &t, Some(&site)), None);
+                assert!(u.is_alive() && !u.heals(), "turn {k}: {:?}", u.action);
+            }
+            let end = u.tick(Tick::from_wire(17), &t, Some(&site));
+            assert_eq!(end, Some(UnitEvent::Died), "airborne {airborne}");
+            assert!(!u.is_alive());
+            assert_eq!(
+                (u.last_attacker(), u.death_cause()),
+                (
+                    Some(Owner::Tribe(TribeId::Red)),
+                    Some(DamageKind::Lightning)
+                )
+            );
+        }
     }
 
     #[test]
@@ -4648,6 +4950,21 @@ mod tests {
             (vec![UnitEvent::Died], 0, false),
             "dead well before the 70 turns run out"
         );
+    }
+
+    #[test]
+    fn burning_halves_its_harm_under_bloodlust_and_smokes_without_embers() {
+        let t = land();
+        let (mut u, site) = shaman_at((10, 10));
+        u.statuses.bloodlust = crate::status::Timed::steps(crate::status::BLOODLUST_STEPS);
+        u.catch_fire((PANIC_REACH as i16, 0));
+        run(&mut u, &t, &site, 1);
+        assert_eq!(
+            u.health.current(),
+            SHAMAN_MAX_HEALTH - SHAMAN_MAX_HEALTH / BURN_DIVISOR / 2
+        );
+        assert_eq!(u.trail, BURNING_TRAIL);
+        const { assert!(BURNING_TRAIL <= TRAIL_EMBERS) };
     }
 
     #[test]

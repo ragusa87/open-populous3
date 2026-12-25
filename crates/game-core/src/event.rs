@@ -19,6 +19,10 @@ pub enum WorldEvent {
         amount: u16,
         kind: DamageKind,
         from: Option<Owner>,
+        /// The person who struck it, a fighter's blow or a firewarrior's bolt: a kill credits that person's `ATTACK`
+        /// (`GameMap::ai_credit_kill`).
+        #[serde(default)]
+        by: Option<UnitId>,
     },
     /// Wears a vehicle down (`GameMap::damage_vehicle`): only an enemy's.
     DamageVehicle {
@@ -41,6 +45,18 @@ pub enum WorldEvent {
     Ignite {
         unit: UnitId,
     },
+    /// Struck by `from`'s lightning (`Unit::strike`): dead `STRUCK_TICKS` later, whatever happens meanwhile.
+    Strike {
+        unit: UnitId,
+        from: Owner,
+    },
+    /// Leaves a trail of smoke behind for this many turns, a random count without one (`Unit::trail`).
+    Trail {
+        unit: UnitId,
+        turns: Option<u8>,
+    },
+    /// A volcano throws a fireball (`crate::volcano_fireball`).
+    ThrowFireball(crate::volcano_fireball::VolcanoFireball),
     /// The building's occupants are thrown out and panicked (`GameMap::throw_out`): a swarm's own raid.
     Raid {
         building: BuildingId,
@@ -62,7 +78,7 @@ pub enum WorldEvent {
     Wear {
         building: BuildingId,
         amount: u16,
-        /// Who wore it, for an `ATTACK`'s damage threshold (`GameMap::ai_record_sortie_damage`).
+        /// Who wore it.
         from: Option<Owner>,
     },
     /// Removes the building outright, bypassing the normal wood/wear-down model (`GameMap::burn_down`): Volcano's
@@ -157,8 +173,8 @@ pub enum WorldEvent {
         at: (u16, u16),
         by: crate::id::Id<Effect>,
     },
-    /// Earthquake's own building-shake (`earthquake::Earthquake::shake`): one piece of wood lost outright, a large
-    /// building's occupants out regardless, a partial explosion only if that was its last piece.
+    /// Earthquake's own building-shake (`earthquake::Earthquake::shake`): one piece of wood lost outright, the
+    /// occupants of one at build stage 3 or more out, a partial explosion only if that was its last piece.
     Shake {
         building: BuildingId,
     },

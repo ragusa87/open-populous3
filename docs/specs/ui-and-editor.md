@@ -2,9 +2,18 @@
 
 All keys and clicks, original and ours: [shortcuts.md](shortcuts.md). Dev mode (pause menu, `POP3_DEV`) picks our
 keymap over the original's and shows the info line and the camera readout; the keys below are dev mode's.
+From the original's debug menu (rev/ui.md) only "Computer Player off" is taken, as `AI_OFF=1` (no computer tribe's
+script or native AI runs, `GameMap::computer_off`); "Autocast Spell" is not traced, and the rest of that menu, the
+Tab + F-key cheats, the F6 / F7 render steppers and the held-key state word are cheat-mode developer tools, not to
+implement. The group-number display once read as "notification clear / dismiss all" is cheat-mode only there
+(rev/ui.md "Alerts, group numbers and tower coverage").
 
 ## Camera (`camera.rs`)
 `CameraRig { focus, yaw, pitch, distance, aerial }`. Focus is in cell units, wrapped in `[0,128)`.
+The ground view's projection is centred in the window's part right of the side panel horizontally and on its full
+height vertically (rev/camera.md "Landscape projection" [exe]): `panel_centred_view`, a Bevy sub camera view of an
+image the panel's width wider, of which the window shows the right part; none in the globe, which places its own
+disc the same way (`planet_view::projection::Disc::in_window`).
 Like the original: scrolling happens only with the cursor pressed against the window border; speed
 comes from how hard the mouse keeps pushing outward (raw motion while stuck at the edge, `edge_push.rs`),
 slows down while holding still, stops when leaving the edge. The cursor is confined to the window
@@ -85,15 +94,15 @@ when the widget's size changes.
   is held on a closed tab; the icons dark (676 / 678 / 680), the open tab's too, +1 only while a mouse button is held
   on the tab.
 - Commandee toggle (rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"): frame 767 off, 785 on,
-  776 hovered or held [guess: hovering an on toggle draws 776 too]; icon 875 off (the large square), 877 on (the
+  776 hovered or held while off; icon 875 off (the large square), 877 on (the
   small one), +1 while a mouse button is held on it. The followers row's counts (cyan) and picks keep to the
   player's people (and the Followers page's vehicles) standing in the 3D view, right of the panel, their ground
   projected by the game camera (`original_followers::InView`) [ours: the original's 24 cells round the camera focus
   reach far past what our closer camera shows]. Client state only, not a command yet.
 - Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`) over a fill inside its frame (inset 2
   left/top, 3 right/bottom): the palette's entry nearest (12, 12, 12), the one nearest white while a mouse button is
-  held on it (rev/ui.md "Box and bar fills"; the fight colour under a flag still unidentified is not drawn,
-  [todo](../todo/ui.md) "Panel"). "?" button (drawn only: no query mode yet), the shaman's vertical life bar
+  held on it, the one nearest (125, 4, 4) blinking 4 frames on, 4 off while she is in a fight and has lost at most
+  225 life (`panel_fills::fight_blinks`, rev/ui.md "Box and bar fills"). "?" button (drawn only: no query mode yet), the shaman's vertical life bar
   (`panel_fills::life_share`: the white entry from the bottom up to life / max over the black one, all white above
   max, all black without her), the other tribes' colour buttons (in play only, in index order; a click disguises
   the selected spies as that tribe). These UI colour entries and the mana bar's indices are looked up in the
@@ -125,12 +134,12 @@ when the widget's size changes.
   1037+k, no tooltip, no click of any kind [ours: the original's tooltip 900]; an unknown one nothing at all.
   Not yet: the sparkle of availability 3.
 - Followers page (`original_followers_page.rs`, rev/ui.md "Followers page"): rows Selected, Idle,
-  Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
+  Housed, Busy (`headcount::page_row`: someone walking on an order is Busy, a camp fire's guards in no row), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
   followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
   (639/641/643/645, boat 653, balloon 647, +1 pressed), then a cell per type with the row's faded figure
   (1084-1087, 655, 1088). Counts as the followers row's (no number at 0, cyan and in the 3D view under the
   Commandee toggle). A type the player has none of at all: its column see-through, no tooltip, not clickable.
-  Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
+  A vehicle row is there while the tribe owns such a vehicle, occupied or not. Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
   Ctrl 5, Shift all); on the Selected row the nearest selected follower of that type leaves the selection (Shift:
   all, Ctrl as a plain click); on a vehicle row the crews of the nearest occupied vehicles carrying that type join
   [ours: our selection holds people, not vehicles]. Right click: the camera jumps to the next one of that cell by
@@ -155,10 +164,9 @@ shaman, over the supply of its built huts, 3 / 5 / 7 by size, at most 200) [ours
 
 ### Mana (`hud/mana.rs`) [ours]
 A strip under the population strip, on every tab: a "Mana" label (no original icon identified for it, so text
-stands in the way the population strip's own fallback does), the player's bank amount grouped by thousands, and a
-bar filling with its share of `MAX_MANA` (`GameMap::tribe_state[PLAYER].mana`, spells.md "Mana": `bank`, `received`, `used` -
-only `bank` is shown; `received`/`used` are available to add to it later, e.g. as a tooltip, if that turns out to be
-wanted). No blinking at the cap (unlike the population strip): running out of room is a problem a player should
+stands in the way the population strip's own fallback does), the mana the player holds (`GameMap::mana_held`: poured
+toward its spells and stored in its training buildings, a human never banks) grouped by thousands, and the advisor bar
+(`ManaPool::advisor_fraction`, spells.md "Mana"). No blinking at the cap (unlike the population strip): running out of room is a problem a player should
 notice, running out of mana to spend is not.
 
 ### Spells tab (`hud/spells.rs`)
@@ -247,7 +255,7 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
     three clicks on a 3 select all three; Ctrl + click: the 5 nearest (`MULTIPLE_SELECT_NUM`); Shift + click: all
     of them at once (Shift wins over Ctrl);
   - a row's total: the same over every kind of that row, never the shaman.
-  The original's Followers page has the same rows, from its own state rule, with the Selected row clickable
+  The original's Followers page has the same rows, from its own state rule (`headcount::page_row`), with the Selected row clickable
   (deselect) and vehicles counted, not people (rev/ui.md "Followers page"; [../todo/ui.md](../todo/ui.md)).
   The tiles do not show what is
   picked; the Selected row does. Hovering a tile or a total outlines it.
@@ -261,19 +269,36 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
 ## Notifications
 The level's messages (rev/ui.md "Messages: icons and the message dialog" and "Notifications").
 - **The list** (`game_core::message`, `GameMap::messages`): at most 32, oldest first; kinds narrative, objective,
-  information, spell-cast / battle / worship alerts, return zoom, each with its timeout (500 turns for alerts, 100
+  information, spell-cast / battle (three) / worship alerts, return zoom, each with its timeout (500 turns for alerts, 100
   for return zoom), cap (1 narrative, 1 objective, 8 of each battle and worship alert) and bounce. Filled by the
-  level scripts (ai-scripts.md "Messages"); the game's own alerts are not made yet.
+  level scripts (ai-scripts.md "Messages") and by the game's own alerts (below).
+- **Alerts** (`game_core::alerts`, rev/ui.md "Alerts, group numbers and tower coverage" [exe]), for the local player
+  (Blue), none in the tutorial [ours]; no text, a zoom to the place, the other tribe's colour as a bar near the
+  icon's bottom edge, as the original's: inset max(3, w/16) from the sides and the bottom, max(5, h/8) high,
+  translucent with a 1-pixel opaque outline (`messages::view::tribe_bar`, rev/ui.md "Alerts, group numbers and tower
+  coverage"):
+  - battle (a challenge or a melee starts), preaching (a preacher makes one of the player's sit down) and firebolt (a
+    shot hits, 250 turns), each with its picture (176, 179, 178), between the player and another tribe. None within 12
+    half-cells of one of the same kind still up, or of a place where one was removed lately (`Messages::forget`, as
+    the original: the battle family only, on every removal but a timeout, 800 turns after a Shift + right click, 200
+    after an eviction, 16 places, a full list replacing the one with the least time left); one within 8 cells of the
+    camera's look point is deleted by the client before its icon falls (`messages::in_sight`, the original never
+    makes it), its place not remembered;
+  - spell cast: another tribe's attack spell, when it leaves the shaman, wherever it is; its icon the spell's own
+    panel icon, up for 120-720 turns by spell (`alerts::spell_timeout`);
+  - worship: the last person to come and pray at a head is another tribe's, once until nobody prays there or the last
+    is the player's.
 - **Icons** (`messages/`): a column right of the panel, the oldest at the bottom of the screen, each newer one on
   the one before, dropped from the top under the original's per-frame gravity and bounce (`stack.rs`, stepped 35
   times a second, the frame rate it was measured at), sounds 0xE3 on a new icon and 0xE4 on a bounce. Left click
-  opens its text (OK if it is the open one), right click looks at its place, Shift + right click deletes it;
-  tooltips 954-960 with the original files.
+  opens its text (OK if it is the open one), or looks at the place of one with no text (an alert) [ours], right
+  click looks at its place, Shift + right click deletes it (`messages::icon_action`); tooltips 954-960 with the
+  original files (their "R" read as the right mouse button [guess]), ours name the clicks.
 - **Dialog**: OK (narrative, or delete-on-OK), OK + Delete, or OK + Save + Exit; Return is OK, every button plays
   0x6A. While it is open no game turn runs and input goes only to it (`Messages::holds_turn`: the client's
   `run_ticks` applies only `Command::CloseMessage`, in single player; scripts never run in multiplayer). An
   auto-open message opens at once in the simulation (the original: when its icon first lands) [ours]; the box
-  grows out of its icon in 0.2 s once the icon has landed. Save quick-saves and stays, Exit closes and opens the
+  grows out of its icon in 0.2 s once the icon has landed, and shrinks back into it on OK or Delete. Save quick-saves and stays, Exit closes and opens the
   pause menu. A zoom message's OK takes the camera back where it was. An open dialog is hidden while the pause
   menu is up and back on Resume [ours] (`messages::view::dialog_shown`).
 - **Texts** (`MessageBook::get_message`): a script's message number through the original's table into the
@@ -290,26 +315,44 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   pixels in all), opaque in their own colours, the labels the language file's texts 227, 278, 279 and 323. From
   the font's "A" (`aw`, `ah`): padding `1.5 aw`, buttons `1.375 ah` high and their label plus two heights wide,
   `3 aw` apart, `0.75 ah` above the bottom; the box the wider of the text and the button row plus 4 paddings, the
-  text, a button and 5 paddings high, in whole tiles. Ours [guess]: the text two paddings in from the corner, lines
-  wrapped at 400 units less 4 paddings, the button frames in the panel's palette.
+  text, a button and 5 paddings high, in whole tiles. The text's block is centred, its top one button height down,
+  its lines wrapped at 5/8 of the 3D view's width (`wrap_width`). Ours [guess]: the button frames in the panel's
+  palette.
 - **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
   kind's colour as its top edge and title, its first button in that colour.
 - `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,
-  battle, worship, return; `open`: the last one's dialog open).
+  battle, preach, firebolt, worship, return; `open`: the last one's dialog open).
 - **Alerts in the world**: a separate, already traced record draws a floating label at an event's position
   ("Notifications"); the enemy-spell and preaching triggers are still open there.
-- A separate **tower alert** (rev/ui.md "Watchtower sentry scan and alarm"): a tower garrisoned by a
-  warrior scans its radius for a visible enemy and rallies nearby units into an attack, which raises the "you are
-  in combat" signal; triggered by the player's B key, not every turn. What plays its sound is still open.
+- A separate **tower alert** (`game_core::tower`, rev/ui.md "Alerts, group numbers and tower coverage"): no icon. An
+  enemy in the coverage of one of the player's manned drum towers (buildings.md "Towers"): sound 0x23 on turns 0, 20,
+  24 and 28 of every 32 (0 only when fog hides the place; `stored::alarm`), Space takes the camera there and the
+  alarm stops until it is seen again. Not in the tutorial.
 
-## Encyclopaedia (not yet implemented)
-The original's in-level help (book button, F1, the panel's "?" mode; rev/menus.md "Encyclopaedia"): the
-language texts 983-1070 as linked topics (a small markup: title, break, emphasis, link, inline icon), a fixed
-main-menu box, a picture box (animated follower, turning 3D model, spell icon) and the topic box with a scroll
-bar; Back, Forward, Home, Close over a history of 64 topics; topics locked until their spell or building is
-available (a locked link opens the "not discovered yet" page); opens on the thing or panel widget under the pointer
-(the panel's "?" mode at the widget's help id, 1046-1056); pauses single-player. With `--no-original` it needs our
-own texts (language.md "Our texts"). Ours: nothing.
+## Encyclopaedia
+The in-level help (`encyclopaedia/`; rev/menus.md "Encyclopaedia"): linked pages in a window over the frozen game
+(`AppState::Reading`, everything in `menu::Gameplay` stopped as when paused). The rules are the original's, the look
+ours.
+- **Pages** (`topics.rs`): topic N is language text 983 + N with the original files, our own words without them
+  (`ours.rs`, same numbers, same markup) or where a text is empty. The markup (`markup.rs`): title, line break,
+  emphasis, link, inline picture `<i N>`: the install's `hfx0-0.dat` sprite by the original's table
+  (`markup::picture_sprite`: 0-8 figures and wood piles, 9-20 the 12-step bar rising, 16 repeating 15's; rev/ui.md
+  "Encyclopaedia: the query button, inline pictures, the site's area" [exe]), drawn at its own size; without the
+  original files the bar is written as text and the other pictures left out [ours].
+- **Locks** (`topics::open_to`): a spell's page once the player has the spell, a building's (the people it trains, the
+  vehicles it makes, sabotage) once he can build it, the others always. A locked link is grey and opens topic 74.
+- **Opening** (`encyclopaedia::open`): F1, on the panel widget under the pointer (by its tooltip's text,
+  `topics::of_widget`), else the thing (`of_thing`), else a reincarnation site's ground (its area, `in_site_area`: a
+  9 x 9 square without its corners round the site's cell, 77 cells, those with a building left out [exe]) or water
+  (`of_ground`), else the
+  page last read (the welcome page at first; the history outlives a level [ours: the original starts each at the
+  welcome page]). The original panel's "?" waits for a click on a widget and opens its page, the click doing nothing else
+  (`QueryMode`; a click elsewhere or a right click ends it); our panel has a "?" that opens the page last read [ours]. Not
+  under an open message dialog.
+- **Reading**: the contents (topic 0) top left, the spell's glyph below on a spell's page, the page on the right with its
+  scroll bar (wheel, Up / Down, the thumb). A click on a link reads on; Back, Forward, Home (the welcome page) over a
+  history of 64 pages; Close, Esc or F1 goes back to the game. Sound 0x6A on a page change.
+- Dev: `READ=n` opens topic n as the game starts, for shots.
 
 ## Planet view (marks over the globe)
 Names: the **planet view** is the in-level view of the whole world (Enter; the original's "world view", what the
@@ -355,7 +398,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   fog. Of the effects, a swarm is six 2 x 2 black squares round its wandering point (`shapes::bees`: the original's
   bee-dot and its five satellites; ours draws one per swarm, not one per bee, their layout turning a little each
   turn [ours]) and a ground fire its effect sprite (type 0x0A, 1120-1123, one frame a turn [ours: the original's
-  frame clock is the drawn frame]), bottom-anchored (`shapes::fire` without an install); our smoke puffs, falling
+  frame clock is the drawn frame]), bottom-anchored (`shapes::fire` without an install), a swamp its headstone
+  (`hfx0-0.dat` 81; ours a small grey one); our smoke puffs, falling
   sparks and the type 2 ring have no game-core object to draw (rev/ui.md "What the globe shows"). Another tribe's
   spy is a brave, in its real colour until its disguise settles, then the disguise's (`Unit::map_owner`, the
   minimap's rule [guess for the globe]); the player's own spy its triangle. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on. Another
@@ -484,7 +528,7 @@ entries as plain text, the highlighted one brighter over a gold bar fading out a
 options' tabs side by side, framed, the active one filled; the level page's levels as rounded cards, the
 highlighted one gold-framed, the locked ones faint.
 Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
-and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, those not reached locked and dimmed, opened on the first
+and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, each under its name from the player's language file (`LevelEntry::title`), those not reached locked and dimmed, opened on the first
 reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the
 generated map at once), Tutorial (only when the install has `levl2079`, the one tutorial: starts it), Load game,
 Sandbox > Walk, Units, Buildings, Worship, Spells, Vehicles, Bridge, Whirlwind (the ground of every sandbox shows a grid along the cell borders, `world::ShowGrid`,
@@ -509,7 +553,7 @@ range but with margin, for `BRIDGE=`/`BRIDGE_TICKS` screenshots and videos; `Gam
 with a grove, a red village, braves of two tribes, a wood pile and a red boat at sea, a whirlwind of tribe 2 already
 cast on each of them at the start, once: restart it to watch again), Options, Quit > "Quit?" Yes / No.
 Options: two tabs, Sound (Master, Music, Fx volumes, Mute all; a note when there is no audio device) and Game (Game
-speed, Dev mode, Health bars: over the player's damaged people, units.md, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
+speed, Dev mode, Autosave: savegame.md, Health bars: over the player's damaged people, units.md, Tooltips: the world's and the panel's, `tooltip::TooltipsOff`, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
 other switches in place, Back leaves both; settings apply at once and are kept on leaving (`user_settings`).
 Every level file of the install (`world::sort_levels`: level-number order, any file name case), campaign or not,
 is reachable from the command line and, in dev mode only, with PgUp/PgDn in the game (`keymap.rs`: no binding with
@@ -609,8 +653,10 @@ the end dialog instead, which shows every tribe (outcome.md). Not yet: hiding th
 ## Game speed (`game_speed.rs`)
 P pauses the simulation only: the camera, hovering, selecting and the HUD keep working, units and their
 animations stand still (the drawn moment `SimNow` stops, the glide between ticks holds). Shift + `+` / `-` (or the
-numpad's) step the speed through x1, x2, x4, x8 and resume; the pause menu's Game speed entry cycles it;
-`GAME_SPEED=0|1|2|4|8` sets the start. A label at the top of the view says "Paused" or "Speed xN" when not x1.
+numpad's) step the speed through x1 to x5 one at a time and resume, as the original, not in the tutorial (x1, x2, x4,
+x8 in dev mode, `game_speed::speeds`); the pause menu's Game speed entry cycles it; `GAME_SPEED=0..8` sets the
+start. A label at the top of the view says "Paused" or "Speed xN" when not x1. The original also steps x33 in its
+cheat mode, and in a networked game only in cheat mode (rev/ui.md "Pause, game speed and cheat-mode keys").
 The clock (`SimClock::steps_due`) runs whole tick times (1/12 s), each running the speed's number of ticks, at
 most 4 tick times a frame (a slow frame drops the rest rather than catching up); units glide from where they were
 before the frame's ticks. Everything in the world (flames, smoke, dust, nods, shakes) follows simulation time and
