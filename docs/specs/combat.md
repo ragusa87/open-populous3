@@ -269,8 +269,9 @@ followed each turn (`GameMap::spot_enemies`).
   stranded or breaking in, nothing; busy (fighting, panicking, thrown, casting, drowning,
   entering, inside, dead), no look at all; but idle in a hut (`GameMap::housed`), its full sight round where it
   stands inside, enemy buildings and fights included as when idle, and a hit takes it out of the hut at once to
-  fight (rev/combat.md "Occupants defending their building"; the people of training, tower and vehicle huts stay
-  in [guess]).
+  fight (rev/combat.md "Occupants defending their building"). A vehicle hut's crew inside looks at its own cell only,
+  for enemy people, and goes back in after the fight (`GameMap::at_vehicle_hut`, "Training huts and vehicle huts"
+  [exe]); the people of a training hut never look, only a pull-out brings them out.
   Someone already attacking what it finds keeps its order.
 - The shaman's look [exe] (rev/combat.md "Auto-attack", `GameMap::priest_seen`): she never looks for an ordinary
   fight. Only while attacking (at a building: between its hacking spots, never while she hacks, measured), every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not

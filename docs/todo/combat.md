@@ -14,8 +14,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building
-- [ ] [spec] Occupants (rev/combat.md "Occupants defending their building"): whether the people of training and
-  vehicle huts look too, and come out to fight (ours: they stay in, a guess).
 - [ ] [spec] What the player gets when one of their buildings is hacked at ("the player warned once", rev/combat.md
   "Attacking a building"): the sound, icon or message, and when it may come again. Ours: nothing.
 - [ ] An attacker who cannot reach the door or its spot inside within 64 turns looks for a target again (rev/combat.md

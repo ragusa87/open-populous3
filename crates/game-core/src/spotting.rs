@@ -78,13 +78,12 @@ pub fn looks_for_melee(kind: UnitKind) -> bool {
 }
 
 impl GameMap {
-    /// How far `u` looks this turn, cells across, if it looks at all: a fighter by `sight_now` or housed
-    /// (`housed`), a reloaded thrower as far as its fire reaches ("Auto-attack" [exe]).
+    /// How far `u` looks this turn, cells across, if it looks at all: a fighter by `sight_now` or from inside
+    /// (`indoor_sight`), a reloaded thrower as far as its fire reaches ("Auto-attack" [exe]).
     pub fn looking(&self, u: &Unit) -> Option<u8> {
-        let sight = if self.housed(u) {
-            u.kind.stats().sight
-        } else {
-            sight_now(u)?
+        let sight = match self.indoor_sight(u) {
+            Some(sight) => sight,
+            None => sight_now(u)?,
         };
         if u.kind.stats().throws {
             (u.reload == 0 && sight > 0)
@@ -161,9 +160,9 @@ impl GameMap {
             };
             if let Some(target) = found.filter(|&t| !self.units[i].attacks(t)) {
                 let home = self
-                    .housed(&self.units[i])
-                    .then(|| self.units[i].inside.and_then(|x| self.building(x.building)))
-                    .flatten()
+                    .indoor_sight(&self.units[i])
+                    .and(self.units[i].inside)
+                    .and_then(|x| self.building(x.building))
                     .map(|b| (b.x, b.z));
                 if home.is_some() {
                     self.units[i].inside = None;
@@ -184,9 +183,35 @@ impl GameMap {
         }
     }
 
-    /// Whether `u` lives in a hut, idle there: it keeps its full look, round where it stands inside, and walks out to
-    /// fight what it sees (rev/combat.md "Occupants defending their building" [exe, measured]). Huts only: what
-    /// the people of a training, tower or vehicle hut do is not traced [guess: they stay in].
+    /// How far someone inside looks, round where it stands there, to walk out and fight what it sees (rev/combat.md
+    /// "Occupants defending their building", "Training huts and vehicle huts" [exe]): housed, its full look; at a
+    /// vehicle hut, as when at work, enemy people only; nobody else inside looks.
+    fn indoor_sight(&self, u: &Unit) -> Option<u8> {
+        if self.housed(u) {
+            Some(u.kind.stats().sight)
+        } else {
+            self.at_vehicle_hut(u).then(|| u.kind.stats().sight_at_work)
+        }
+    }
+
+    /// Whether `u` is one of a finished vehicle hut's crew, inside it.
+    fn at_vehicle_hut(&self, u: &Unit) -> bool {
+        u.is_alive()
+            && u.aboard.is_none()
+            && matches!(
+                u.action,
+                Action::Idle | Action::Building { .. } | Action::Hammering
+            )
+            && u.kind != UnitKind::Shaman
+            && u.inside
+                .and_then(|i| self.building(i.building))
+                .is_some_and(|b| {
+                    b.stage() == crate::building::Stage::Built
+                        && crate::vehicle::VehicleKind::made_by(b.kind).is_some()
+                })
+    }
+
+    /// Whether `u` lives in a hut, idle there.
     pub fn housed(&self, u: &Unit) -> bool {
         u.is_alive()
             && u.aboard.is_none()
@@ -245,7 +270,9 @@ impl GameMap {
         }
         let sight = self.looking(u)?;
         let throws = u.kind.stats().throws;
-        let idle = matches!(u.action, Action::Idle | Action::Holding { .. }) && !throws;
+        let idle = matches!(u.action, Action::Idle | Action::Holding { .. })
+            && !throws
+            && !self.at_vehicle_hut(u);
         let size = self.terrain.size() as i32;
         square(u.cell(), sight, size).find_map(|cell| {
             // A ghost's own auto-target scan is restricted to enemy ghosts and enemy shamans only
@@ -330,6 +357,39 @@ mod tests {
         match map.unit(u)?.action {
             Action::Attacking { target, .. } => Some(target),
             _ => None,
+        }
+    }
+
+    #[test]
+    fn a_vehicle_hut_s_crew_comes_out_for_an_enemy_on_its_own_cell_only() {
+        use crate::building::{Building, BuildingKind};
+        for (kind, near, comes) in [
+            (BuildingKind::BoatHut, true, true),
+            (BuildingKind::BoatHut, false, false),
+            (BuildingKind::WarriorTraining, true, false),
+        ] {
+            let mut map = GameMap::sandbox_units();
+            map.units.clear();
+            let hut = map.add_building(Building::new(kind, TribeId::Blue, 70 * 512, 70 * 512, 0));
+            let (door, middle) = map.building(hut).map(|b| (b.door(), b.middle())).unwrap();
+            let crew = map.spawn(TribeId::Blue, UnitKind::Brave, middle).id;
+            map.unit_mut(crew).unwrap().inside = Some(crate::unit::Inside {
+                building: hut,
+                door,
+            });
+            let at = if near {
+                middle
+            } else {
+                (middle.0.wrapping_add(1024), middle.1)
+            };
+            let enemy = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
+            for _ in 0..16 {
+                map.now = map.now.next();
+                map.spot_enemies();
+            }
+            let u = map.unit(crew).unwrap();
+            assert_eq!(u.attacks(Target::Unit(enemy)), comes, "{kind:?} {near}");
+            assert_eq!(u.inside.is_none(), comes, "{kind:?} {near}");
         }
     }
 
