@@ -1,7 +1,7 @@
 //! Lightning (rev/spell-effects.md "Per spell" 3, "Components" Lightning 7/0x1E, rev/fire.md "Lightning, from cast to
 //! corpse"), an effect (`effect::EffectKind::Lightning`): on its first turn it strikes up to `KILLS` people in the
 //! target cell, whatever their health and tribe (own followers and enemy shamans too) but the caster's own shaman and
-//! the shielded (`effect::hurts`): `WorldEvent::Strike`, thrown about by the blast and dead 17 turns later
+//! the shielded and angels of death (`effect::hurts`): `WorldEvent::Strike`, thrown about by the blast and dead 17 turns later
 //! (`Unit::strike`). It sets the building there on fire (`crate::fire`: the people inside are not struck, they come
 //! out 8 turns later, panicking), burns the trees of the cell or else lights a fire (`ground_fire`), and spawns a
 //! simple blast; the rest of its turns the bolt is only seen.
@@ -170,6 +170,19 @@ mod tests {
         assert_eq!(
             struck(AT, Owner::Tribe(TribeId::Blue), &units),
             [Id::from_raw(2)]
+        );
+    }
+
+    #[test]
+    fn spares_every_angel_of_death() {
+        let units = [
+            person(1, Owner::Tribe(TribeId::Red), UnitKind::AngelOfDeath, AT),
+            person(2, Owner::Tribe(TribeId::Blue), UnitKind::AngelOfDeath, AT),
+            person(3, Owner::Tribe(TribeId::Red), UnitKind::Brave, AT),
+        ];
+        assert_eq!(
+            struck(AT, Owner::Tribe(TribeId::Blue), &units),
+            [Id::from_raw(3)]
         );
     }
 

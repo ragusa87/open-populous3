@@ -328,7 +328,8 @@ pub struct GroundShake {
 /// Whether `kind` damage from tribe `from` hurts `u`: never the dead; a shielded unit only by a blow, a swamp or
 /// lava (those still drown/burn: docs/todo/mana.md "Mana"), a firewarrior's bolt stopped like any other magical attack
 /// (rev/spell-effects.md "Per spell", Shield; reported, not traced); a blast and a swarm spare the caster's own
-/// tribe (no alliances yet), lightning and lava only the caster's own shaman, a swarm every shaman of any tribe —
+/// tribe (no alliances yet), lightning and lava only the caster's own shaman (lightning every Angel of Death too,
+/// rev/fire.md "Lightning, from cast to corpse" [exe]), a swarm every shaman of any tribe —
 /// a *ghost* shaman is never exempt from either (confirmed, docs/plans/ghost.md: "no lava will kill the ghost" was
 /// about a ghost's own death looking different, not about being spared — she "has no real body", so the usual
 /// reason to spare the real shaman doesn't carry over); a swamp spares no one, not even its own caster.
@@ -349,6 +350,7 @@ pub fn hurts(u: &Unit, kind: DamageKind, from: Option<Owner>) -> bool {
         | DamageKind::AngelOfDeath
         | DamageKind::Fall => true,
         DamageKind::Blast => from != Some(u.owner),
+        DamageKind::Lightning if u.kind == crate::unit::UnitKind::AngelOfDeath => false,
         DamageKind::Lightning | DamageKind::Lava => {
             !(from == Some(u.owner) && u.kind == crate::unit::UnitKind::Shaman && !u.statuses.ghost)
         }
