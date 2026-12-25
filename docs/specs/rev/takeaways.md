@@ -397,3 +397,6 @@ Part of the original engine analysis ([index](README.md)).
   retreats when it reaches `damage` ([vehicles.md "The attack's damage budget (task record +0x3A)"](vehicles.md)).
 - **Campaign masks carry over from the star map** [exe]: a won level's rewards and discoveries carry into the next
   star-map level; only direct loads take the level header's masks ([levels.md "Campaign bonus objectives"](levels.md)).
+- **Multiplayer: the host never waits, and a desync repairs itself** [exe, measured]: late commands land in a later turn;
+  every machine keeps a checkpoint every 256 turns and all reload the last agreed one on a mismatch
+  ([multiplayer.md "Sync check and recovery"](multiplayer.md)).

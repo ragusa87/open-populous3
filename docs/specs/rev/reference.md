@@ -546,6 +546,20 @@ Timing globals: turn counter 0x89D188 (u32), `turns_per_sec` 0x89D161 (u8, copie
 `next_turn_time` 0x5CD92C, `step_ms` 0x5CD930 (83 in the exe image), `extra_turns` 0x895DAC (i8). Under Wine the
 exe is mapped at its image base 0x400000, so these addresses can be read as they are.
 
+### Multiplayer [exe]
+Messages and their handlers: `pop3-rev/docs/network/udp-game-messages.md`.
+
+| address | role |
+|---|---|
+| 0x43E480 | the per-turn gate: collects or waits for the turn's commands - "Turn exchange" |
+| 0x414610 | host: merges the clients' queued commands into the turn |
+| 0x4148A0 / 0x414A20 | client: stores a received bundle / takes a turn from the pending list, asks for a missing one |
+| 0x414F20 | compares the players' sync bytes - "Sync check and recovery" |
+| 0x442F40 / 0x442E10 / 0x443260 | checkpoint: save tentative / confirm / reload |
+| 0x494930 / 0x462D70 | save fix-ups: wood-search pointers to numbers and back / tribes' function pointers set again |
+| 0x486240 | multiplayer setup: every tribe's masks, fog, lives from the lobby options |
+| 0x516EB0 | game start: allies the players who chose the same side |
+
 ### Front end, Encyclopaedia and messages [exe]
 Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `frontend-rendering.md`,
 `encyclopedia.md`, `messages.md` and `functions.tsv` (feature_area `frontend`). Entry points:

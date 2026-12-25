@@ -643,3 +643,8 @@ Part of the original engine analysis ([index](README.md)).
   carried block, not the level header (rev/levels.md "Campaign bonus objectives").
 - Native tasks 18/19 (`FETCH_LOST_VEHICLE`, `FETCH_FAR_VEHICLE`): not implemented in ours (rev/vehicles.md
   "FETCH_LOST_VEHICLE (task 18, 0x4CA320)", "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)").
+- multiplayer.md / `Schedule::ready`: ours runs a tick only once every player's turn is there, so one slow peer stops all;
+  the original's host never waits (rev/multiplayer.md "Turn exchange").
+- multiplayer.md / `GameMap::checksum`: a mismatch has no follow-up in ours; the original reloads the last agreed
+  checkpoint (every 256 turns). Our hash covers the whole state, theirs one byte of the random generator
+  (rev/multiplayer.md "Sync check and recovery").

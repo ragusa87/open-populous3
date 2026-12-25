@@ -93,14 +93,12 @@ Part of the original engine analysis ([index](README.md)).
   renders and whether object 157 is the winged death head's breakable twin; the head's +0x7C = 1 and how the head's
   own sink overlaps the shatter; whether the statue's angel first ticks on the firing turn or the next;
   interpolation between turns and the draw frame rate.
-- Firewarrior fire: the line-of-fire test, whether a building stops the bolts (5 throws at a still preacher did nothing), what sets the reload
-  byte to 252-255 (third capture), what the +0x10 bit 0x400000 set on own people under a passing shot does,
-  whether hfx 1124-1127 is the shot's fade, and the approach sub-states (10, 11) before the throw.
+- Firewarrior fire: whether hfx 1124-1127 is the shot's fade; why 5 throws at a still preacher did nothing (a shield, or
+  a preacher inside something; not a building in the way).
 - Combat: whether a taunt (48-50) plays to its end (0x4D4DA0 resets a non-idle person to idle the next turn; the
   per-person `+0x7E` it sets may hold it), why pre-fight mode 2 exists as a slower lead-in to the same
   pull-out-and-throw mode 1 reaches directly (which caller passes which mode was not checked), the attacker's
-  sub-state 8 when its target is already in a pre-fight, and the firewarriors' ranged attack (attack-order
-  sub-states 10, 11).
+  sub-state 8 when its target is already in a pre-fight.
 - Training buildings (rev/buildings.md "The queue at the door"): what lowers the slot count from the exe's 5 to the
   1 read at run time (that 1 is why one trains at a time); why 2 of 8 trainees came out under new ids and 6 kept
   theirs; the queue spots past one lap; the meaning of `+0x9D` bit 0x4 and `+0x7E` set at the end; the reconversion
@@ -197,3 +195,5 @@ Part of the original engine analysis ([index](README.md)).
   and look at the panel (static: the reward carries over after a win).
 - Keys and orders (rev/ui.md): the setters of person states 11 / 12; the readers of "Autocast Spell"; the keymap
   flag 0x1 rule.
+- Multiplayer (rev/multiplayer.md): what makes a client ask for the full state snapshot (never seen live); a game with 3-4
+  players (host leaving with several clients left, one of two clients dropped); a host that dies without a word.

@@ -1,6 +1,7 @@
 # Multiplayer: deterministic lockstep
 
-The original game used lockstep: peers exchange inputs only and run the same simulation.
+The original game used lockstep: peers exchange inputs only and run the same simulation. How it did it, and what it does
+about slow, lost or diverging players: rev/multiplayer.md.
 
 ## Rules for the simulation (game-core)
 - No floats, no `HashMap` iteration order, no system time, PRNG = `map::Lcg` seeded by the host.
