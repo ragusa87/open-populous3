@@ -20,6 +20,8 @@ pub type MeleeId = Id<Melee>;
 
 /// The ring's radius around the middle, world units ("Fight" [exe, measured]).
 pub const RING_RADIUS: i32 = 180;
+/// How far, in cells, a fight on unsuitable ground looks for a better place.
+const SUITED_WITHIN: i32 = 4;
 /// A fighter farther than this from the middle has left the melee ("Fight" [exe]).
 pub const MELEE_LEASH: i32 = 2048;
 /// A fighter this close to its place is on guard ("Fight" [exe]).
@@ -155,16 +157,42 @@ impl Melee {
             .map(|f| f.unit.id)
     }
 
-    /// Moves the fight off unsuitable ground - water, a cliff, or inside a building's walls ("Fight" [exe]: the
-    /// original's own test, `0x51E4B0`, is unread; this stands in with the walk test everything else already
-    /// uses) - to that building's door, or else the nearest walkable cell (`nearest_passable`, standing in for
-    /// the exe's own spiral search, `0x49A2F0`).
-    fn relocate(&mut self, world: &GameMap) {
+    /// Whether a fight may be held at `at` (rev/combat.md "Suitable ground for a fight" [exe]): its cell no
+    /// building's, no-access or shore one, no other fight on it, and the 4 points of its ring round `angle` walkable.
+    fn suits(&self, id: Option<Id<Self>>, at: (u16, u16), world: &GameMap) -> bool {
         let ground = world.ground();
-        let cell = (cell_of(self.at.0), cell_of(self.at.1));
-        if ground.passable(Mobility::Walk, cell) {
+        let cell = |p: (u16, u16)| (cell_of(p.0), cell_of(p.1));
+        let walkable = |p| ground.passable(Mobility::Walk, cell(p));
+        let shore = [(0, 0), (1, 0), (0, 1), (1, 1)]
+            .iter()
+            .any(|d| world.terrain.is_water(cell(at).0 + d.0, cell(at).1 + d.1));
+        walkable(at)
+            && !shore
+            && !world
+                .coordinators
+                .melees
+                .iter()
+                .any(|(other, m)| Some(other) != id && cell(m.at) == cell(at))
+            && (0..4).all(|k| {
+                let (x, z) = angle::rotate(
+                    (RING_RADIUS, 0),
+                    (self.angle + k * angle::TURN / 4) % angle::TURN,
+                );
+                walkable((at.0.wrapping_add(x as u16), at.1.wrapping_add(z as u16)))
+            })
+    }
+
+    /// Moves the fight off unsuitable ground (`suits`; "Fight" [exe]): in a building's walls to its door, else to the
+    /// nearest suitable cell, the nearest walkable one when there is none within `SUITED_WITHIN` [ours].
+    fn relocate(&mut self, id: Option<Id<Self>>, world: &GameMap) {
+        if self.suits(id, self.at, world) {
             return;
         }
+        let ground = world.ground();
+        let size = world.terrain.size() as i32;
+        let cell = (cell_of(self.at.0), cell_of(self.at.1));
+        let centre =
+            |c: (i32, i32)| slots::cell_centre((c.0.rem_euclid(size), c.1.rem_euclid(size)));
         if let Some(to) = world
             .walls
             .at(cell)
@@ -172,8 +200,15 @@ impl Melee {
             .map(|b| b.door())
         {
             self.at = to;
-        } else if let Some(c) = nearest_passable(&ground, cell, world.terrain.size() as i32) {
-            self.at = slots::cell_centre(c);
+        } else if let Some(c) = (0..=SUITED_WITHIN)
+            .flat_map(|r| ring(cell, r))
+            .find(|&c| self.suits(id, centre(c), world))
+        {
+            self.at = centre(c);
+        } else if !ground.passable(Mobility::Walk, cell)
+            && let Some(c) = nearest_passable(&ground, cell, size)
+        {
+            self.at = centre(c);
         }
     }
 }
@@ -243,12 +278,17 @@ impl Coordinator for Melee {
                 events,
             };
         }
+        let was = self.centre;
         self.centre = self.find_centre(&fighters);
-        if let Some(c) = self.centre.and_then(|c| world.unit(c)) {
+        if let Some(c) = self
+            .centre
+            .filter(|_| self.centre != was)
+            .and_then(|c| world.unit(c))
+        {
             self.at = (c.x, c.z);
         }
         if RING_TURN.fires(now, id.raw()) {
-            self.relocate(world);
+            self.relocate(Some(id), world);
             self.angle += angle::TURN / 2;
             if rng.next_u32().is_multiple_of(2) {
                 let extra = RING_EXTRA.0 + rng.next_u32() % RING_EXTRA.1;
@@ -412,7 +452,7 @@ impl GameMap {
             return;
         }
         let mut melee = Melee::new(a, t, angle);
-        melee.relocate(self);
+        melee.relocate(None, self);
         let ring = ring_place(melee.at, melee.angle, 2, 0);
         let id = self.new_id_of();
         let (at, tribes) = (melee.at, melee.tribes);
@@ -786,7 +826,7 @@ mod tests {
             angle: 0,
             centre: None,
         };
-        melee.relocate(&map);
+        melee.relocate(None, &map);
         assert_ne!(melee.at, at, "moved off the flooded cell");
         let moved_cell = (cell_of(melee.at.0), cell_of(melee.at.1));
         assert!(
@@ -807,8 +847,35 @@ mod tests {
             angle: 0,
             centre: None,
         };
-        melee.relocate(&map);
+        melee.relocate(None, &map);
         assert_eq!(melee.at, at);
+    }
+
+    #[test]
+    fn a_fight_stays_off_shores_and_other_fights_ground() {
+        let (mut map, _, _) = duel(UnitKind::Warrior, UnitKind::Brave);
+        let (id, first) = map
+            .coordinators
+            .melees
+            .iter()
+            .next()
+            .map(|(id, m)| (id, m.clone()))
+            .unwrap();
+        assert!(first.suits(Some(id), first.at, &map), "its own ground");
+        assert!(!first.suits(None, first.at, &map), "another's");
+        let mut second = first.clone();
+        second.relocate(None, &map);
+        assert_ne!(
+            (cell_of(second.at.0), cell_of(second.at.1)),
+            (cell_of(first.at.0), cell_of(first.at.1))
+        );
+        let cell = (cell_of(first.at.0), cell_of(first.at.1));
+        for dz in 0..=4 {
+            for dx in -3..=3 {
+                map.terrain.set(cell.0 + dx, cell.1 + dz, 0);
+            }
+        }
+        assert!(!first.suits(Some(id), first.at, &map), "a shore");
     }
 
     #[test]

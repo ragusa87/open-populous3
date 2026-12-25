@@ -130,12 +130,11 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
      killing `DamageKind::Melee` blow in `apply_event` - the only source of that kind, so equivalent to the
      exe's own blow-resolution-step count: `stats[dead's own tribe][1] += 1`, rev/combat.md "Fight" - it
      counts losses suffered, not kills scored);
-  3. the middle is the fighter alone on its side (the last one first) and follows it;
+  3. the middle is the fighter alone on its side (the last one first); the fight moves onto it when it becomes the middle;
   4. on `RING_TURN` (every 32 turns, at its own phase): the fight relocates off unsuitable ground (`Melee::relocate`
-     - water, a cliff, or inside a building's walls, to that building's door or else the nearest walkable cell; the
-     exe's own suitability test, `0x51E4B0`, is unread, so this stands in with the walk-passability test everything
-     else already uses, and the spiral search for the nearest cell, `0x49A2F0`, is a plain ring search outward -
-     also run once when the fight/pre-fight is created, `GameMap::start_melee`), then the ring turns half a turn,
+     "Suitable ground for a fight" [exe]: its cell no building's, no-access or shore one, no other fight on it, its 4
+     ring points walkable) to that building's door or else the nearest suitable cell, looked for 4 cells around [ours:
+     then the nearest walkable one] - also run once when the fight is created, `GameMap::start_melee`), then the ring turns half a turn,
      then by 1 chance in 2 another 20° to 80° either way (`RING_EXTRA`);
   5. places (`ring_place`): the middle, the others at `RING_RADIUS` (180) around it at the ring's turn, + 90° with
      3 people, + 120° and 240° with 4, the 5th and 6th in the middle; `Placed` only when a place changed;
