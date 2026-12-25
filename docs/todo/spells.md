@@ -32,6 +32,10 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   the gold arrow.)
 
 ## Effects and looks (several spells)
+- [ ] Land bridge smoke (rev/spell-effects.md "Land bridge smoke"): `sparkles::bridge_puff` draws one soft disc of
+  up to 1.1 cells per cell, at a random place. Replace it with the original's small opaque sprites (hfx 314-317 for 2
+  turns, then 318-321 for 3) at the people's sprite scale, a new one every turn on each of the 4 height points
+  across the line, on the ground, until the effect ends; no growth, fade or random place.
 - [ ] Spell effects with the original's own animations: most are our own looks (spells.md table).
 - [ ] [spec] Lightning's look (spells.md table, the guesses at its end): how the ends of the strands stray and whether
   that changes each turn; how long a 7/0x04 spark lasts, how it falls; how many the

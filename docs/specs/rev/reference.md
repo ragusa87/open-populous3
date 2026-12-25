@@ -317,7 +317,11 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4F6A90 | finished boat-hut (13+14) or balloon-hut (15+16) count |
 | 0x4F67B0 | people at rest, not the shaman |
 | 0x43D690 | building busy (+0xA2) or full |
-| 0x4F2440/0x4F2460 | person task claim +0xAF set / test |
+| 0x4F2440/0x4F2460 | person task claim +0xAF set / test; 0x63 = standing marker guard, kept for good |
+| 0x4E5580 | construct goal evaluator (queues task 0) - "What the computer builds next, and when it wants a hut" |
+| 0x4F6480 | count of a building model: built + plans + task 0s still looking for a site |
+| 0x4F6520 | housing places of the tribe: finished + plans |
+| 0x4F2E00 | true when DELAY_MAIN_DRUM_TOWER is off (tribe+0x596 bit 0x400 clear) |
 | 0x4F24C0/0x4F2490/0x4F24A0 | vehicle task claim +0xA2 set / get / test |
 | 0x4F3AF0 | ATTACK record's bring_back (+0x27) |
 | 0x4F3B00/0x4F3B10 | pilot mark +0x7F bit 0x1 test / set |
@@ -350,7 +354,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x416F50, 0x46E700 | render block defaults (K 46 000), copy into the draw state |
 | 0x4D4F40, 0x4D6660 | walk speed: `SPEED + rand % (SPEED / 4)`, doubled when bloodlusted, to unit+0x5F |
 | 0x4E6A70 | move a position by length and angle |
-| 0x50EE00, 0x50ECC0 | land bridge: per turn, per cell (smoke, height step, refresh, notify) |
+| 0x50EE00, 0x50F010, 0x50ECC0 | land bridge: per turn, walk along the line, per point (smoke, height step, refresh, notify) |
 | 0x511640 | firestorm per turn (state 23, Ghidra's `process_firestorm` is correct): gated spawn, see "Firestorm fireballs" |
 | 0x509DC8 | erosion init (class-7 type 0x17 case of `init_unit_type_7`'s dispatch): state -> 24, duration +0x6C -> 64 |
 | 0x50FF30 | erosion per turn (state 24, Ghidra's `process_erosion` is correct, despite living in the shot code area): jitter + one pass via 0x4983A0, 63 passes over 64 ticks, see "Erosion passes" |
@@ -712,7 +716,8 @@ class are in `pop3-rev/docs/unit_types`.
 | +0x961 | `advisor_eta`, player tribe only: see "The mana bar (HUD)" |
 | +0x969 + 4·spell | `charge[spell]`, spells 1-21 |
 | +0xA27 + 2·type | number of people per person type (rebuilt each turn) |
-| +0xB7D + 2·type | number of huts per hut type (1-3), for the capacity |
+| +0xB7D + 2·type | finished buildings (state 2) per building type, recounted every turn: huts 1-3 for the capacity, +0xB85 the drum towers |
+| +0xBAF + 2·type | buildings in any state per building type, recounted every turn |
 | +0x921 | base population capacity, added to the huts' (confirmed flat `6` for every tribe, written by `load_level` at 0x42B428 - not level data, not in `constant.dat`) |
 | +0x941 | flags; bit 6: no breeding |
 | +0xA05, +0xA07 | reservoir `delay` and `rate` |

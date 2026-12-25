@@ -3,6 +3,18 @@
 The original game used lockstep: peers exchange inputs only and run the same simulation. How it did it, and what it does
 about slow, lost or diverging players: rev/multiplayer.md.
 
+## Not compatible with the original's network play [ours]
+Decided 2026-12-25: open-populous plays with open-populous only, over its own protocol. The original's could be spoken,
+but only commands travel (rev/multiplayer.md "Turn exchange"), so a match shared with the original would need the exact
+same simulation, down to each random draw. Ours does not aim at that:
+- `map::Lcg` is our own generator, drawn from in our own order;
+- `GameMap::tick` runs one list per kind, the original all units in one mixed pass (architecture.md "The tick",
+  rev/turn.md "Order of work inside a turn");
+- some rules differ on purpose (marked `[ours]` in the specs).
+
+The original would notice within a few sync checks, send everybody back to a checkpoint again and again, then stop
+checking and let the games drift apart (rev/multiplayer.md "Sync check and recovery").
+
 ## Rules for the simulation (game-core)
 - No floats, no `HashMap` iteration order, no system time, PRNG = `map::Lcg` seeded by the host.
 - Advance in fixed ticks, 12 per second, one per original turn (`game_core::time`); a tick runs only when all

@@ -304,7 +304,8 @@ Part of the original engine analysis ([index](README.md)).
 - Terrain changes (spells.md, buildings.md, TODO "Destruction of buildings on uneven/flooded ground"): in the
   original a building re-levels its footprint towards its average height and is destroyed when a footprint cell is
   more than 200 away; people ride the ground (no push, no damage); balloons keep a hover height over the highest
-  ground ahead. The land bridge raises smoke on its cells every turn; ours has no such dust.
+  ground ahead. The land bridge raises smoke on its points every turn: ours
+  is drawn far too large and soft (last bullets here).
 - units.md `Walking`: ours walks at 64 units per tick, 10 ticks per second, 1.25 cells per second for every kind.
   The original brave walks 1.64-2.05 cells per second (`BRAVE_SPEED` 70 per turn, + up to 25 % per walk), and
   each type has its own speed (firewarriors the slowest). About 82-102 of our units per tick would match a brave.
@@ -650,3 +651,15 @@ Part of the original engine analysis ([index](README.md)).
 - multiplayer.md / `GameMap::checksum`: a mismatch has no follow-up in ours; the original reloads the last agreed
   checkpoint (every 256 turns). Our hash covers the whole state, theirs one byte of the random generator
   (rev/multiplayer.md "Sync check and recovery").
+- `ai_guard.rs` / `GameMap::ai_send_guards`: a group that only stands is given a plain move and is then a free idle
+  brave. On level 1 `ai_house_a_person` sends red's guard by the pyramid to a hut across the water at turn 255; it
+  is stranded and dies. The original keeps such a guard claimed for good (rev/ai.md "A standing guard stays claimed").
+- `ai.rs` / `ai_next_building`: ours wants a hut when `population + 2 >= room`; the original when its housing
+  places are fewer than `HOUSE_PERCENTAGE`, whatever the population, and after the training and vehicle huts, not before.
+  On level 1 ours looks for a hut site from about turn 1700, the original never. The training order also differs:
+  warrior, spy, temple, firewarrior (ours: warrior, temple, firewarrior, spy). rev/ai.md "What the computer builds
+  next, and when it wants a hut".
+- `sparkles.rs` / `bridge_puff`: ours is one soft, see-through disc per cell, growing from 0.55 to 1.1 cells, at a
+  random place, replaced every 2 turns, only on cells still moving. The original: one small opaque sprite (16
+  pixels, 0.18 cell at our `units::PIXEL`) per height point per turn, 5 turns long, on the point itself, until the
+  effect ends. rev/spell-effects.md "Land bridge smoke".

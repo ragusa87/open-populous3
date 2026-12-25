@@ -493,7 +493,7 @@ whatever is asked).
 
 | Token | Internal | Effect when ON |
 |---|---|---|
-| 1028 | 0 `CONSTRUCT_BUILDING` | - (build the base: hut share `INT_ATTR_HOUSE_PERCENTAGE`, at most `MAX_BUILDINGS_ON_GO` at once) |
+| 1028 | 0 `CONSTRUCT_BUILDING` | - (build the base: huts up to `INT_ATTR_HOUSE_PERCENTAGE` places, at most `MAX_BUILDINGS_ON_GO` at once) |
 | 1029 | 1 `FETCH_WOOD` | [exe] native task 1: up to 2 braves cut wood at the nearest tree on a spiral and drop it as piles at a place; queued by a build site whose stage has not moved for about 200 turns (delivered to the site), and on the slow sweep while `EXTRA_WOOD_COLLECTION` is ON (delivered to the AI home point, trees within `SET_WOOD_COLLECTION_RADII`); at most 2 at once (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_wood.rs`): the same, 40 spiral cells a turn; the sweep's caller after housing, a stalled site's watched every turn (any stage change resets it, 200 turns); the party cuts a tree with wood or picks up a piece there, then walks to the destination and puts the load down there as idle braves do (`Order::CutTree`/`PickUp`, then a queued move) [ours: the original's drop order] |
 | 1030 | 2 `MED_MAN_GET_WILD_PEEPS` | shaman converts wildmen within `SET_BASE_RADIUS` of `SET_BASE_MARKER` (default: the reincarnation site, "we think"). [exe] It enables the native get-wildmen task (task 2), queued while a wildman exists on the map: the shaman, if at rest, walks to a target (`CONVERT_AT_MARKER`'s cell once, else a search round home, not traced), drifts to the densest wildmen and casts Convert in range (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)") |
 | 1031 | 3 `HOUSE_A_PERSON` | [exe] native task 3: on the slow sweep, the first homeless person at rest (not the shaman) is sent into the nearest small or medium hut within 10 cells, one with a single place left first (else a large or far hut); with none homeless, a lone occupant of a small or medium hut, or one in a large hut, is moved the same way (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_house.rs`, `ai_house_a_person`): the same on the native sweep after training, one person a sweep, sent in by `Order::Enter` (housed ones brought out first); not the braves-only global flag; independent of `tend_auto_housing`, the brave's own idle search |
@@ -738,7 +738,8 @@ confirmed as task 24").
   is `-1`.
   - `ONLY_STAND_AT_MARKERS` sets a one-shot flag that the very next `MARKER_ENTRIES` call reads once and clears,
     not a persistent/global toggle. A script must call it again immediately before every `MARKER_ENTRIES`
-    activation it wants to be stand-still rather than circling; it has no effect at all on
+    activation it wants to be stand-still rather than circling. Those who stand are claimed for good: never
+    housed nor put to work (rev/ai.md "A standing guard stays claimed"; ours frees them). It has no effect on
     `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` below (that path never reads this flag).
   - `CLEAR_GUARDING_FROM e1 e2 e3 e4` deactivates by position, not by task handle: for each named, non-`-1`
     `SET_MARKER_ENTRY` slot, it looks up that slot's own stored marker position(s) and gives a fresh, ordinary
@@ -1091,10 +1092,10 @@ over `GameMap::active_flyby`.
 | Attribute | Meaning, usual values |
 |---|---|
 | `EXPANSION` | ? |
-| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. Ours (`ai_next_building`): after the drum tower and huts, the first kind with fewer buildings (plans included) than its value, in the order warrior, temple, firewarrior, spy [guess: the order]; all 0, none is built (level 1's red). cpscr021 (level 7) steers its building this way |
+| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. Ours (`ai_next_building`): after the drum tower and huts, the first kind with fewer buildings (plans included) than its value, in the order warrior, temple, firewarrior, spy (the original: before huts, warrior, spy, temple, firewarrior [exe]); all 0, none is built (level 1's red). cpscr021 (level 7) steers its building this way |
 | `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_PEOPLE` | number of each unit to keep, trained and replaced |
 | `MAX_BUILDINGS_ON_GO` | buildings under construction at once |
-| `HOUSE_PERCENTAGE` | how many huts the base gets |
+| `HOUSE_PERCENTAGE` | housing places (huts 3 / 4 / 5, drum tower 1, plans included) below which the base gets another small hut; not a percentage (rev/ai.md "What the computer builds next, and when it wants a hut") |
 | `AWAY_{BRAVE,WARRIOR,RELIGIOUS,SPY,FIREWARRIOR}` | 0..100 relative share of the type in an attack force (>100 can exceed `num`) |
 | `AWAY_SHAMAN` | > 0: the shaman joins attacks |
 | `MAX_ATTACKS` | attack cap; 0 ignores `ATTACK` |
@@ -1545,7 +1546,8 @@ end
     clock from the script's `EVERY` phase): repair an own building that lost wood once its repair delay is over and
     nobody works on it [guess: the original's repair choice is not traced], else construct an essential building
     (drum tower first, then a hut once
-    housing is nearly full, then the training buildings its `PREF_*_TRAINS` ask for), train people towards the
+    housing is nearly full, then the training buildings its `PREF_*_TRAINS` ask for; the original's hut rule is
+    another one, rev/ai.md "What the computer builds next, and when it wants a hut"), train people towards the
     `INT_ATTR_PREF_*_PEOPLE` shares, post a spare defender up to a quota; the first that can act, acts ("position 0
     is always construct buildings"). Every decision goes through `GameMap`'s public order/builder helpers
     (`place_building`, `build_orders`, `send_into`, `set_patrol`, `apply`), like a human's input: a different engine

@@ -469,9 +469,9 @@ same two calls:
 - `0x44F2F0(1, cell, r, −1)`: every unit and building on the (2r + 1)² cells around gets the "ground moved" flag
   (+0xC bit 2), and building cells the cell flag 0x20000. Mode 2 of the same call is the lava's "set on fire".
 
-Land bridge example (0x50EE00, per cell 0x50ECC0, r = 2 so 5 × 5 cells): a smoke puff (7/3, 2 turns) on every
-bridge cell every turn, which is the dust seen along it (there is no sparkle effect); the height step; then both
-calls. Two sounds (0xAB, 0x29) when it starts.
+Land bridge example (0x50EE00, per cell 0x50ECC0, r = 2 so 5 × 5 cells): a smoke puff on every
+bridge point every turn ("Land bridge smoke" below), which is the dust along it (there is no sparkle effect); the
+height step; then both calls. Two sounds (0xAB, 0x29) when it starts.
 
 | Unit | Reaction to "ground moved" |
 |---|---|
@@ -479,6 +479,25 @@ calls. Two sounds (0xAB, 0x29) when it starts.
 | Building (0x408080) | Runs this check every 4 turns, or every turn for a "water-sited" type (boat huts 13/14 and any other type sharing the flag). The base becomes the average height of its footprint's fine-grid cells, except a water-sited type, which instead just keeps its base clamped to a minimum of 1 (never recomputes an average). **This is the slow "building flattens the floor back" case**: every footprint cell within 200 of the base (building record +0x46, every type) is pulled back towards it, 2 units/turn (0x44FDE0, rate +0x44), each pull re-notifying "ground moved" for that one cell; no damage, no destruction - a water-sited type's own water footprint cells are pulled towards sea level (0) instead of the base. Separately, **two destroy reasons** (checked before/instead of the pull-back, never together with it for the same cell): **(1) uneven ground, sub-state 1** - the first footprint cell found MORE than 200 away from its target (i.e. outside the range the pull-back above would have handled) destroys the building on the spot instead of being pulled back, and stops the rest of that call's cell checks/pulls - "too steep/uneven", never checked for a water-sited type (no single target height to diverge from). **(2) flooding, sub-state 2**, ordinary (non-water-sited) types only - before the per-cell pass even starts, if more than 5/8 (62.5%) of the footprint's fine-cells are at or below sea level (height <= 0), the building is destroyed right away; this is the "second destroy reason" the TODO previously listed as untraced/guessed-flooding - now confirmed flooding, not steepness, and confirmed exclusive to ordinary buildings (a water-sited type instead keeps sitting there, base clamped to a minimum of 1, immune to this check). The two reasons are also visibly different: sub-state 1 shatters the building's own mesh into flying debris then triggers a "simple blast" explosion on it (0x406F40, Ghidra's own name for it is `alloc_spell_blast_or_sinking`); sub-state 2 instead hands it to the same pending-object slot person-death's spirit controller uses, spawning a dedicated "building sinks and rocks" animation ("Building sinking (flooded destruction)" below). Either reason sets state 3 and fires the destroy/explosion pair (0x4ED6F0/0x4ED640) unless already suppressed (+0xe bit 0x10); no ashes are made by this path either way (0x40B230 is attack/fire-destruction only). |
 | Boat (vehicle types 1, 2) | One forced movement pass (0x4E7FB0); no damage or destroy call in it. A boat whose cell becomes all land is stranded at the next 16-turn check (state 8): passengers put off, it keels over, explodes 160-287 turns later ("Vehicles"). |
 | Balloon (vehicle types 3, 4) | Never explodes from it. Each turn (0x4E8F00) it samples the ground ahead, takes the highest point plus a hover height of its type (560 over a building or tall scenery, else 200: vehicle table 0x5A7938, stride 0x17, +0xD / +0xF) and climbs or sinks towards it at its profile's vertical rate (22 up, 16 down a turn): a bridge under it lifts it. Details: "Balloon height, look-ahead and bobbing". |
+
+### Land bridge smoke [exe]
+Traced 2026-12-25 (static: `0x50EE00`, the walk along the line `0x50F010`, per point `0x50ECC0`; sprites read from
+`hfx0-0.dat`). Corrects the earlier "7/3, 2 turns".
+```text
+every turn from the effect's turn 2 to its end (62-64), for each step along the line, for each of the 4 points
+across it (-1, 0, +1, +2):
+  one smoke effect 7/3 exactly on the height point (a cell corner), at the ground height there
+    before the height test: a point already at its height smokes like the others, until the whole effect ends
+  its life is then set to 2 (4 for an ordinary puff)
+the puff: hfx 314-317 (animated) for its life, then hfx 318-321 for 3 turns, then gone
+  -> a bridge puff lasts 2 + 3 = 5 turns (0.4 s), an ordinary one 4 + 3 = 7
+```
+- Look: draw class 1, an ordinary opaque sprite: no transparency, no fade, no growth. Each sprite is 15-16 x 16
+  pixels and mostly empty: 56-62 solid pixels in 314-317, then 23, 15, 7 and 3 in 318-321. The wisp thins out by
+  its own pixels. People use the same sprite scale, so a puff is about half a shaman high (16 against 34 pixels).
+- Several puffs of different ages overlap on each point, one new one a turn, so the smoke is steady. It neither
+  jumps about nor blinks.
+- Not traced: whether the puff drifts in its 5 turns (its physics profile gives it a small starting speed).
 
 ### Building sinking (flooded destruction) [exe]
 What the flooding destroy reason above (sub-state 2) actually spawns: a class-10, type-0x13 stand-in object (`alloc_spell_blast_or_sinking`'s own sink branch, 0x406F40 -> creation handler 0x500D1B -> per-turn animation 0x503550), copying the dying building's position, facing and a large block of its own instance fields so the stand-in keeps looking and sitting exactly like it did. It lives for a fixed 80 turns (6.7 s) and runs two things at once over most of that time, before a short final flourish:

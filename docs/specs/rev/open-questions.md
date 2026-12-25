@@ -199,3 +199,6 @@ Part of the original engine analysis ([index](README.md)).
   several clients dropped by silence (one run left the dropped tribe with 1 person, unexplained); whether the lobby options
   survive a game or a new session; what Force 640x480 does in a match; the meaning of tribe `+0x931`, which
   blocks the alliance button.
+- Computer guards and construction (rev/ai.md "A standing guard stays claimed", "What the computer builds next, and
+  when it wants a hut"): what drops a standing guard's claim. Land bridge smoke
+  (rev/spell-effects.md "Land bridge smoke"): whether a puff drifts.

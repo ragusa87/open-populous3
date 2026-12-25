@@ -245,7 +245,8 @@ Chasing `ai-scripts.md`'s "Markers, guards and the base" commands inside the tas
     template queue as guard rings. Older note: the actual walk/circle order for a gathered group was not found
     inside the task handler itself (no call shaped like the player's own "patrol points" order-setter, units.md
     "Patrol orders", turned up there) - how the group is actually made to walk a circuit between its markers is
-    still unknown. One call, `0x4f2440` in `functions.tsv`, is flagged there as the one unexplained lead.
+    still unknown. The lead left there, `0x4f2440`, is the claim of a standing guard: "A standing guard stays
+    claimed" below.
 - `VEHICLE_PATROL` is its own native task (task 27, distinct from the person-guard task above): firewarriors,
   then a move to each of its markers in order ("ATTACK, PUT_PERSON_IN_DT and the vehicle tasks" below).
 
@@ -254,6 +255,29 @@ This resolves the `guard_control_units` entry's own open question above about wh
 equivalent: they call into task 24's own handler, a parallel mechanism, not `0x4BA9B0` and not `guard_control_units`
 itself. See `ai-scripts.md`'s "Markers, guards and the base" for the PopScript-level command reference this
 confirms.
+
+### A standing guard stays claimed [exe, measured]
+Traced 2026-12-25 (task 24's gather step, `0x4CF06A`) and read live on level 1, turns 0-738 (pop3-rev
+`docs/cheat.md` "Level 1: the guard by the pyramid").
+```text
+each person task 24 recruits:
+  the entry only stands (ONLY_STAND_AT_MARKERS, task record +0x2A != 0) -> claim +0xAF = 0x63 (0x4F2440)
+  otherwise (circling or guarding between two markers)                   -> no claim of this kind
+the claim is not a task slot number: task 24 ends and the claim stays
+while +0xAF != 0:
+  "at rest" (0x4F25B0) is false -> never picked by task 3 (house a person), not counted among the people at
+     rest (0x4F67B0), and skipped by the worker picker (0x4F7DC0) unless its caller asks for busy people too
+  the idle counter +0x87 does not advance (0x4D73F2) -> the idle helper (256 idle turns: join a plan, enter a
+     hut, rev/buildings.md "Building construction and wear") never fires
+```
+- So a standing guard keeps its post for good. That matters because **neither housing path tests for a route**:
+  task 3 takes the first person at rest and a hut anywhere, the idle helper the first hut within 16 cells in a
+  straight line (wrapping), water or not. The claim alone keeps a guard on an island from being sent over the sea.
+- Measured on level 1: red's lone brave by the pyramid is such a guard. Claimed at turn 2, idle counter 0 all
+  along, still at its post at turn 738, with the housing switch on and a red hut with free places 15 cells away.
+  In an earlier recording it stood there until the player's shaman killed it (turn 7730), never stranded.
+- Not traced: what drops the claim of a guard still standing (`CLEAR_GUARDING_FROM`, a script's own training or
+  attack picks).
 
 ### AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end [exe]
 Traced 2026-12-08 (opcode table, case = id - 0x404).
@@ -828,6 +852,36 @@ after the sweep, one bubble pass over the rotating group: a record swaps with th
   when the eleven others all declined.
 - The call counts start at 0, copied with the template when the tribe's AI is set up (`0x461D86`), and are not
   reset after.
+
+### What the computer builds next, and when it wants a hut [exe]
+Traced 2026-12-25 (static, `0x4E5580`, the first goal of every sweep). The first line that applies queues one
+task 0 and ends the sweep; each queueing still goes through `0x4627F0` (`STATE_CONSTRUCT_BUILDING` on, at least 2
+people at rest, not counting the shaman). Attributes: `0x9607EA + tribe x 48`, byte = id - 1000.
+```text
+count(model) = own buildings of the model + plans without a building yet + task 0s still looking for a site
+               (0x4F6480)
+decline when task 0s running >= MAX_BUILDINGS_ON_GO
+1 drum tower, unless DELAY_MAIN_DRUM_TOWER (tribe+0x596 bit 0x400):
+    no finished tower (tribe+0xB85 == 0) and count(tower) == 0, or
+    no AI home point (tribe+0x5B4 == 0) and no task 0 for a tower running
+2 training buildings, in the order warrior, spy, temple, firewarrior (list 0x5D54E8):
+    the tribe may build it, and count < its PREF_<kind>_TRAINS
+3 boat hut:     the tribe may build a boat hut, and count < PREF_BOAT_HUTS
+4 balloon hut:  the tribe may build a balloon hut, and count < PREF_BALLOON_HUTS
+5 small hut (0x4F6520, 0x4F5ED0): HOUSE_PERCENTAGE != 0, and
+    the places (building table +0x20) of the tribe's housing (type flag 0x20: huts 3 / 4 / 5, drum tower 1),
+    finished buildings plus plans, are fewer than HOUSE_PERCENTAGE, and the tribe may build a small hut
+```
+- **`HOUSE_PERCENTAGE` is a number of housing places, not a percentage nor a number of huts**, and the population
+  is never looked at: a computer whose huts are full does not build another one for that reason.
+- Level 1: `HOUSE_PERCENTAGE` reads 3 live and red's large hut alone has 5 places, so red builds no hut while
+  that hut stands. Losing it is the only thing that makes it want one. A recording agrees: at turn
+  17 600 it still has only its two starting buildings.
+- `tribe+0xB85` is the tribe's number of finished drum towers: entry 4 of the words `tribe+0xB7D + 2 x model`, own
+  buildings in state 2, recounted every turn (`0x4ECAC0`). `count(tower) == 0` already covers it (a finished
+  tower is in the building list), so the test only saves time and the rule is: **no drum tower built, under
+  construction or planned**. Its only other direct reader is the walk home of a new convert (`0x4D9F00`): to
+  the nearest own drum tower's door when there is a finished one, else to the reincarnation site.
 
 ### Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15) [exe]
 Traced 2026-12-23 (static). The four tasks a `STATE_*` bit switches that no earlier section covered. Each is

@@ -400,3 +400,10 @@ Part of the original engine analysis ([index](README.md)).
 - **Multiplayer: the host never waits, and a desync repairs itself** [exe, measured]: late commands land in a later turn;
   every machine keeps a checkpoint every 256 turns and all reload the last agreed one on a mismatch
   ([multiplayer.md "Sync check and recovery"](multiplayer.md)).
+- **A computer's standing guard is claimed for good** [exe, measured]: never housed, never put to work, so it stays
+  at its marker; housing itself never tests for a route ([ai.md "A standing guard stays claimed"](ai.md)).
+- **`HOUSE_PERCENTAGE` counts housing places** [exe]: a computer builds a hut only while its huts, towers and plans
+  offer fewer places than that; its population is not looked at ([ai.md "What the computer builds next, and when it
+  wants a hut"](ai.md)).
+- **Land bridge smoke is small, opaque and steady** [exe]: a 16-pixel sprite per height point per turn, 5 turns
+  each ([spell-effects.md "Land bridge smoke"](spell-effects.md)).
