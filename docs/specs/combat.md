@@ -351,10 +351,15 @@ join a melee on their own attack (they still fight when challenged).
   balloon), which the boat reads as "driver stopped" and slows to a stop (`Vehicle::driver_stopped`, vehicles.md;
   rev/angel-of-death.md "Driving: the driver is only a moving/stopped switch"). Drawn pedalling aboard while it waits, its
   throw pose while it throws.
-- The line of fire (`GameMap::line_of_fire`): points every 384 units (`LINE_STEP`) from the thrower to its aim, ends
-  left out; [ours: the trace gives only the sampling] any of them on a building's walled cell (`GameMap::walls`), but
-  the targeted building or the one the thrower is in, blocks it: out of reach in effect, it walks on (round the
-  building, towards its target) until it has one.
+- The line of fire (`GameMap::line_of_fire`, rev/combat.md "Line of fire" [exe]): from the thrower's height to its
+  target's in 1 to 16 even steps of about 384 units (`LINE_STEP`), blocked where the ground is more than 140 above the
+  line (`LINE_CLEARANCE`), the target's own place included; a building never blocks it, and one aimed at counts at its
+  middle. Without one the target is out of reach in effect: the thrower walks on until it has one, and its own look skips
+  whoever it could not shoot (`first_seen`). A bolt in flight is stopped by nothing: it slides over higher ground.
+  [ours]: from a drum tower the line starts at its platform (250 up).
+- Firewarriors standing together (`spread_throws`, rev/combat.md "Firewarriors standing together" [exe]): as one
+  throws, the others of its tribe on its cell reload 0, 1, 2... turns sooner, which spreads their throws. Never below 0
+  [ours: the original's count wraps round, leaving one idle for up to 21 s].
 - A shaman targeted inside a building or aboard, in the bolt's cell, loses half her maximum life
   (`SHELTERED_SHAMAN_SHARE` 128/256) instead of a bolt's damage, and is not thrown [exe]; the others inside are not
   hit (only those in the open are).

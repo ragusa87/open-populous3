@@ -46,18 +46,25 @@ pub const HOP: i16 = 36;
 /// damage ("Firewarrior fire" [exe]).
 pub const SHELTERED_SHAMAN_SHARE: u16 = 128;
 
-/// The line of fire is checked at points this far apart ("Firewarrior fire" [exe]).
+/// The line of fire is checked in steps of about this length, 1 to `LINE_STEPS` of them (rev/combat.md "Line of fire"
+/// [exe]); ground more than `LINE_CLEARANCE` above it blocks it.
 pub const LINE_STEP: i32 = 384;
+pub const LINE_STEPS: i32 = 16;
+pub const LINE_CLEARANCE: i32 = 140;
 
-/// The points every `LINE_STEP` from `from` towards `to`, both ends left out.
-pub fn line_points(from: (u16, u16), to: (u16, u16)) -> impl Iterator<Item = (u16, u16)> {
+/// The line of fire's points from `from` to `to` (x, z, height), the last one `to` itself.
+pub fn line_points(
+    from: (u16, u16, i32),
+    to: (u16, u16, i32),
+) -> impl Iterator<Item = (u16, u16, i32)> {
     let (dx, dz) = (torus_delta(from.0, to.0), torus_delta(from.1, to.1));
     let d = isqrt((dx * dx + dz * dz) as u32) as i32;
-    (1..=(d - 1).max(0) / LINE_STEP).map(move |k| {
-        let t = k * LINE_STEP;
+    let n = (d / LINE_STEP).clamp(1, LINE_STEPS);
+    (1..=n).map(move |k| {
         (
-            from.0.wrapping_add((dx * t / d) as u16),
-            from.1.wrapping_add((dz * t / d) as u16),
+            from.0.wrapping_add((dx * k / n) as u16),
+            from.1.wrapping_add((dz * k / n) as u16),
+            from.2 + (to.2 - from.2) * k / n,
         )
     })
 }
@@ -201,6 +208,7 @@ impl GameMap {
         let (bloodlusted, from_tower) = (u.statuses.bloodlust.is_on(), self.in_tower(u));
         let (owner, thrower, at) = (u.owner, u.id, (u.x, u.z));
         self.units[i].show_itself();
+        self.spread_throws(i);
         for (sign, hits) in [(1, false), (-1, true)] {
             let start = (
                 at.0.wrapping_add((sign * side.0) as u16),
@@ -231,26 +239,56 @@ impl GameMap {
         };
     }
 
-    /// Whether `u` has a line of fire to `target`: no building stands on the way, but the target itself and the one
-    /// `u` is in. `[ours]`: the trace gives only the 384-unit sampling, not what it tests; buildings are the guess.
+    /// Whether `u` has a line of fire to `target`: the ground nowhere more than `LINE_CLEARANCE` above the straight
+    /// line between them, a building's measured to its middle; no building ever blocks it (rev/combat.md "Line of
+    /// fire" [exe]). From a drum tower the line starts at its platform [ours].
     pub fn line_of_fire(&self, u: &Unit, target: Target) -> bool {
-        let Some(aim) = self.bolt_aim(target) else {
+        let to = match target {
+            Target::Unit(id) => self.unit(id).map(|t| (t.x, t.z, self.body_height(t))),
+            Target::Building(id) => self.building(id).map(|b| {
+                let (x, z) = b.centre();
+                (x, z, self.ground_height((x, z)))
+            }),
+        };
+        let Some(to) = to else {
             return false;
         };
-        let own = u.inside.map(|i| i.building);
-        let aimed = match target {
-            Target::Building(b) => Some(b),
-            Target::Unit(_) => None,
+        line_points((u.x, u.z, self.body_height(u)), to)
+            .all(|(x, z, h)| self.ground_height((x, z)) <= h + LINE_CLEARANCE)
+    }
+
+    fn ground_height(&self, p: (u16, u16)) -> i32 {
+        self.terrain
+            .height_at(p.0 as u32, p.1 as u32, WORLD_UNITS_PER_CELL)
+    }
+
+    /// How high `u`'s feet are: in flight, up a drum tower, aboard, or on the ground.
+    fn body_height(&self, u: &Unit) -> i32 {
+        let platform = if self.in_tower(u) {
+            crate::angel_of_death::TOWER_PLATFORM
+        } else {
+            0
         };
-        line_points((u.x, u.z), (aim.0, aim.1)).all(|p| {
-            let cell = (
-                (p.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
-                (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
-            );
-            self.walls
-                .at(cell)
-                .is_none_or(|b| Some(b) == own || Some(b) == aimed)
-        })
+        u.motion
+            .height
+            .unwrap_or(self.altitude(u) as i32 + platform)
+    }
+
+    /// Unit `i` starts a throw: the other firewarriors of its tribe on its cell reload 0, 1, 2... turns sooner, in
+    /// order, which spreads their throws (rev/combat.md "Firewarriors standing together" [exe]); never below 0
+    /// [ours: the original wraps round to a 21 s wait].
+    fn spread_throws(&mut self, i: usize) {
+        let (owner, cell) = (self.units[i].owner, self.units[i].cell());
+        let others = self.units.iter_mut().enumerate().filter(|(j, u)| {
+            *j != i
+                && u.kind == UnitKind::Firewarrior
+                && u.owner == owner
+                && u.is_alive()
+                && u.cell() == cell
+        });
+        for (sooner, (_, u)) in others.enumerate() {
+            u.reload = u.reload.saturating_sub(sooner.min(u8::MAX as usize) as u8);
+        }
     }
 
     /// Whether `u` is in a finished drum tower: it throws further, harder, slower ("Firewarrior fire" [exe]).
@@ -277,7 +315,7 @@ impl GameMap {
                 b.aim = aim;
             }
             let (at, height, there) = fly(b.at, b.height, b.aim);
-            (b.at, b.height) = (at, height);
+            (b.at, b.height) = (at, height.max(self.ground_height(at)));
             if there {
                 arrived.push(id);
             }
@@ -697,22 +735,33 @@ mod tests {
     }
 
     #[test]
-    fn line_points_every_384_units_between_the_ends() {
-        let pts: Vec<_> = line_points((0, 100), (1200, 100)).collect();
-        assert_eq!(pts, vec![(384, 100), (768, 100), (1152, 100)]);
+    fn line_points_in_about_384_unit_steps_up_to_the_target() {
+        let pts: Vec<_> = line_points((0, 100, 0), (1200, 100, 90)).collect();
+        assert_eq!(pts, vec![(400, 100, 30), (800, 100, 60), (1200, 100, 90)]);
         assert_eq!(
-            line_points((65400, 0), (200, 0)).count(),
-            0,
-            "a short hop across the edge"
+            line_points((65400, 0, 0), (200, 0, 0)).collect::<Vec<_>>(),
+            vec![(200, 0, 0)],
+            "a short hop across the edge: the target alone"
         );
+        assert_eq!(line_points((0, 0, 0), (12_000, 0, 0)).count(), 16);
+    }
+
+    /// Ground `h` higher than at `at`, `cells` cells east of it, across the way.
+    fn ridge(map: &mut GameMap, at: (u16, u16), cells: i32, h: i32) {
+        let base = map.ground_height(at);
+        let (x, z) = ((at.0 / 512) as i32 + cells, (at.1 / 512) as i32);
+        for dz in -2..=3 {
+            for dx in 0..=1 {
+                map.terrain.set(x + dx, z + dz, (base + h) as u16);
+            }
+        }
     }
 
     #[test]
-    fn a_building_in_the_way_blocks_the_throw_until_it_has_walked_round() {
+    fn the_ground_blocks_the_line_of_fire_a_building_never() {
         let (mut map, a, t) = duel(UnitKind::Brave, 6);
         let at = map.unit(a).map(|u| (u.x, u.z)).unwrap();
-        map.unit_mut(t).unwrap().action = Action::Idle;
-        let wall = map.add_building(crate::building::Building::new(
+        map.add_building(crate::building::Building::new(
             crate::building::BuildingKind::Hut { size: 3 },
             TribeId::Red,
             at.0.wrapping_add(3 * 512 - 256),
@@ -720,31 +769,39 @@ mod tests {
             0,
         ));
         map.update_walls();
-        let u = map.unit(a).unwrap().clone();
-        assert!(
-            !map.line_of_fire(&u, Target::Unit(t)),
-            "the hut stands between"
-        );
-        assert!(
-            map.walls
-                .at(((at.0 as u32 / 512 + 3) as i32, (at.1 as u32 / 512) as i32))
-                .is_some_and(|b| b == wall)
-        );
-        map.apply(&Command::OrderUnit {
-            player: TribeId::Blue,
-            unit: a,
-            order: Order::Attack {
-                target: Target::Unit(t),
-            },
-        });
-        let thrown = (1..400).find(|_| {
-            map.tick();
-            map.unit(a).unwrap().reload > 0
-        });
-        assert!(thrown.is_some(), "it threw in the end");
-        let u = map.unit(a).unwrap();
-        assert_ne!((u.x, u.z), at, "from somewhere else");
-        assert!(map.line_of_fire(u, Target::Unit(t)));
+        let clear = |map: &GameMap| map.line_of_fire(map.unit(a).unwrap(), Target::Unit(t));
+        assert!(clear(&map), "over the hut");
+        ridge(&mut map, at, 3, LINE_CLEARANCE - 20);
+        assert!(clear(&map), "a low rise");
+        ridge(&mut map, at, 3, LINE_CLEARANCE + 200);
+        assert!(!clear(&map), "a hill");
+    }
+
+    #[test]
+    fn a_throw_brings_the_others_on_the_cell_on_without_wrapping() {
+        let (mut map, a, t) = duel(UnitKind::Brave, 4);
+        let at = map.unit(a).map(|u| (u.x, u.z)).unwrap();
+        let mates: Vec<UnitId> = [20, 20, 1]
+            .into_iter()
+            .map(|reload| {
+                let u = map.spawn(TribeId::Blue, UnitKind::Firewarrior, at);
+                u.reload = reload;
+                u.id
+            })
+            .collect();
+        let apart = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Firewarrior,
+                (at.0.wrapping_add(1024), at.1),
+            )
+            .id;
+        map.unit_mut(apart).unwrap().reload = 20;
+        let i = map.units.iter().position(|u| u.id == a).unwrap();
+        map.throw_fire(i, Target::Unit(t));
+        let left: Vec<u8> = mates.iter().map(|&m| map.unit(m).unwrap().reload).collect();
+        assert_eq!(left, [20, 19, 0]);
+        assert_eq!(map.unit(apart).unwrap().reload, 20);
     }
 
     #[test]

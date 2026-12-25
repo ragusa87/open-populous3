@@ -259,6 +259,7 @@ impl GameMap {
                     && !self.tribes.allied(u.owner, t.owner)
                     && !(arena && t.kind == UnitKind::Shaman)
                     && (!u.statuses.ghost || t.statuses.ghost || t.kind == UnitKind::Shaman)
+                    && (!throws || self.line_of_fire(u, Target::Unit(t.id)))
             });
             let mut fighting = None;
             for t in people {
