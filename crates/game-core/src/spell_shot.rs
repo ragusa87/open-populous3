@@ -31,6 +31,9 @@ pub struct SpellShot {
     /// Where it is now: world units and height.
     pub at: (u16, u16),
     pub height: i32,
+    /// Where it set off from, the shaman or the shield that sent it away: world units and height.
+    #[serde(default)]
+    pub from: (u16, u16, i32),
     /// Where it lands: world units and the ground height there.
     pub aim: (u16, u16, i32),
     /// The person it follows.
@@ -149,6 +152,7 @@ impl crate::map::GameMap {
                 spell,
                 at,
                 height,
+                from: (at.0, at.1, height),
                 aim,
                 follows,
             },
@@ -185,6 +189,7 @@ impl crate::map::GameMap {
                 let heading = Angle::new(self.rng.next_u32() % TURN);
                 let (dx, dz) = crate::steer::step(heading, DEFLECTED);
                 shot.owner = by;
+                shot.from = (shot.at.0, shot.at.1, shot.height);
                 shot.follows = None;
                 shot.aim = self.on_the_ground((
                     shot.at.0.wrapping_add(dx as u16),
@@ -193,7 +198,7 @@ impl crate::map::GameMap {
             } else if there {
                 self.spell_shots.retain(|other, _| other != id);
                 let spell = shot.spell.moved_to(shot.at);
-                dirty.extend(self.take_effect(shot.owner, spell, shot.follows));
+                dirty.extend(self.take_effect(shot.owner, spell, Some(&shot)));
                 continue;
             }
             if let Some(s) = self.spell_shots.get_mut(id) {
@@ -247,6 +252,7 @@ mod tests {
             spell,
             at,
             height: 0,
+            from: (at.0, at.1, 0),
             aim: (aim.0, aim.1, 0),
             follows: None,
         }
@@ -358,5 +364,22 @@ mod tests {
             map.tick();
             assert!(map.spell_shots.get(id).is_none(), "{spell:?} landed");
         }
+    }
+
+    #[test]
+    fn a_strike_knows_where_its_shot_came_from() {
+        let (mut map, _, here) = with(|here| {
+            let at = (here.0.wrapping_add(2000), here.1);
+            shot(Spell::Lightning { at }, here, at)
+        });
+        while !map.spell_shots.is_empty() {
+            map.tick();
+        }
+        let from = map.effects.entries().find_map(|(_, e)| match &e.kind {
+            EffectKind::Lightning(strike) => Some((strike.from, strike.bolt)),
+            _ => None,
+        });
+        let short = crate::lightning::short_of((here.0.wrapping_add(2000), here.1), here);
+        assert_eq!(from, Some((Some((here.0, here.1, 0)), Some(short))));
     }
 }

@@ -112,6 +112,17 @@ fn shot_pos<T: StandardShot>(
     params: &CurveParams,
 ) -> Option<Vec3> {
     let (at, height) = s.place();
+    drawn_at(map, at, height, rig, params)
+}
+
+/// Where a point at `at` (world units) and `height` is drawn, on the ground at least; None outside the drawn disc.
+pub(crate) fn drawn_at(
+    map: &GameMap,
+    at: (u16, u16),
+    height: i32,
+    rig: &CameraRig,
+    params: &CurveParams,
+) -> Option<Vec3> {
     let ground = render_pos(
         &map.terrain,
         &Grounded {

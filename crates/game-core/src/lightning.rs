@@ -15,8 +15,8 @@ use crate::unit::{Unit, UnitId, cell_of};
 
 /// `LIGHTNING_NUM_KILLS` (file and exe 6) + 1: the most people one strike kills.
 pub const KILLS: usize = 7;
-/// How long the bolt is seen (a guess: the original's component length is not traced).
-pub const STRIKE_TICKS: Ticks = Ticks::new(12);
+/// How long the strike is seen, its flash the longest [guess: the length of the ghost's, the same sprite's effect].
+pub const STRIKE_TICKS: Ticks = Ticks::new(8);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Strike {
@@ -26,6 +26,9 @@ pub struct Strike {
     /// (`short_of`), None straight down on a person.
     #[serde(default)]
     pub bolt: Option<(u16, u16)>,
+    /// Where its shot came from (world units and height), only seen: the sparks along its way.
+    #[serde(default)]
+    pub from: Option<(u16, u16, i32)>,
 }
 
 /// How far short of its target, towards the caster, the bolt stands (world units), and its height over the ground.
@@ -45,11 +48,19 @@ pub fn short_of(at: (u16, u16), from: (u16, u16)) -> (u16, u16) {
 
 /// A strike cast by tribe `owner` at `at` (world units), its bolt straight down.
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
-    effect_from(owner, at, None)
+    effect_from(owner, at, None, false)
 }
 
-/// The same, its bolt from `bolt`.
-pub fn effect_from(owner: impl Into<Owner>, at: (u16, u16), bolt: Option<(u16, u16)>) -> Effect {
+/// The same, brought by a shot from `from`: its bolt short of `at`, or straight down when cast on a `person`.
+pub fn effect_from(
+    owner: impl Into<Owner>,
+    at: (u16, u16),
+    from: Option<(u16, u16, i32)>,
+    person: bool,
+) -> Effect {
+    let bolt = from
+        .filter(|_| !person)
+        .map(|(x, z, _)| short_of(at, (x, z)));
     Effect::new(
         owner,
         at,
@@ -57,6 +68,7 @@ pub fn effect_from(owner: impl Into<Owner>, at: (u16, u16), bolt: Option<(u16, u
         EffectKind::Lightning(Strike {
             struck: false,
             bolt,
+            from,
         }),
     )
 }

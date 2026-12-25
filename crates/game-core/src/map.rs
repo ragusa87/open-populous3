@@ -2040,13 +2040,13 @@ impl GameMap {
         self.take_effect(player, spell, None)
     }
 
-    /// `player`'s `spell` takes effect where it is aimed (on person `on`, its shot followed): its effect starts, or
-    /// the terrain changes at once.
+    /// `player`'s `spell` takes effect where it is aimed, brought there by `shot`: its effect starts, or the terrain
+    /// changes at once.
     pub(crate) fn take_effect(
         &mut self,
         player: TribeId,
         spell: Spell,
-        on: Option<UnitId>,
+        shot: Option<&crate::spell_shot::SpellShot>,
     ) -> Option<DirtyRect> {
         match spell {
             Spell::Blast { at } => {
@@ -2057,12 +2057,9 @@ impl GameMap {
                 None
             }
             Spell::Lightning { at } => {
-                let person = on.is_some();
-                let caster = self.shaman_of(player).map(|s| (s.x, s.z));
-                let bolt = caster
-                    .filter(|_| !person)
-                    .map(|from| crate::lightning::short_of(at, from));
-                self.add_effect(crate::lightning::effect_from(player, at, bolt));
+                let person = shot.is_some_and(|s| s.follows.is_some());
+                let from = shot.map(|s| s.from);
+                self.add_effect(crate::lightning::effect_from(player, at, from, person));
                 self.lightning_executes(player);
                 None
             }

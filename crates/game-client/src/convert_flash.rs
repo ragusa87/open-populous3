@@ -84,7 +84,8 @@ pub fn star_size(progress: f32) -> f32 {
     SIZE * if p < 0.25 { p / 0.25 } else { (1.0 - p) / 0.75 }
 }
 
-fn original_sprites(
+/// Sprites `range` of `EFFECT_SPRITE_FILE`, blended, each about its middle.
+pub(crate) fn original_sprites(
     data_dir: &Path,
     range: std::ops::RangeInclusive<usize>,
 ) -> Result<Vec<crate::units::art::Frame>, String> {

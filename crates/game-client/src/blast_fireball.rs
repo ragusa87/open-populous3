@@ -174,6 +174,7 @@ mod tests {
             follows: None,
             at: (1024, 512),
             height: 80,
+            from: (0, 0, 0),
             aim: (0, 0, 0),
         };
         assert_eq!(cells_at(&f), Vec2::new(2.0, 1.0));

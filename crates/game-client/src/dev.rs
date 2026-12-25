@@ -337,6 +337,7 @@ pub fn blasts_demo(
                 spell: game_core::spell::Spell::Blast { at },
                 at,
                 height,
+                from: (at.0, at.1, height),
                 aim: (at.0, at.1, ground),
                 follows: None,
             },
@@ -345,7 +346,7 @@ pub fn blasts_demo(
     true
 }
 
-/// `LIGHTNING=x,z` (cells): another tribe's lightning there, then `ticks` run at once (with `GAME_SPEED=0`, the shot
+/// `LIGHTNING=x,z` (cells): another tribe's lightning there, cast from 8 cells west, then `ticks` run at once (with `GAME_SPEED=0`, the shot
 /// shows them as they were). False when `at` does not parse.
 pub fn lightning_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
     let Some((x, z)) = at
@@ -354,9 +355,21 @@ pub fn lightning_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -
     else {
         return false;
     };
-    map.add_effect(game_core::lightning::effect(
+    let from = world_units(Vec2::new(x - 8.0, z));
+    let ground = map.terrain.height_at(
+        from.0 as u32,
+        from.1 as u32,
+        pop3_format::WORLD_UNITS_PER_CELL,
+    );
+    map.add_effect(game_core::lightning::effect_from(
         PLAYER.next(),
         world_units(Vec2::new(x, z)),
+        Some((
+            from.0,
+            from.1,
+            ground + game_core::spell_shot::LAUNCH_HEIGHT,
+        )),
+        false,
     ));
     map.run(game_core::time::Ticks::new(ticks));
     true
