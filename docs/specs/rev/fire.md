@@ -334,7 +334,7 @@ Measured (6 braves in one cell each time, no shield):
   The collision (0x4E9BE0, called by the blown-mode physics with bounce on) has no height test:
 ```text
 new position's cell has flags 0x80200 (0x200 = building) and the unit is not exempt (0x517F10, for +0x10 bits
-0x10007 on a 0x200 cell, not traced):
+0x10007 on a 0x200 cell, rev/people.md "Route planning and following"):
     step the position back 8 units against the velocity's sign on x and on z, until the cell is free
     bounce: if the cell column (x) changed between the blocked and the freed point, vel.x = −vel.x,
             else vel.z = −vel.z (speed kept; drag/gravity as usual afterwards)

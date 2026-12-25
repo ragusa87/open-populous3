@@ -155,11 +155,10 @@ shortcuts.md's already-documented "**B** (double tower alarm): nearby followers 
 session hadn't cross-checked before writing the first draft. So the real mechanism is a plain player-triggered
 command available in any mode, not level-script content; `CALL_TO_ARMS` is a secondary, rarely-used (1 level
 total, per ai-scripts.md's own usage count) way to invoke the identical engine primitive for scripted campaign
-moments. Still open: that keypress's own two command args are both 0 (no building-type choice made at the
-keypress) while `0x40BCE0`/`0x40BD20` read the type to scan from `tribe+0xc22` - where that field gets its "4"
-(tower) from was not traced; and the "Space" half of the shortcut ("camera to the tower under attack") wasn't
-re-examined this round, though it reads as a plausible consumer of the already-traced `0x89D167`/`0x895DBB+8`
-state.
+moments. The argument
+`0x40BCE0` takes from `tribe+0xC22` is the tribe number, not a building type (corrected 2026-12-24): it walks that
+tribe's building list and `0x40BD20` itself keeps only the towers (type 4). Space's jump to the tower alert is in
+"Alerts, group numbers and tower coverage".
 
 **Correction**: order kind 30 (0x1E), catalogued as "alarm" in `pop3-rev/docs/functions.tsv` from its Ghidra-
 adjacent name, turns out on reading its handler (0x43DAA0) to be an ordinary "walk to this building" unit order

@@ -11,8 +11,8 @@ loop:
         next_turn_time += step_ms                 # at most 4 catch-up steps per frame
     render
 ```
-- `turns_per_sec` is 12 in a normal game. It is copied from a saved option, and one code path forces 14 for a
-  while (not traced).
+- `turns_per_sec` is 12 in a normal game. It is copied from a saved option, and playing a recorded demo ("Rolling
+  Demo", 0x4B36E0) forces 14 until it ends, then the option's value is put back.
 - `extra_turns` is 0 in a normal game. It is clamped to 0..4, or 0..32 with a flag set: probably a fast-forward or
   cheat (unverified).
 - Measured under Wine by reading the turn counter from `/proc/<pid>/mem` once a second: +12 per second in a level,
@@ -120,7 +120,8 @@ buildings (each of the tribe's): +0x9C |= 0x40, accumulator +0x9E = type thresho
   0x10000 = byte `+0x93F` bit 0x1, set by `SET_REINCARNATION OFF`, token 1023, cleared by `ON`, 1022) are only:
   the death handler (no spirit), advisor message 0x251 (tribe 0), the cleanup above (skips a
   pillar sink already done), `GIVE_UP_AND_SULK`'s regroup target (no site, no order), the shaman's rebuild-the-site
-  task (kind 18 refuses), and a per-tribe sweep in an unidentified game mode (0x4781D0, sinks the pillars too).
+  task (kind 18 refuses), and Armageddon's start
+  (0x4781D0, from its effect 0x4772E0: every live tribe's pillars sink, its ghosts are deleted).
 - Only two routines kill a whole tribe at once, neither tied to a shaman's death: the level-lost trigger above
   (local tribe), and 0x4996B0 (Ghidra "clear_tribe_commands", really "remove a tribe", from `process_tribe_cmd`
   and 0x4454D8 / 0x445544, probably a multiplayer player leaving, unverified): another tribe's people each take

@@ -226,7 +226,7 @@ every turn:
     (stats[winner][0] += 1, per-tribe counters at 0x969DC6)
   centre = the person alone on its side (0x5199F0); the controller moves onto it, the ring angle turns 180°
   every 32 turns, 1 chance in 2: ring angle ± (113 + rand(341)) of 2048 (20°-80°): the ring turns
-  every 32 turns (and on creation): unsuitable ground under the controller (0x51E4B0) → move it to the nearest
+  every 32 turns (and on creation): unsuitable ground under the controller (0x51E4B0, below) → move it to the nearest
     suitable cell (spiral search, 0x49A2F0); on a building cell → to its door
 slots (0x51E3D0): the centre at the controller, the others on a circle of radius 180 units (0.35 cell):
   2 people: one slot at the ring angle; 3: angle, angle + 90°; 4: angle, +120°, +240°; 5th and 6th: the centre
@@ -269,6 +269,9 @@ join(person, fight)                                                    (0x51DDC0
   then split (0x51DF90): both tribes with 2 or more people → the last of each leaves for a new 1-to-1 fight
     at the same place
 ```
+- **Suitable ground for a fight** (0x51E4B0, traced 2026-12-24): the cell has none of the flags 0x206 (building,
+  0x4, 0x2) and is not a shore cell (coast bits 0x3C); when the caller asks, no other fight's controller stands on
+  it; and the 4 points 180 units out at the ring angle and every 90° from it are all walkable (0x5178D0 = 0).
 - **Witnessing and joining a fight**: there is no free-standing "anyone within some fixed reach joins"
   rule - all six call sites of `join` are inside the attack/pre-fight/fight code itself. A person only notices a
   fight on its own **auto-attack scan rhythm** (the melee scan's "a fight controller to join" match category,

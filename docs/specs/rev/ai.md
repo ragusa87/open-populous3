@@ -460,7 +460,7 @@ task 11:
 helper: tribe+0x5A6 = marker cell; tribe+0x596 |= 0x40. Nothing else: no task, no order, no unit picked.
 task 2: queued by its goal (0x4E5900) only while STATE_MED_MAN_GET_WILD_PEEPS (bit 2) is on, at least one
         wildman is on the map (0x89BC76 != 0) and no task 2 runs
-  every tick: the shaman must exist and pass 0x4F2430 (not read), else abandon
+  every tick: the shaman must exist and not be claimed by a task (0x4F2430: +0xAF == 0), else abandon
   0: target = home point; if tribe+0x596 bit 0x40: target = tribe+0x5A6, CLEAR the bit (one shot), as is;
      else target = a search (0x4F87F0; failure -> abandon): the map in 8 x 8 blocks of 16 x 16 cells, each
        holding the count of wildmen (`wild_units`, recounted every turn, 0x4ED406); of the blocks with any
@@ -534,7 +534,7 @@ later, from the task (task 20 0x4CB400, its vehicle part 0x4CCEB0), overwriting 
   52  a retreat home: the force's kill score reached `damage` (+0x3A, rev/vehicles.md "The attack's damage
       budget (task record +0x3A)"), 32 re-targets, RETREAT_VALUE, or the base under attack with
       BASE_UNDER_ATTACK_RETREAT (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON ...")
-  5   at the end, unless 0x48C680 says a code was already written this run (its test not read)
+  5   at the end, only when the variable still reads 0 (0x48C680 reads it back)
 ```
   So the variable does change after the call: a script reading it on the same turn sees 0-3, later 4-52. `ATTACK`'s
   13th operand `m3` is skipped by the parser and never read.

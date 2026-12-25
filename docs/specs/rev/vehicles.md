@@ -516,7 +516,8 @@ queued whenever a slot is free: no `STATE_*` gate, no check for one already runn
 
 ### Vehicle marks and counts shared by tasks 18 and 19
 Traced 2026-12-23 (static). Vehicle `+0x92` bits these tasks use: `0x200` "brought home" (set by task 19, cleared
-by task 18 on the vehicle it picks, and by vehicle code at `0x433420`/`0x465823`, not traced); `1 << (tribe + 10)`
+by task 18 on the vehicle it picks, whenever someone boards the vehicle, `0x4657D0`, and when a passenger enters a new
+order, `0x432DF0`); `1 << (tribe + 10)`
 "task 18 tried this one" and `1 << (tribe + 3)` "task 19 passed on this one", each cleared on every vehicle when
 its task ends (`0x4F76A0`, `0x4F7660`).
 ```text

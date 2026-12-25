@@ -51,7 +51,7 @@ otherwise:
 | Blown, in the air | the unit spins: its heading turns by 147 (of 2048, about 26°) per turn; a scream when it takes off (one sound for the player's shaman, another for other shamans, a third for others rising faster than 90) |
 | Blown, landing | vertical speed ≤ −100: dust (7/3) and a sound; ≤ −200: `FALL_OUT_OF_WW_DAMAGE` (700, ignoring the shield), not on terrain with flag 2 - live-confirmed exactly (-700 life, the turn after `height` reaches ground), 3 separate landings, pop3-rev/docs/cheat.md |
 | Blown, on the ground | a slope push (3/8 of the cell's height drop, "Blown on the ground: slope push and friction") is added, then friction takes 28 per turn off each horizontal axis (profile +0x14), 72 on shore/sea shapes (+0x16), only on a walkable quarter; the unit faces where it slides |
-| Ordinary fall | ground dropping under a person (earthquake, erosion, flatten lowering) makes it fall with gravity and drag; the fall damage above is only in the blown mode, so an ordinary fall seems harmless (unverified: the grounded path also calls a landing routine, 0x4E9950, not read) |
+| Ordinary fall | ground dropping under a person (earthquake, erosion, flatten lowering) makes it fall with gravity and drag; the fall damage above is only in the blown mode, so an ordinary fall seems harmless (static, not tried live: the grounded path's 0x4E9950 is the walk's side-step upkeep, not a landing) |
 
 - People do not need the terrain's "ground moved" flag: this step follows the ground every turn ("Terrain
   changes: what reacts").
@@ -172,7 +172,7 @@ plan(unit, dest):                                             # 0x4E9E80
     final destination (+0x4F) = dest; clear "no route" (+0x10 bit 0x10000000)
     plans = unit +0xC bit 0x2000000 (per order kind, rev/orders.md "Order kinds and player commands")
             and not (in a vehicle (+0x9F) with +0x13 bit 0x2)
-            and global 0x895DA6 bit 0x40 clear (a "no route planning" switch, role unverified)
+            and global 0x895DA6 bit 0x40 clear (debug menu "No Jan Navigation"; also on during Armageddon)
             and one-shot skip 0x9557C0 clear (cleared when seen; no writer found)
     per-tribe budget: searches this turn (word 0x9557B6[tribe], zeroed every turn by 0x4EC738) against a cap per
         controller type (byte 0x89CE5D / 0x89CE5F); the cap is 0 = unlimited, set to 0 at every level load and
@@ -181,10 +181,11 @@ plan(unit, dest):                                             # 0x4E9E80
     from = unit position, to = dest, in cells
     from and to in the same building's footprint -> no route (walk straight)
     from in a building footprint (cell flag 0x200) -> from = that building's door point (0x4044B0)
-    to in a building footprint and 0x518070(to) -> to = its door point, "adjusted"
+    to in a building footprint and not usable by this unit (0x518070, below) -> to = its door point, "adjusted"
     in a vehicle -> from = the vehicle's position
     else a from / to cell on a shore shape (coast table 0x5AA328 bits 0x3C) -> moved one cell (512) along a
-        direction from 0x4655F0 (+180 degrees); the to side sets "adjusted" (presumably off the water, unverified)
+        direction from 0x4655F0 (+180 degrees), the land side (as a vehicle's exit point); the to side sets
+        "adjusted"
     adjusted -> final destination = adjusted to; +0x10 |= 0x4000000
     id = find_shared_route(unit, from, to) or search_route(unit, from, to)        # 0x4EA550, 0x4EA970
     found -> clear the replan request (+0xC bit 0x80000000); release the old record; take id (refcount +1);
@@ -212,7 +213,7 @@ search_route(unit, from, to):                                             # 0x4E
     a free record (refcount 0) among 400, from after the hint 0x9557AC (circular); none -> return 0
         (no "no route" flag, no cache entry: the unit walks straight)
     vehicle routing (tribe +0x93D bit 0x20, unit not +0x10 bit 0x8, not +0x15 bit 0x20, not in a vehicle):
-        trip with 0x450590(from, to) > 100 (squared byte-unit distance, about 5 cells, scale unverified)
+        trip with 0x450590(from, to) > 100 (squared half-cell distance: more than 5 cells)
         -> an own vehicle with a free seat within 0x800 of the start (0x466920): plan to it first
     else / that failed: ground search 0x420840 (boat legs allowed with tribe +0x93D bit 0x20)
     failed and vehicle routing: try a vehicle 0x800..0x2800 away the same way
@@ -232,7 +233,7 @@ ground_search(unit, from, to, boats_ok) -> found / failed                 # 0x42
         for each terrain pass (boats may add a "boarding" pass):
             for bitmap in [shallow (spread <= WALK_ALT_DIFF2_SHALLOW 210), normal (<= WALK_ALT_DIFF2 384)]:
                 core search
-    found -> drop repeated points, shortcut pass (0x421B70), second pass 0x422DF0 (not traced), waypoints
+    found -> drop repeated points, shortcut pass (0x421B70), waypoints
 
 core search:                                                              # 0x421130
     half-cell grid; 4-connected steps (0,+1) (+1,0) (0,-1) (-1,0) (table 0x59BD90)
@@ -246,14 +247,52 @@ core search:                                                              # 0x42
             is de-duplicated, shortcut and appended (0x4229A0), and the straight walk resumes from its end
     budget spent -> fail
 ```
-The only "cost" is the gentle-ground-first order: no per-step cost, no shortest-path guarantee. The follower's
-rule for leaving the wall (inside 0x4222D0) is not traced.
+The only "cost" is the gentle-ground-first order: no per-step cost, no shortest-path guarantee.
+
+**The wall follower, one step** (0x4222D0, traced 2026-12-24, static). `t` = +1 or -1, `d` = its heading (0 +z,
+1 +x, 2 -z, 3 -x), `hit` = the cell where the straight walk was blocked:
+```text
+while the step along d is blocked: d = (d - t) & 3; 4 blocked in a row -> stuck
+d0 = d; move one half-cell along d
+the step along (d + t) & 3 (the wall side) is open -> d = that: it turns round the corner
+turned at all this step -> a corner point goes on the trail;
+    may_leave = not past the goal along d0
+at the goal (within 1 per axis on water) -> leaves
+leaves when all of these hold, else keeps following:
+    may_leave
+    the goal is not behind it along d, and not on the wall side
+    it is inside the box between hit and goal, widened by 1 per axis (an axis where both are equal: no test)
+    it is not back on hit
+    the step along d0 is open; then, one step further along d, either that point is level with the goal on an
+        axis, or the step along d0 is open there too
+a step between land and water that the search allows (boarding, landing) also ends the following
+trail + points >= the cap (200) -> stuck
+the two followers on the same cell with opposite headings -> both stuck: the wall is closed round them
+```
+
+**A route-length query** (0x422DF0) runs after the shortcut pass only when asked for, and never changes the route:
+it counts the route's steps and collects which live tribes' settlement areas (cell +0xF high bits) it crosses. Its
+one user is the wood search (0x494A20 -> 0x494D10), which gets back the length and one of: reachable, unreachable,
+reachable through another tribe's area.
+
+**Is a building cell usable by this unit** (0x518070, for the destination): ordinary unit -> only when it is
+inside that same building with +0xC bit 0x20000000 set; a unit with +0x10 bits 0x10007 -> the rule below, and
+the cell must also be plain land, not flagged 0x4, not steeper than the current limit.
+
+**Units that may walk on a building's cells** (0x517F10, +0x10 bits; the first set bit decides):
+```text
+0x1      building under construction (state 1): only when it is the one its +0x89 object belongs to (+0x92), or
+         +0x89 is 0;  any other state: a building of its own tribe
+0x2      the building in +0x89, and not under construction
+0x4      the building in +0x89
+0x10000  the building its order's target (+0x72) stands on
+```
 
 **What blocks a half-cell step** (0x422020; the last cell's verdict is cached per search):
 ```text
 walkable bitmap bit clear (the current pass's)  -> blocked (steep, flag 0x4 no-access, flag 0x80000)
 land walker:
-    building footprint (cell flag 0x200) -> blocked; units with +0x10 bits 0x10007: 0x517F10 decides (not traced)
+    building footprint (cell flag 0x200) -> blocked; units with +0x10 bits 0x10007: 0x517F10 decides (above)
     water: shore shape, boats allowed and an own boat there (0x4663C0) -> "board here", else blocked
 on water: land -> blocked unless boats allowed and the boat can land there (0x464F90) -> "land here";
           sea cells -> 0x465510 (not traced)
@@ -336,12 +375,9 @@ passengers copy their vehicle's record id / index / target, or get a replan requ
   the same cell fail at once for 16 turns, and a stranded unit or a replanning one at the same spot does not re-run
   a failing search every turn. Successes are not cached here (the shared records do that).
 
-Open leads (unverified): the wall follower's leave rule and states (0x4222D0) and the trail append (0x4229A0);
-the second post-pass 0x422DF0; 0x421DA0 (lost-unit reachability check) and 0x494D10 (the other caller of the
-ground search); the boat-leg helpers (0x4663C0, 0x4664C0, 0x4665C0, 0x464F90, 0x465510, 0x466920; tribe +0x93D
-bit 0x20 reads as "routes may use vehicles"); 0x517F10, 0x518070 (when a building target snaps to its door) and
-0x4655F0 (shore nudge direction); the scale of the "trip longer than 100" test; who sets 0x895DA6 bit 0x40 and
-0x9557C0. A live check worth doing: block a walker's route mid-way with a building and watch `+0x63`, `+0x67` and
+Open leads (unverified): the trail append (0x4229A0); the boat-leg helpers (0x4663C0, 0x4664C0, 0x4665C0, 0x464F90,
+0x465510, 0x466920; tribe +0x93D bit 0x20 reads as "routes may use vehicles"). The one-shot skip 0x9557C0 is only
+read and cleared in this build, so it never fires. A live check worth doing: block a walker's route mid-way with a building and watch `+0x63`, `+0x67` and
 `+0xC` (expected: same id and index, side-steps, no replan).
 
 ### Blown on the ground: slope push and friction [exe]
@@ -511,7 +547,7 @@ autonomously dispatched): `0x43D0E0` → kind 8 (enter building) or kind 6 (go n
 Only one other non-player, non-combat source of an autonomous command-group assignment was found: a training
 building's own per-turn code (0x405B80, "Training buildings") gives a handful of its occupants a kind-3 "go to a
 position" order from a per-building-type zone table - read so far as occupant/queue positioning (a training or
-worship spot), not a wood-fetch assignment; its own "doing it" handler (kind 4, 0x433800) is not yet read, so
+worship spot), not a wood-fetch assignment; its own "doing it" handler (kind 4, 0x433800) is read since (it follows a unit, rev/orders.md), but
 this is inferred, not proven. No caller of the gather-wood state (0x495D70, "Chopping") was found outside the
 player's own `Order::FetchWood`/`CutTree`-equivalent command path.
 

@@ -88,7 +88,7 @@ trampoline that calls out to a separate handler; "inline" means the trampoline I
 | Kind | Handler | What it does |
 |---|---|---|
 | 3 move | 0x4336C0 | arrival check against the group's own target (above) |
-| 4 | 0x433800 | the training building's own "doing it" half of its own kind-3 zone-positioning order (0x405B80's note); not independently traced |
+| 4 follow a unit | 0x433800 | read 2026-12-24: walks to the target unit (+0x72), re-aimed as it changes cell; a target inside a building -> to that building's door; within 440 per axis of the destination it runs the auto-attack check, within 312 done; done too when the target is gone. Every 4 turns. No issuer found |
 | 5 | inline | unconditionally "done" - a no-op placeholder |
 | 6 "go near X" | 0x495520 | reusable approach utility, allocates its own fresh kind-3 order |
 | 7 | 0x4340A0 | not traced |
