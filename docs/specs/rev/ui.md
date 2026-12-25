@@ -127,14 +127,20 @@ then for each of the tribe's people (list tribe+0x881) that is marked: unmark it
     (22 bytes a kind): kinds 19, 21, 28 (attacks), 27 (not identified), 31, 32 (preacher approach),
     33 (vault) are left alone; every other order (walking, building, wood, entering, worship...) is dropped
   the first one creates the shared group: order kind 19 aimed at the tower's door point (building +0x7A/+0x7C
-    and the shape table 0x59DF3C, as the arson code), with an area byte from the scan (not decoded); each
+    and the shape table 0x59DF3C, as the arson code), with an area of 2R - 4, R = the tower's coverage radius; each
     answering person joins it (0x436D00), +0xC bit 0x10 set, +0x14 bit 0x2000000 set
 ```
 - No person-type filter: a shaman, a spy or a preacher answers when its state and order allow it (unverified in
   play). Fighting people (states 25, 29), burning or dying ones, and people in buildings other than huts (a
   training hut, another tower) do not.
-- The order is one group order on a place, not a target per person: the kind-19 handler picks the fight once
-  there (`0x51A2A0`).
+- The order is one group order on a place, not a target per person: the kind-19 handler picks the fight
+  (`0x51A2A0`), each person its own.
+- **How far they look** (read 2026-12-25, static): the square of cells round the door point's cell, R - 2 cells each way.
+  With `WARRIOR_DT_RADIUS` 7 and the tower low down: 5 cells each way (11 x 11), a little inside the tower's own
+  coverage; a higher tower adds its height bonus to R. They scan every 4 turns once within
+  (area + 2) x 512 + 56 units of the door point on both axes (`0x438AF0`; 12 cells here), so at once, while walking.
+  A scan that finds nobody ends the order. A firewarrior scans the same square, once the door point is within its own
+  range, and takes only who it can shoot from where it stands.
 **No sound or notification-record write exists anywhere in this function.** Kind 19's own handler, `0x51A2A0`,
 is where the attack is carried out. **Corrected 2026-12-08**: the tower alert itself is a different mechanism, an
 enemy standing inside the local player's tower coverage, with its own sound 0x23 - see "Alerts, group numbers and

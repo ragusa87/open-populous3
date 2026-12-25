@@ -576,7 +576,7 @@ entry: +0xA8 = 52 for the prison (type 19), else 30
     shake(building, 6) (0x407810), building +0x9C bit 0x10 (attacked)
     damage(building, attacker) (0x409140): unless the attacker is a ghost (+0x11 bit 0x8),
       building +0x9E += person table +0x16 >> 2: brave, preacher, spy 7; warrior 12; shaman 10; firewarrior 16;
-      angel 31; the attacker's tribe kept in +0xAF; the player warned once (0x89CE60, map position 0x89C6E5)
+      angel 31; the attacker's tribe kept in +0xAF (what its owner gets: "What the owner is told", below)
     -> 23
 52/53 (prison only): a point 360 units (its +0x22) from the cell centre (0x51B42E), pushed out of the footprint
     in 32-unit steps; hacks there for good, with damage; a spy hacking it is revealed (0x4DE7F0) every turn
@@ -642,6 +642,15 @@ accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000;
   decay) takes about 300 turns (25 s) per 100 wood, plus its walks between spots; a small hut (300 wood) about
   75 s, a warrior about 14 s per 100 wood (estimates, not measured). Several attackers add up. Firewarrior shots
   (100 file) and blasts (`BLAST_DAMAGE_BLDG` 40) feed the same accumulator.
+- **What the owner is told** (read 2026-12-25, static): of the hacking itself, no message, icon or alert.
+  - A hit on the player's own building (0x409140, 0x409200), as a fight of theirs, sets tribe flag `+0x93D` bit 0x8000
+    and a map position (0x89C6E5), once a turn (0x89CE60 is cleared every turn). Nothing in the exe reads either: a
+    leftover.
+  - What there is: the building shakes; and it creaks, sound 0x34 at the building, while it is "attacked" (`+0x9C` bit
+    0x10) and shaking: every 4 turns, 1 chance in 4, about every 16 turns (0x408ED0). The bit goes once no enemy who
+    could fight stands on its cells. Not reserved to its owner.
+  - The alerts come from what goes with it (rev/ui.md "Alerts, group numbers and tower coverage"): "battle" when an
+    occupant is challenged or comes out to fight, "firebolt" when a firewarrior's shot arrives, on a building too.
 - "Unusable for a while": a building destroyed this way leaves ashes on its footprint, which cannot be built on
   for about 8.7 min ("Building ashes").
 
@@ -688,6 +697,19 @@ Measured with 5 braves ordered at the hut from 4 cells off its door side (about 
 - Guards (rev/ui.md "Guard the shaman") walked with the shaman up to the hut: all 5 gave themselves attacks (kind
   21) on it and on the occupants, and went back to guarding (kind 30) 2 turns after their target was gone or
   their fight won (`hut3_guards_win.log`, occupants' life poked to 60).
+**Training huts and vehicle huts** (read 2026-12-25, static; not tried live). Their people are not housed (state 21) but
+still on their "enter a building" order (kind 8, state 10), which changes the look:
+```text
+training hut, someone in training: every occupant of its tribe gets +0x76 bit 0x4 (0x407150, again when one leaves
+    0x407490), which the gate 0x4D44E0 refuses -> they never look, never come out by themselves; the bit goes when
+    the training stops, or for whoever is put out (0x4D80E0)
+vehicle hut (and a training hut with nobody to train): kind 8 uses the short sight (type +0x19): 1 for a brave,
+    warrior, preacher or shaman, so its own cell only; a firewarrior 5 (then by height, as its range); a spy 0, never
+  state 10 has not the flag 0x8: enemy people only, not enemy buildings or fights to join
+  a hit -> a self-issued attack (kind 21), and it leaves the hut (0x43D510), as a housed person
+```
+So a vehicle hut's crew comes out only against an enemy on its own cell, and a trainee has to be pulled out.
+
 So the pull-out and the door shake ("Attacking a building") apply only when no occupant sees the attacker:
 occupants that never look (spies, wildmen; a preacher's look only challenges priests), or an attacker coming at
 the building from outside every occupant's square (measured with every look muted: "Attacking a building").
@@ -817,7 +839,7 @@ faces the target, throws, then waits for its reload.
 range (0x51F990), a square per axis around the firewarrior:
   cells = 11 (person table +0x18 of type 6) × ALT_BAND_<b>_SUPER_INCR / 256,  b = clamp(height / 128, 0, 7)
   + 4 in a drum tower;  cells |= 1;  reach = cells × 256 + 56 units
-  then a line of fire, sampled every 384 units (from 0x51FAA2, not read in detail)
+  then the line of fire ("Line of fire", below)
   the caller at 0x4E938B passes a flag adding 2 cells after the odd step (0x51FA10); option 0x89D17C bit 0x2:
   19 cells whatever the height
   file (80 % at band 0 .. 150 % at band 7), reach per axis: bands 0-1 9 cells (2360 units), band 2 11 (2872),
@@ -836,12 +858,41 @@ throw (+0xA8 = 0x2C): anim 7 (the firewarrior throwing fire, 5 frames, 1 turn ea
 reload (0x4D42A4, every turn for type 6): −1 per turn; its last step only on a turn where class_counter & 3 == 0,
   so 25-28 turns (2.1-2.3 s) between throws with the file values
 ```
+**Line of fire** (0x51FAA2, read 2026-12-25, static): only the ground blocks it, never a building.
+```text
+n = distance / 384, kept in 1..16; n equal steps from the thrower's position to the target's (a building: its own
+  position, though its range is measured to its door), the height going evenly from the thrower's to the target's
+blocked when, at any step (the last one is the target itself), the ground (0x44E940) is more than 140 above the line
+```
+The same test (range and line) filters the persons its look and its order's scan find (0x51D0B0, 0x51F470), so a
+firewarrior does not pick an enemy behind a hill.
+
+**The approach** (the attack order 0x51A2A0 for a firewarrior, read 2026-12-25, static):
+```text
+sub 0, an order (kind 19): walk to the ordered place at its walk speed; every 4 turns, once within its own range of
+    that place on both axes: scan the ordered area -> a person: sub 10, a building: sub 11; nothing: the order ends
+  self-issued (kind 21): no walk of its own at the start
+on a hit (0x520300): face the target; in range with a line of fire -> stop where it is; not yet -> keep walking
+sub 10 / 11, first turn: target dead (10) or the building now its own tribe's (11), or no range or no line ->
+    back to sub 0 (scan again)
+  reload 0 -> face it, throw (+0xA8 0x2C, the anim's length) -> 0x28: wait until the shot is gone, 6 turns at most
+  reloading -> 0x2D: wait until reloaded, 32 turns at most
+  then back to sub 0; a self-issued attack (any kind but 19) ends there instead: one throw per look
+```
+- **Firewarriors standing together** (0x51BA82, at the start of a throw): every other firewarrior of its tribe in the
+  thrower's own cell has its reload shortened by 0, 1, 2, ... turns in the cell's list order, which spreads their throws.
+  Nothing stops it at 0: one that was reloaded wraps to 255, 254, ... and stands idle up to 21 s. These are the 252-255
+  readings of the third capture below.
+- Its own look (0x4D4690 -> 0x51FCD0) runs only when its reload is 0.
+
 The shot 8/6 (init 0x4BBCF0, per turn 0x4BBF30, in the main loop's own list):
 ```text
 speed 512 units per turn (1 cell), homing: aims at the target's position + its height + 16 every turn (a building:
   its door point at ground height); arrived when within one turn's move (3D), then a last 15/16 step
 every turn: a smoke puff 7/3 at its position (a trail); own people standing still in the 3 × 3 cells around it get
-  +0x10 bit 0x400000 (cleared each turn by their own update; probably a duck or flinch, unverified)
+  +0x10 bit 0x400000 (cleared each turn by their own update): drawn as VSTART 96, first frame, meanwhile (0x468C3E);
+  a look only
+in flight nothing stops it: no building test, and where the ground is higher it slides along it
 the hitting shot carries a ground light (`sunlight_update_unit_landscape` 0x4010B0(shot, 2, 4, 0): one of 50
   dynamic lights that brighten the landscape under it)
 arrival of the hitting shot: snapped onto the target, sound 0xB2, then hit (0x514410):
@@ -914,12 +965,13 @@ Drawn:
   - throws happened at up to 9.4 cells (per axis) from height 0 and 13 cells from height band 3, within the reach
     above (the target walking away after the check);
   - one firewarrior at height 0 threw 5 times at the same preacher, standing still at height 186 about 5.8 cells
-    away: each pair ended within one move of it, at the same spot every time, and it never lost life: probably blocked by a building
-    (seen in the game, not traced);
+    away: each pair ended within one move of it, at the same spot every time, and it never lost life. Not a building
+    in the way (nothing stops a shot, above). Statically two things spare a target the shot reaches: a Magical
+    Shield (0x4DA080, +0x14 bit 0x8000), or not being in that cell's unit list (inside a building); which one it was
+    is open;
   - the reload byte (`+0xB2`) sometimes read 252-255 on firewarriors that had read 0 a turn or two before, then
     counted down one per turn as usual: five of them stood in their attack order (sub 10, `+0xA8` = reload) next
-    to their target for 20+ turns without throwing. The countdown (0x4D42A4) stops at 0 and cannot wrap, and no
-    writer of `+0xB2` found sets 255 for a firewarrior (the others are the spy's and other states' flags): open;
+    to their target for 20+ turns without throwing: "Firewarriors standing together", above;
   - healing as traced: +6 per 8 turns for firewarriors, on turns that are multiples of 8;
   - wildmen (type 1, tribe 255) going from 32 life to 0 about every 40 turns: they walk into water on their own
     and drown, unrelated to fighting (out of scope here).
