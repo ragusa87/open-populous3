@@ -154,20 +154,37 @@ impl GameMap {
         }
     }
 
-    /// Around each of `tribe`'s towers with a warrior up it: the nearest enemy it covers, and the tribe's people
-    /// there sent at it (rev/ui.md "Call to arms: who answers" [exe]): everyone on a covered cell, the shaman too but
-    /// not the tower's own, and the people of a hut standing on one, out of it; whatever they were doing, unless
-    /// attacking, preaching, praying at a vault or busy (fighting, burning, thrown...). The original sends them all
-    /// on one attack order to the tower's door, the fight picked there; ours at the nearest enemy [ours].
+    /// Around each of `tribe`'s towers with a warrior up it, once it covers an enemy: the tribe's people there go for
+    /// a fight by its door, each the enemy nearest itself (rev/ui.md "Call to arms: who answers", "How far they look"
+    /// [exe]): everyone on a covered cell, the shaman too but not the tower's own, and the people of a hut standing on
+    /// one, out of it; whatever they were doing, unless attacking, preaching, praying at a vault or busy (fighting,
+    /// burning, thrown...). Someone with nobody to fight there is left at what it does [ours: the original drops its
+    /// order all the same].
     pub(crate) fn call_to_arms(&mut self, tribe: TribeId) {
         let size = self.terrain.size() as i32;
         for tower in self.coverages(tribe) {
             if tower.lookout != UnitKind::Warrior {
                 continue;
             }
-            let Some(enemy) = self.enemy_covered(tribe, &tower) else {
+            let covered = |t: &Unit| tower.covers(t.cell(), size);
+            if !self
+                .units
+                .iter()
+                .any(|t| self.called_at(tribe, t) && covered(t))
+            {
+                continue;
+            }
+            let Some(door) = self.building(tower.tower).map(|b| b.door()) else {
                 continue;
             };
+            let near: Vec<UnitId> = self
+                .units
+                .iter()
+                .filter(|t| {
+                    self.called_at(tribe, t) && by_the_door(t.cell(), door, tower.radius, size)
+                })
+                .map(|t| t.id)
+                .collect();
             for i in 0..self.units.len() {
                 let u = &self.units[i];
                 let housed = u
@@ -182,13 +199,16 @@ impl GameMap {
                 } else {
                     u.aboard.is_none() && tower.covers(u.cell(), size)
                 };
-                if u.owner == tribe
-                    && u.is_alive()
-                    && here
-                    && answers(&u.action)
-                    && !u.locked()
-                    && self.unit(enemy).is_some_and(|t| may_attack(u, t))
-                {
+                if u.owner != tribe || !u.is_alive() || !here || !answers(&u.action) || u.locked() {
+                    continue;
+                }
+                let enemy = near
+                    .iter()
+                    .filter_map(|&t| self.unit(t))
+                    .filter(|t| may_attack(u, t))
+                    .min_by_key(|t| (crate::map::torus_dist2((u.x, u.z), (t.x, t.z)), t.id))
+                    .map(|t| t.id);
+                if let Some(enemy) = enemy {
                     if housed.is_some() {
                         self.units[i].inside = None;
                     }
@@ -198,32 +218,25 @@ impl GameMap {
         }
     }
 
-    /// The enemy nearest `tower` among those it covers and may be fought, the lowest id on a tie.
-    fn enemy_covered(&self, tribe: TribeId, tower: &Coverage) -> Option<UnitId> {
-        let size = self.terrain.size() as i32;
-        let d = |a: i32, b: i32| (a - b + size / 2).rem_euclid(size) - size / 2;
-        self.units
-            .iter()
-            .filter(|t| {
-                t.is_alive()
-                    && t.owner.tribe().is_some_and(|o| o != tribe)
-                    && t.kind.stats().fights
-                    && t.inside.is_none()
-                    && !self.tribes.allied(tribe, t.owner)
-                    && !t.statuses.invisible.is_on()
-                    && !t.fools(tribe)
-                    && !t.locked()
-                    && tower.covers(t.cell(), size)
-            })
-            .min_by_key(|t| {
-                let c = t.cell();
-                (
-                    d(c.0, tower.cell.0).pow(2) + d(c.1, tower.cell.1).pow(2),
-                    t.id,
-                )
-            })
-            .map(|t| t.id)
+    /// Whether `t` is someone `tribe` may be called to fight.
+    fn called_at(&self, tribe: TribeId, t: &Unit) -> bool {
+        t.is_alive()
+            && t.owner.tribe().is_some_and(|o| o != tribe)
+            && t.kind.stats().fights
+            && t.inside.is_none()
+            && !self.tribes.allied(tribe, t.owner)
+            && !t.statuses.invisible.is_on()
+            && !t.fools(tribe)
+            && !t.locked()
     }
+}
+
+/// Whether `cell` is where a call to arms looks for a fight: the square of cells round the tower's `door`, 2 less each
+/// way than its coverage radius (rev/ui.md "How far they look" [exe]).
+fn by_the_door(cell: (i32, i32), door: (u16, u16), radius: i32, size: i32) -> bool {
+    let d = |a: i32, b: i32| ((a - b + size / 2).rem_euclid(size) - size / 2).abs();
+    let door = (crate::unit::cell_of(door.0), crate::unit::cell_of(door.1));
+    d(cell.0, door.0).max(d(cell.1, door.1)) <= radius - 2
 }
 
 #[cfg(test)]
@@ -339,6 +352,25 @@ mod tests {
             assert_eq!(attacks(near), goes, "{lookout:?}");
             assert!(!attacks(far));
         }
+    }
+
+    #[test]
+    fn those_called_to_arms_each_take_the_enemy_nearest_them_by_the_door() {
+        let (mut map, cover) = watched(UnitKind::Warrior);
+        let ours: Vec<UnitId> = [-3, 3]
+            .map(|dx| map.spawn(TribeId::Blue, UnitKind::Brave, at(&cover, dx)).id)
+            .into();
+        let theirs: Vec<UnitId> = [-4, 4]
+            .map(|dx| map.spawn(TribeId::Red, UnitKind::Brave, at(&cover, dx)).id)
+            .into();
+        map.call_to_arms(TribeId::Blue);
+        for (o, t) in ours.iter().zip(&theirs) {
+            assert!(map.unit(*o).unwrap().attacks(Target::Unit(*t)));
+        }
+        let door = map.building(cover.tower).unwrap().door();
+        let c = (crate::unit::cell_of(door.0), crate::unit::cell_of(door.1));
+        assert!(by_the_door((c.0 + 5, c.1 - 5), door, 7, 128));
+        assert!(!by_the_door((c.0 + 6, c.1), door, 7, 128));
     }
 
     #[test]

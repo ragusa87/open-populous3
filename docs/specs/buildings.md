@@ -142,11 +142,12 @@ round the map, cells holding a building included.
   turns. A new sighting moves an alert still up to the new person (the one it holds never renews it); it ends early
   when the held person is gone or fighting.
 - Call to arms (`B`, `Command::CallToArms`; the scripts' `CALL_TO_ARMS`): around each of the tribe's towers with a
-  warrior up it, the tribe's people on its covered cells, and the people inside huts there, go to the tower's door
-  as one attack group and pick the fight there. Any person type answers (the shaman too, not the tower's own
+  warrior up it, the tribe's people on its covered cells, and the people inside huts there, go for a fight by the
+  tower's door: each the nearest enemy in the square of cells round it, 2 less each way than the tower's radius
+  (`tower::by_the_door`, rev/ui.md "How far they look"). Any person type answers (the shaman too, not the tower's own
   warrior); not those fighting, burning or dying, inside other buildings, or carrying out an attack, preach or vault
-  order. Ours (`GameMap::call_to_arms`) takes the same people but sends each at the enemy nearest the tower [ours: no
-  attack order on a place].
+  order. [ours] (`GameMap::call_to_arms`): they choose once, at the call (the original looks every 4 turns until nobody is
+  left), and someone with nobody to fight there keeps doing what it did.
 
 ## Construction
 Only these are built and taken apart by braves: villager hut (placed at size 1, it grows later), drum tower, the
