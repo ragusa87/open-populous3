@@ -34,9 +34,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").
-- [ ] Group moves could share a flow field (one search for a selection sent to one point). The original's version
-  (rev/people.md "Route planning and following"): a unit starting in the same cell as another's planned route, or
-  within one cell of its start with the same goal, reuses that route instead of searching.
 - [ ] Refused step (units.md "Pathfinding", rev/people.md "Route planning and following"): follow the original -
   side-step and keep the route and waypoint instead of replanning; replan only when the last stored waypoint is
   reached with the destination still in another cell (routes capped at 23 waypoints), or a boat leg fails.

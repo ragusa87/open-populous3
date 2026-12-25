@@ -108,6 +108,11 @@ pub trait Ground {
     fn failed_routes(&self) -> Option<&SharedFailedRoutes> {
         None
     }
+
+    /// Whether the routes found on it suit any other walker (`FoundRoute`): not one's inside a building.
+    fn common(&self) -> bool {
+        false
+    }
 }
 
 /// `FailedRoutes` behind a lock, so the map that owns it stays shareable; locked only for a lookup or an entry.
@@ -158,6 +163,27 @@ pub struct FailedRoutes {
     /// The current turn (`GameMap::tick` sets it).
     pub now: u32,
     slots: Vec<FailedRoute>,
+    /// The routes found lately, for a group sent to one place.
+    #[serde(default)]
+    found: Vec<FoundRoute>,
+}
+
+/// How long a found route is offered to others, turns, and how many are kept [ours: the original offers any route
+/// still walked].
+const FOUND_ROUTE_TURNS: u32 = 16;
+const FOUND_ROUTE_SLOTS: usize = 32;
+
+/// A route others may take instead of searching (rev/people.md "Route planning and following", `find_shared_route`
+/// [exe]): to the same goal cell from the same cell or one next to its start.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct FoundRoute {
+    mob: Mobility,
+    from: (i32, i32),
+    to: (i32, i32),
+    /// The ground it was found on (`Ground::revision`).
+    ground: (u32, u32),
+    at: u32,
+    points: Vec<(u16, u16)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -174,6 +200,32 @@ impl FailedRoutes {
         self.slots.iter().any(|f| {
             (f.from, f.to, f.mob) == (from, to, mob)
                 && self.now.wrapping_sub(f.at) < FAILED_ROUTE_TURNS
+        })
+    }
+
+    /// Keeps a route found, in place of the oldest.
+    fn keep(&mut self, route: FoundRoute) {
+        if self.found.len() >= FOUND_ROUTE_SLOTS {
+            self.found.remove(0);
+        }
+        self.found.push(route);
+    }
+
+    /// The last route found from a cell next to `from` to the cell `to` on this very ground.
+    fn like(
+        &self,
+        mob: Mobility,
+        from: (i32, i32),
+        to: (i32, i32),
+        ground: (u32, u32),
+        size: i32,
+    ) -> Option<&FoundRoute> {
+        let next = |a: i32, b: i32| (a - b + 1).rem_euclid(size) <= 2;
+        self.found.iter().rev().find(|f| {
+            (f.mob, f.to, f.ground) == (mob, to, ground)
+                && next(f.from.0, from.0)
+                && next(f.from.1, from.1)
+                && self.now.wrapping_sub(f.at) < FOUND_ROUTE_TURNS
         })
     }
 
@@ -279,6 +331,10 @@ impl Ground for Walled<'_> {
         self.failed
     }
 
+    fn common(&self) -> bool {
+        self.inside.is_none()
+    }
+
     fn walled(&self, cell: (i32, i32)) -> bool {
         let size = self.terrain.size() as i32;
         self.walls
@@ -305,6 +361,61 @@ impl Ground for Walled<'_> {
 /// the route goes through every cell centre, starting with the centre of the current cell
 /// (always safe, used when a straight leg was blocked).
 pub fn route(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (u16, u16),
+    to: (u16, u16),
+    straighten: bool,
+) -> Option<Vec<(u16, u16)>> {
+    let cache = ground
+        .failed_routes()
+        .filter(|_| straighten && mob == Mobility::Walk && ground.common());
+    if let Some(shared) = cache.and_then(|c| shared_route(&c.get(), ground, mob, from, to)) {
+        return Some(shared);
+    }
+    let points = search_route(ground, mob, from, to, straighten)?;
+    if let Some(c) = cache {
+        let mut c = c.get();
+        let at = c.now;
+        c.keep(FoundRoute {
+            mob,
+            from: cell_of(from),
+            to: cell_of(to),
+            ground: ground.revision(),
+            at,
+            points: points.clone(),
+        });
+    }
+    Some(points)
+}
+
+/// A route someone else found that serves from `from` to `to` too, its end moved to `to`; only when the first leg and
+/// the last are clear for this walker [ours].
+fn shared_route(
+    routes: &FailedRoutes,
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (u16, u16),
+    to: (u16, u16),
+) -> Option<Vec<(u16, u16)>> {
+    let size = ground.terrain().size() as i32;
+    let found = routes.like(mob, cell_of(from), cell_of(to), ground.revision(), size)?;
+    let mut points = found.points.clone();
+    *points.last_mut()? = to;
+    let clear = |a: (u16, u16), b: (u16, u16)| {
+        let here = (a.0 as i32, a.1 as i32);
+        let there = (
+            here.0 + crate::unit::torus_delta(a.0, b.0),
+            here.1 + crate::unit::torus_delta(a.1, b.1),
+        );
+        leg_is_clear(ground, mob, here, there)
+    };
+    let last = points.len().checked_sub(2).map_or(from, |k| points[k]);
+    (clear(from, points[0]) && clear(last, to)).then_some(points)
+}
+
+/// `route`, searched anew.
+fn search_route(
     ground: &impl Ground,
     mob: Mobility,
     from: (u16, u16),
@@ -1146,5 +1257,52 @@ mod tests {
             nearest_matching(&ground, Mobility::Walk, (2, 2), |c| c == (20, 20)),
             None
         );
+    }
+
+    #[test]
+    fn a_group_shares_the_route_of_its_first() {
+        let mut t = Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                t.set(x, z, 100);
+            }
+        }
+        let walls = {
+            let mut w = Walls::default();
+            w.set(
+                (5..15)
+                    .map(|z| ((20, z), crate::id::Id::from_raw(9)))
+                    .collect(),
+            );
+            w
+        };
+        let (blockers, failed) = (Blockers::default(), SharedFailedRoutes::default());
+        let ground = |inside| Walled {
+            terrain: &t,
+            walls: &walls,
+            blockers: &blockers,
+            inside,
+            failed: Some(&failed),
+        };
+        let at = |x: i32, z: i32, d: i32| ((x * 512 + 256 + d) as u16, (z * 512 + 256 + d) as u16);
+        let first = route(
+            &ground(None),
+            Mobility::Walk,
+            at(10, 10, 0),
+            at(30, 10, 0),
+            true,
+        )
+        .unwrap();
+        assert!(first.len() > 1, "round the wall");
+        let end = at(30, 10, 40);
+        let next = route(&ground(None), Mobility::Walk, at(10, 11, 0), end, true).unwrap();
+        assert_eq!(next[..next.len() - 1], first[..first.len() - 1]);
+        assert_eq!(next.last(), Some(&end), "to its own place");
+        assert_eq!(failed.get().found.len(), 1, "no second search");
+        route(&ground(None), Mobility::Walk, at(10, 13, 0), end, true).unwrap();
+        assert_eq!(failed.get().found.len(), 2, "too far from the start");
+        failed.get().now += FOUND_ROUTE_TURNS;
+        route(&ground(None), Mobility::Walk, at(10, 10, 0), end, true).unwrap();
+        assert_eq!(failed.get().found.len(), 3, "too old");
     }
 }

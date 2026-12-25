@@ -521,7 +521,10 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   spreading at most `walkable::WALK_ALT_DIFF2_SHALLOW` 210, also for straightening its legs), any walkable ground
   only when that finds nothing; a search that finds no route is remembered (`path::FailedRoutes`,
   `GameMap::failed_routes`, saved: 8 slots, 16 turns, keyed by mobility and the two cells) and any search between
-  the same two cells meanwhile fails at once. Vehicles and the angel's look-ahead keep no cache.
+  the same two cells meanwhile fails at once. A route found serves the rest of a group (`path::FoundRoute`, the original's
+  shared records): same goal cell, start cell the same or next to it, each ending at its own place; kept 16 turns on
+  unchanged ground, 32 of them, and taken only when its first and last legs are clear for the newcomer [ours: the
+  original shares any route still walked, unchecked]. Vehicles and the angel's look-ahead keep no cache.
 - The start cell may be impassable (ground raised into a cliff under her): she can step off it.
 - Stuck walkers: `Action::Attacking`'s `approach` and `follow_route` share `Unit::route_to`, so a blocked step
   corrects cell by cell at once instead of replanning the same straightened search again. A search for a case where `path::leg_is_clear` approves a straightened leg that then blocks on
