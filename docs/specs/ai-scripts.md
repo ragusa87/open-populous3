@@ -652,7 +652,7 @@ Other ON/OFF switches:
     (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). [exe] The setting
     stays until the next `SET_ATTACK_VARIABLE`, and the attack overwrites the 0 later, as it runs: 6 not enough
     vehicles, 4 nobody to send by vehicle, 51 nobody left able to attack (dropped), 52 retreated home (`damage`
-    reached, 32 re-targets, `RETREAT_VALUE` or base under attack), 5 ended with nothing more specific (rev/ai.md "ATTACK,
+    reached, 32 re-targets, `RETREAT_VALUE` or base under attack), 5 ended, only over a 0 still there (rev/ai.md "ATTACK,
     PUT_PERSON_IN_DT and the vehicle tasks"). Ours
     (`Interpreter::attack_var`, `ai::AttackResult`; later `ai::attack_code`, `GameMap::ai_report`, each attack
     keeping the variable set when it started): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2; 52 only on the

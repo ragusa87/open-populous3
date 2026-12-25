@@ -265,9 +265,8 @@ impl TribeScript {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn var(&self, var: usize) -> i32 {
-        self.interp.user_vars[var]
+        self.interp.user_vars.get(var).copied().unwrap_or(0)
     }
 
     #[cfg(test)]

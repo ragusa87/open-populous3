@@ -1739,8 +1739,11 @@ impl GameMap {
     }
 
     /// `owner`'s script variable `var` set to `code`: what a running `ATTACK` came to (`attack_code`).
+    /// `ENDED` never writes over another code (rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks" [exe]).
     pub(crate) fn ai_report(&mut self, owner: TribeId, var: u8, code: i32) {
-        if let Some(ts) = self.tribe_scripts.iter_mut().find(|t| t.owner == owner) {
+        if let Some(ts) = self.tribe_scripts.iter_mut().find(|t| t.owner == owner)
+            && (code != attack_code::ENDED || ts.var(var as usize) == 0)
+        {
             ts.set_var(var as usize, code);
         }
     }
@@ -2587,6 +2590,9 @@ mod tests {
         map.units.retain(|u| u.id != shaman);
         map.tend_ai_sorties();
         assert_eq!(var(&map), attack_code::ENDED, "its target gone");
+        map.ai_report(TribeId::Blue, 7, attack_code::RETREAT);
+        map.ai_report(TribeId::Blue, 7, attack_code::ENDED);
+        assert_eq!(var(&map), attack_code::RETREAT, "an earlier code stays");
         let (mut map, _, attacker) = start(999);
         map.units.retain(|u| u.id != attacker);
         map.tend_ai_sorties();

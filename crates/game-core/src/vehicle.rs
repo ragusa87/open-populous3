@@ -397,6 +397,7 @@ impl Vehicle {
     /// `unit` of tribe `owner` takes a seat: the vehicle is that tribe's now and waits `BOARD_WAIT` before moving.
     pub fn seat(&mut self, unit: UnitId, owner: impl Into<Owner>) {
         self.passengers.push(unit);
+        self.brought_home = false;
         self.owner = owner.into();
         self.wait = Countdown::new(BOARD_WAIT);
     }
