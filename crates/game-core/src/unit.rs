@@ -1803,7 +1803,7 @@ impl Unit {
                 // Out by the door first, then on.
                 let door = self.inside.map_or(to, |i| i.door);
                 self.action = Action::Walking { to };
-                match self.step_towards(door, ground, self.speed) {
+                match self.step_out(door, ground) {
                     Step::Moved => {}
                     Step::Arrived => (self.inside, self.planned) = (None, false),
                     // The door is blocked: she stays in.
@@ -3133,6 +3133,27 @@ impl Unit {
         Step::Blocked
     }
 
+    /// One step of someone inside a building towards its `door`: straight, or by a route when another building's corner
+    /// is in that line (`planned` while on it).
+    fn step_out(&mut self, door: (u16, u16), ground: &impl Ground) -> Step {
+        if !self.planned || self.route.is_empty() {
+            let step = self.step_towards(door, ground, self.speed);
+            if step != Step::Blocked || !self.route_to(door, ground, true) {
+                return step;
+            }
+        }
+        let Some(&next) = self.route.last() else {
+            return Step::Blocked;
+        };
+        match self.step_towards(next, ground, self.speed) {
+            Step::Arrived if self.route.len() > 1 => {
+                self.route.pop();
+                Step::Moved
+            }
+            step => step,
+        }
+    }
+
     /// One step at `speed` along `heading`; whether it was allowed.
     fn step_along(&mut self, heading: (i16, i16), ground: &impl Ground, speed: i32) -> bool {
         let to = (
@@ -4014,6 +4035,44 @@ mod tests {
         );
         u.tick(Tick::ZERO, &t, Some(&site));
         assert_eq!(u.x, door.0 + PANIC_SPEED as u16);
+    }
+
+    #[test]
+    fn someone_inside_goes_round_a_neighbour_s_corner_to_the_door() {
+        let t = land();
+        let (own, other) = (Id::from_raw(7), Id::from_raw(8));
+        let mut walls = path::Walls::default();
+        walls.set([((10, 11), own), ((11, 11), other)].into_iter().collect());
+        let blockers = path::Blockers::default();
+        let (mut u, _) = shaman_at((10, 11));
+        (u.x, u.z) = (10 * 512 + 460, 11 * 512 + 190);
+        let door = (11 * 512 + 200, 10 * 512 + 430);
+        u.order(Order::MoveTo {
+            x: 14 * 512,
+            z: 8 * 512,
+        });
+        u.inside = Some(Inside {
+            building: own,
+            door,
+        });
+        let ground = path::Walled {
+            terrain: &t,
+            walls: &walls,
+            blockers: &blockers,
+            inside: Some(own),
+            failed: None,
+        };
+        assert!(
+            !u.may_step((u.x, u.z), (11 * 512 + 20, 11 * 512 + 80), &ground),
+            "the straight line clips the neighbour"
+        );
+        let out = (0..60).any(|k| {
+            u.tick(Tick::from_wire(k), &ground, None);
+            assert_ne!(walls.at(u.cell()), Some(other));
+            u.inside.is_none()
+        });
+        assert!(out, "at {:?}, {:?}", (u.x, u.z), u.action);
+        assert_eq!((u.x, u.z), door);
     }
 
     #[test]
