@@ -93,6 +93,18 @@ Two unyielded main-thread stalls froze the loading screen near its end:
   `sites::site_layout`, `totems::totem_layout`, with the theme and the game): a new map, a tree or totem added,
   a site turned off.
 
+## Route searches (done)
+A search that finds no route floods all the ground its walker can reach, twice (gentle ground first, `path.rs`), and
+was asking for each cell's walls, slope and heights dozens of times. `path::Cells` asks once per search; the routes
+are the same (identical checksums after 4000 turns). Release build, turns 1-4000, mean and worst turn after the
+first (level start):
+
+| Level | Before | After |
+|---|---|---|
+| 14 | 1.87 ms, 30 ms | 0.63 ms, 6.4 ms |
+| 18 | 0.86 ms, 21 ms | 0.65 ms, 5.7 ms |
+| 22 | 0.15 ms, 1.7 ms | 0.15 ms, 1.9 ms |
+
 ## Known costly patterns (open)
 - The 129 x 129 terrain mesh is rebuilt on every camera move (`world::rebuild_terrain`).
 - Every unit view carries 7 marker slots and a health bar, hidden most of the time.

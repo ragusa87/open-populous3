@@ -7,6 +7,7 @@ use crate::building::BuildingId;
 use crate::terrain::Heightmap;
 use crate::unit::{SLOPE_FACTOR_RANGE, is_sea, isqrt, slope_factor};
 use pop3_format::WORLD_UNITS_PER_CELL;
+use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
 use std::sync::Mutex;
@@ -547,6 +548,55 @@ impl<G: Ground> Ground for Gentle<'_, G> {
     }
 }
 
+/// What one search asks of each cell, asked once: crossing a map asks about most cells dozens of times.
+struct Cells<'a, G> {
+    ground: &'a G,
+    mob: Mobility,
+    size: i32,
+    passable: Vec<Cell<Option<bool>>>,
+    height: Vec<Cell<Option<i32>>>,
+}
+
+impl<'a, G: Ground> Cells<'a, G> {
+    fn new(ground: &'a G, mob: Mobility) -> Self {
+        let size = ground.terrain().size() as i32;
+        let n = (size * size) as usize;
+        Cells {
+            ground,
+            mob,
+            size,
+            passable: vec![Cell::new(None); n],
+            height: vec![Cell::new(None); n],
+        }
+    }
+
+    fn index(&self, (x, z): (i32, i32)) -> usize {
+        (z * self.size + x) as usize
+    }
+
+    fn asked<T: Copy>(slot: &Cell<Option<T>>, ask: impl FnOnce() -> T) -> T {
+        slot.get().unwrap_or_else(|| {
+            let answer = ask();
+            slot.set(Some(answer));
+            answer
+        })
+    }
+
+    /// Whether the mover can cross `cell` (wrapped).
+    fn passable(&self, cell: (i32, i32)) -> bool {
+        Self::asked(&self.passable[self.index(cell)], || {
+            self.ground.passable(self.mob, cell)
+        })
+    }
+
+    /// The height of the centre of `cell` (wrapped).
+    fn height(&self, cell: (i32, i32)) -> i32 {
+        Self::asked(&self.height[self.index(cell)], || {
+            centre_height(self.ground.terrain(), cell)
+        })
+    }
+}
+
 /// A* from `from` to `to`.
 fn search(
     ground: &impl Ground,
@@ -554,11 +604,11 @@ fn search(
     from: (i32, i32),
     to: (i32, i32),
 ) -> Option<Vec<((i32, i32), u32)>> {
-    let terrain = ground.terrain();
-    let size = terrain.size() as i32;
+    let size = ground.terrain().size() as i32;
     let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
     let (from, to) = (wrap(from), wrap(to));
-    let ok = |c: (i32, i32)| ground.passable(mob, c);
+    let cells = Cells::new(ground, mob);
+    let ok = |c: (i32, i32)| cells.passable(c);
     if !ok(to) {
         return None;
     }
@@ -591,10 +641,8 @@ fn search(
         for (next, diagonal) in steps(cell, size, ok) {
             let c = cost[i]
                 + step_time(
-                    terrain,
                     mob,
-                    cell,
-                    next,
+                    cells.height(next) - cells.height(cell),
                     if diagonal { DIAGONAL } else { STRAIGHT },
                 );
             let j = index(next);
@@ -693,15 +741,17 @@ pub fn closest_point_in_cell(cell: (i32, i32), target: (u16, u16)) -> (u16, u16)
     (along(cell.0, target.0), along(cell.1, target.1))
 }
 
-/// Time to step between two neighbour cells, `flat` on level ground, from their centre heights.
-fn step_time(terrain: &Heightmap, mob: Mobility, a: (i32, i32), b: (i32, i32), flat: u32) -> u32 {
-    let h = |(x, z): (i32, i32)| {
-        (0..4)
-            .map(|k| terrain.get(x + k % 2, z + k / 2) as i64)
-            .sum::<i64>()
-            / 4
-    };
-    mob.time(flat as i64, h(b) - h(a), STRAIGHT as i64) as u32
+/// The average of a cell's corner heights.
+fn centre_height(terrain: &Heightmap, (x, z): (i32, i32)) -> i32 {
+    (0..4)
+        .map(|k| terrain.get(x + k % 2, z + k / 2) as i32)
+        .sum::<i32>()
+        / 4
+}
+
+/// Time to step between two neighbour cells, `flat` on level ground, `rise` between their centre heights.
+fn step_time(mob: Mobility, rise: i32, flat: u32) -> u32 {
+    mob.time(flat as i64, rise as i64, STRAIGHT as i64) as u32
 }
 
 /// Time to walk a straight leg (unwrapped world units), its slope sampled every `LEG_SAMPLE`.
@@ -1257,6 +1307,30 @@ mod tests {
             nearest_matching(&ground, Mobility::Walk, (2, 2), |c| c == (20, 20)),
             None
         );
+    }
+
+    #[test]
+    fn a_search_asks_about_each_cell_once() {
+        struct Counted(Heightmap, std::cell::RefCell<Vec<u32>>);
+        impl Ground for Counted {
+            fn terrain(&self) -> &Heightmap {
+                &self.0
+            }
+            fn walled(&self, (x, z): (i32, i32)) -> bool {
+                self.1.borrow_mut()[(z * self.0.size() as i32 + x) as usize] += 1;
+                x == 6 || x == 1
+            }
+        }
+        let t = map(&["1111111111"; 10]);
+        let n = t.size() * t.size();
+        let ground = Counted(t, vec![0; n].into());
+        assert!(search(&ground, Mobility::Walk, (3, 3), (8, 3)).is_none());
+        let asked = ground.1.into_inner();
+        assert!(
+            asked.iter().filter(|&&a| a > 0).count() > 20,
+            "a real flood"
+        );
+        assert!(asked.iter().all(|&a| a <= 1), "{asked:?}");
     }
 
     #[test]
