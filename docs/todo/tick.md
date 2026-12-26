@@ -19,7 +19,9 @@ that does it; add what you leave undone.
   `units.md` "Patrol orders" (Ctrl+Alt patrol points have no counterpart found).
 - [ ] AI marker guards (same section): guard rings at each marker given through the AI template queue to the
   selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
-  move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
+  move there, then a ring for all; "only stand at markers": enter the marker's building or move there. Ours, a
+  one-point patrol, never settles: the group shares one exact point, so each one reaching it steps aside
+  (`GameMap::tick`'s arrivals) and is sent back by `advance_patrols` every ~9 turns (level 18's red guards).
 - [ ] [spec] Formation edge cases, live (rev/orders.md "Formation membership: exact type match, never mixed"; the
   mixed-type rule is confirmed live): (1) wildman: sample every wildman's state and formation flag for minutes on a
   level with wildmen, through a Blast/Swamp push, a failed and a successful Convert and an AI Convert; record any

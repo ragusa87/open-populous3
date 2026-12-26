@@ -69,23 +69,32 @@ pub fn free_spots_near(
 ) -> Vec<Spot> {
     let wrap = |(x, z): Spot| (x.rem_euclid(SPOTS), z.rem_euclid(SPOTS));
     let target = wrap(target);
-    let delta = |a: i32, b: i32| {
-        let d = (b - a).rem_euclid(SPOTS);
-        if d > SPOTS / 2 { d - SPOTS } else { d }
-    };
-    let offset = |s: Spot| (delta(target.0, s.0), delta(target.1, s.1));
-    let walkable = |s: Spot| ground.passable(Mobility::Walk, spot_cell(s));
-    let mut found = Vec::new();
+    let walkable = |cell: (i32, i32)| ground.passable(Mobility::Walk, cell);
     // A target cell an object blocks (a tree, a totem: `path::Blocker`) is searched round, never taken itself;
     // the sea or a cliff has nothing round it to find.
-    if !walkable(target) && ground.blocked(spot_cell(target)).is_none() {
-        return found;
+    if !walkable(spot_cell(target)) && ground.blocked(spot_cell(target)).is_none() {
+        return Vec::new();
     }
-    let mut seen = BTreeSet::from([target]);
-    let mut queue = VecDeque::from([target]);
-    while let Some(spot) = queue.pop_front() {
-        if walkable(spot) && !taken.contains(&spot) {
-            found.push(spot);
+    // Offsets from `target` index `seen`, their cells `open`, each cell asked about once.
+    const REACH: i32 = SEARCH_RADIUS * PER_CELL;
+    const SIDE: usize = 2 * REACH as usize + 1;
+    const CELLS: usize = 2 * SEARCH_RADIUS as usize + 2;
+    let at = |(ox, oz): Spot| wrap((target.0 + ox, target.1 + oz));
+    let first = |t: i32| (t - REACH).div_euclid(PER_CELL);
+    let cell_index = |(ox, oz): Spot| {
+        let along = |t: i32, o: i32| ((t + o).div_euclid(PER_CELL) - first(t)) as usize;
+        along(target.1, oz) * CELLS + along(target.0, ox)
+    };
+    let mut open: Vec<Option<bool>> = vec![None; CELLS * CELLS];
+    let mut is_open =
+        |o: Spot| *open[cell_index(o)].get_or_insert_with(|| walkable(spot_cell(at(o))));
+    let mut seen = vec![false; SIDE * SIDE];
+    seen[SIDE * SIDE / 2] = true;
+    let mut queue = VecDeque::from([(0, 0)]);
+    let mut reached = Vec::new();
+    while let Some((ox, oz)) = queue.pop_front() {
+        if is_open((ox, oz)) {
+            reached.push((ox * ox + oz * oz, oz, ox));
         }
         for (dx, dz) in [
             (1, 0),
@@ -97,22 +106,24 @@ pub fn free_spots_near(
             (-1, 1),
             (-1, -1),
         ] {
-            let next = wrap((spot.0 + dx, spot.1 + dz));
-            let (ox, oz) = offset(next);
-            if ox.abs().max(oz.abs()) <= SEARCH_RADIUS * PER_CELL
-                && walkable(next)
-                && seen.insert(next)
-            {
+            let next = (ox + dx, oz + dz);
+            if next.0.abs().max(next.1.abs()) > REACH {
+                continue;
+            }
+            let i = (next.1 + REACH) as usize * SIDE + (next.0 + REACH) as usize;
+            if !seen[i] && is_open(next) {
+                seen[i] = true;
                 queue.push_back(next);
             }
         }
     }
-    found.sort_by_key(|&s| {
-        let (ox, oz) = offset(s);
-        (ox * ox + oz * oz, oz, ox)
-    });
-    found.truncate(n);
-    found
+    reached.sort_unstable();
+    reached
+        .into_iter()
+        .map(|(_, oz, ox)| at((ox, oz)))
+        .filter(|s| !taken.contains(s))
+        .take(n)
+        .collect()
 }
 
 /// Where each of `units` (id, current position) goes for a move to `to`: one free spot each, the
@@ -234,5 +245,91 @@ mod tests {
             dispatch(&t, &units, to, &BTreeSet::new()),
             "deterministic"
         );
+    }
+
+    /// `free_spots_near` written plainly, each spot asked about on its own.
+    fn plain_free_spots_near(
+        ground: &impl Ground,
+        target: Spot,
+        taken: &BTreeSet<Spot>,
+        n: usize,
+    ) -> Vec<Spot> {
+        let wrap = |(x, z): Spot| (x.rem_euclid(SPOTS), z.rem_euclid(SPOTS));
+        let target = wrap(target);
+        let delta = |a: i32, b: i32| {
+            let d = (b - a).rem_euclid(SPOTS);
+            if d > SPOTS / 2 { d - SPOTS } else { d }
+        };
+        let offset = |s: Spot| (delta(target.0, s.0), delta(target.1, s.1));
+        let walkable = |s: Spot| ground.passable(Mobility::Walk, spot_cell(s));
+        let mut found = Vec::new();
+        // A target cell an object blocks (a tree, a totem: `path::Blocker`) is searched round, never taken itself;
+        // the sea or a cliff has nothing round it to find.
+        if !walkable(target) && ground.blocked(spot_cell(target)).is_none() {
+            return found;
+        }
+        let mut seen = BTreeSet::from([target]);
+        let mut queue = VecDeque::from([target]);
+        while let Some(spot) = queue.pop_front() {
+            if walkable(spot) && !taken.contains(&spot) {
+                found.push(spot);
+            }
+            for (dx, dz) in [
+                (1, 0),
+                (-1, 0),
+                (0, 1),
+                (0, -1),
+                (1, 1),
+                (1, -1),
+                (-1, 1),
+                (-1, -1),
+            ] {
+                let next = wrap((spot.0 + dx, spot.1 + dz));
+                let (ox, oz) = offset(next);
+                if ox.abs().max(oz.abs()) <= SEARCH_RADIUS * PER_CELL
+                    && walkable(next)
+                    && seen.insert(next)
+                {
+                    queue.push_back(next);
+                }
+            }
+        }
+        found.sort_by_key(|&s| {
+            let (ox, oz) = offset(s);
+            (ox * ox + oz * oz, oz, ox)
+        });
+        found.truncate(n);
+        found
+    }
+
+    #[test]
+    fn the_free_spots_are_those_of_the_plain_search_on_rough_ground_and_across_the_seam() {
+        let mut rng = crate::map::Lcg(7);
+        let mut roll = |n: u32| rng.next_u32() % n;
+        let mut found = 0;
+        for _ in 0..40 {
+            let mut t = land();
+            for _ in 0..1500 {
+                let at = (roll(128) as i32, roll(128) as i32);
+                t.set(at.0, at.1, [0, 0, 900][roll(3) as usize]);
+            }
+            for target in [
+                (roll(384) as i32, roll(384) as i32),
+                (roll(4) as i32, 383 - roll(4) as i32),
+            ] {
+                let taken: BTreeSet<Spot> = (0..300)
+                    .map(|_| {
+                        let near = |c: i32, o: u32| (c + o as i32 - 10).rem_euclid(SPOTS);
+                        (near(target.0, roll(20)), near(target.1, roll(20)))
+                    })
+                    .collect();
+                for n in [1, 8, 10_000] {
+                    let spots = free_spots_near(&t, target, &taken, n);
+                    assert_eq!(spots, plain_free_spots_near(&t, target, &taken, n));
+                    found += spots.len();
+                }
+            }
+        }
+        assert!(found > 10_000, "{found}");
     }
 }
