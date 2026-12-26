@@ -19,6 +19,9 @@ pub const PATROL_CAPACITY: usize = 8;
 pub enum PatrolAction {
     /// Walk to an invisible marker (a bare position needs its own id, `hidden_point.rs`).
     GoTo(HiddenPointId),
+    /// Stand guard on the ring round a cell (`campfire::GuardRing`): never done, so the points after it wait until the
+    /// cell can no longer be guarded.
+    Ring { cell: (i32, i32) },
     /// Fight whoever is there when the circuit reaches this point (a person or a building); a failed
     /// attempt keeps retrying every tick for as long as the circuit sits on it.
     Attack(Target),
@@ -70,6 +73,14 @@ impl PatrolQueue {
     pub fn clear(&mut self) {
         self.0.clear();
     }
+
+    pub fn front(&self) -> Option<PatrolPointId> {
+        self.0.front().copied()
+    }
+
+    pub fn remove(&mut self, point: PatrolPointId) {
+        self.0.retain(|&p| p != point);
+    }
 }
 
 impl GameMap {
@@ -84,17 +95,27 @@ impl GameMap {
     pub(crate) fn patrol_spot(&self, point: PatrolPointId) -> Option<(u16, u16)> {
         match self.patrol_points.get(point)?.action {
             PatrolAction::GoTo(hp) => self.hidden_points.get(hp).map(|p| (p.x, p.z)),
+            PatrolAction::Ring { cell } => Some(crate::campfire::post_centre(cell)),
             PatrolAction::Attack(_) => None,
         }
     }
 
-    /// The order a patrol point resolves to, if it (and what it targets) still exists.
-    fn patrol_order(&self, point: PatrolPointId) -> Option<Order> {
+    /// The ring a patrol point stands guard on, if it is one.
+    pub(crate) fn patrol_ring(&self, point: PatrolPointId) -> Option<(i32, i32)> {
+        match self.patrol_points.get(point)?.action {
+            PatrolAction::Ring { cell } => Some(cell),
+            _ => None,
+        }
+    }
+
+    /// The order a patrol point resolves to for a unit at `from`, if it (and what it targets) still exists.
+    fn patrol_order(&self, point: PatrolPointId, from: (u16, u16)) -> Option<Order> {
         match self.patrol_points.get(point)?.action {
             PatrolAction::GoTo(hp) => self
                 .hidden_points
                 .get(hp)
                 .map(|p| Order::MoveTo { x: p.x, z: p.z }),
+            PatrolAction::Ring { cell } => Some(self.ring_order(cell, from)),
             PatrolAction::Attack(target) => Some(Order::Attack { target }),
         }
     }
@@ -113,7 +134,7 @@ impl GameMap {
             self.units[i].clear_queue();
             self.units[i].clear_patrol();
             if self.units[i].add_patrol_point(point)
-                && let Some(order) = self.patrol_order(point)
+                && let Some(order) = self.patrol_order(point, (self.units[i].x, self.units[i].z))
             {
                 self.start_order(i, order);
             }
@@ -152,16 +173,21 @@ impl GameMap {
 
     /// Every free unit with a patrol moves on to its next point: the one just reached goes to the back,
     /// the new front started — unless it is a `GoTo` already standing exactly there (the stationary
-    /// guard post), which is left alone rather than replanning a walk that goes nowhere.
+    /// guard post), which is left alone rather than replanning a walk that goes nowhere. One guarding a ring goes back
+    /// to it.
     pub(crate) fn advance_patrols(&mut self) {
         for i in 0..self.units.len() {
             if !self.units[i].is_free() || self.units[i].queued_patrol().is_empty() {
                 continue;
             }
-            let Some(point) = self.units[i].patrol_advance() else {
+            let held = self.units[i]
+                .queued_patrol()
+                .front()
+                .filter(|&p| self.patrol_ring(p).is_some());
+            let Some(point) = held.or_else(|| self.units[i].patrol_advance()) else {
                 continue;
             };
-            let Some(order) = self.patrol_order(point) else {
+            let Some(order) = self.patrol_order(point, (self.units[i].x, self.units[i].z)) else {
                 continue;
             };
             if let Order::MoveTo { x, z } = order

@@ -521,6 +521,9 @@ fn patrol_point_at(
 ) -> Option<(u16, u16)> {
     match map.patrol_points.get(id)?.action {
         game_core::patrol::PatrolAction::GoTo(hp) => map.hidden_points.get(hp).map(|p| (p.x, p.z)),
+        game_core::patrol::PatrolAction::Ring { cell } => {
+            Some(game_core::campfire::post_centre(cell))
+        }
         game_core::patrol::PatrolAction::Attack(game_core::unit::Target::Unit(target)) => {
             map.unit(target).map(|u| (u.x, u.z))
         }

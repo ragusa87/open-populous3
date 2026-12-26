@@ -6,9 +6,11 @@
 //! See docs/specs/buildings.md "Camp fire". Integers only.
 
 use crate::map::GameMap;
+use crate::patrol::PatrolAction;
 use crate::placement::blocked_at;
 use crate::time::{Every, Ticks};
-use crate::tribes::Owner;
+use crate::tribes::{Owner, TribeId};
+use crate::unit::{Order, UnitId};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Age past which a camp fire goes out (rev/orders.md "Guard posts (the camp fire)": 3000 turns, about 250 s).
@@ -79,15 +81,13 @@ impl Campfire {
     /// A camp fire at the centre of `cell`.
     pub fn new(id: u32, owner: impl Into<Owner>, (cx, cz): (i32, i32)) -> Self {
         let owner = owner.into();
-        let centre = |c: i32| {
-            (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
-        };
+        let (x, z) = post_centre((cx, cz));
         Campfire {
             ring: Ring::default(),
             id,
             owner,
-            x: centre(cx),
-            z: centre(cz),
+            x,
+            z,
             age: 0,
         }
     }
@@ -104,6 +104,24 @@ impl Campfire {
     pub fn is_out(&self) -> bool {
         self.age as u32 > BURN_OUT.get()
     }
+}
+
+/// The middle of a guard post's cell, its fire's place and its ring's centre.
+pub fn post_centre((cx, cz): (i32, i32)) -> (u16, u16) {
+    let centre = |c: i32| {
+        (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+    };
+    (centre(cx), centre(cz))
+}
+
+/// A guard ring at a marker or a spot near home, put up by a computer tribe (`ai_guard`): a guard post without its fire,
+/// which the original shows for the local player only (rev/orders.md "Guard posts (the camp fire)" [exe]). One for each
+/// tribe and cell; it lasts while someone holds it or has it next (`patrol::PatrolAction::Ring`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GuardRing {
+    pub owner: TribeId,
+    pub cell: (i32, i32),
+    pub ring: Ring,
 }
 
 fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
@@ -241,6 +259,21 @@ pub fn ring_points(
         .collect()
 }
 
+/// The radius of a ring point in direction `dir`: `RING_SIDE` on a side of `bad` (+x, -x, +z, -z, by the direction's
+/// larger axis), else the ring's `radius` [ours: the original blends between neighbouring sides by the angle].
+fn side_radius(bad: [bool; 4], radius: i32, dir: (i32, i32)) -> i32 {
+    let side = if dir.0.abs() >= dir.1.abs() {
+        usize::from(dir.0 < 0)
+    } else {
+        2 + usize::from(dir.1 < 0)
+    };
+    if bad[side] {
+        RING_SIDE.min(radius)
+    } else {
+        radius
+    }
+}
+
 /// Each guard, at `from` in order, takes the nearest point not yet taken; with more guards than points the rest share
 /// them in turn [ours: the original draws a random one].
 pub fn share_points(from: &[(u16, u16)], points: &[(u16, u16)]) -> Vec<usize> {
@@ -343,40 +376,109 @@ pub fn can_place(map: &GameMap, cell: (i32, i32)) -> bool {
 }
 
 impl GameMap {
-    /// The radius of a ring point in direction `dir` round the post on `cell`: `RING_SIDE` when one of the 3 cells on
-    /// that side (by the direction's larger axis) cannot be stood on, else the ring's radius [ours: the original
-    /// blends between neighbouring sides by the angle].
-    fn ring_side(&self, cell: (i32, i32), radius: i32, dir: (i32, i32)) -> i32 {
-        let side = if dir.0.abs() >= dir.1.abs() {
-            [
-                (dir.0.signum(), -1),
-                (dir.0.signum(), 0),
-                (dir.0.signum(), 1),
-            ]
-        } else {
-            [
-                (-1, dir.1.signum()),
-                (0, dir.1.signum()),
-                (1, dir.1.signum()),
-            ]
-        };
-        let bad = side
-            .iter()
-            .any(|&(dx, dz)| !still_usable(self, (cell.0 + dx, cell.1 + dz)));
-        if bad { RING_SIDE.min(radius) } else { radius }
+    /// Which sides of the post on `cell` (+x, -x, +z, -z) have one of their 3 cells that cannot be stood on.
+    fn bad_sides(&self, (cx, cz): (i32, i32)) -> [bool; 4] {
+        [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz): (i32, i32)| {
+            (-1..=1).any(|k| !still_usable(self, (cx + dx + k * dz.abs(), cz + dz + k * dx.abs())))
+        })
     }
 
-    /// Every turn, before the units move: each post's ring counts its guards (its tribe's people guarding it within
-    /// 4 cells), steps (`Ring::step`), lays out its points when the count changed or it moves, shares them out
-    /// again when the count changed (`share_points`), and gives each guard its point.
+    /// Every turn, before the units move: the camp fires' rings, then the computer tribes' (`GuardRing`). One of these
+    /// nobody holds is dropped; one whose cell can no longer be guarded (`still_usable`) is lost, its guards going on
+    /// to their next post (rev/orders.md "Vault order, guard-post groups and the multiplayer flag" [exe]).
     pub(crate) fn tend_guard_rings(&mut self) {
         for f in 0..self.campfires.len() {
-            let (centre, owner, cell) = {
-                let c = &self.campfires[f];
-                (c.centre(), c.owner, c.cell())
-            };
-            let reach = 4 * WORLD_UNITS_PER_CELL as i32;
-            let guards: Vec<usize> = (0..self.units.len())
+            let c = &self.campfires[f];
+            self.campfires[f].ring = self.tend_ring(c.owner, c.cell(), c.ring);
+        }
+        for mut post in std::mem::take(&mut self.guard_rings) {
+            let points: Vec<_> = self
+                .patrol_points
+                .iter()
+                .filter(|(_, p)| p.action == PatrolAction::Ring { cell: post.cell })
+                .map(|(id, _)| id)
+                .collect();
+            let holders: Vec<usize> = (0..self.units.len())
+                .filter(|&i| {
+                    let u = &self.units[i];
+                    u.owner == post.owner
+                        && u.is_alive()
+                        && u.queued_patrol().iter().any(|p| points.contains(&p))
+                })
+                .collect();
+            if holders.is_empty() {
+                continue;
+            }
+            if still_usable(self, post.cell) {
+                post.ring = self.tend_ring(post.owner.into(), post.cell, post.ring);
+                self.guard_rings.push(post);
+                continue;
+            }
+            let centre = post_centre(post.cell);
+            for i in holders {
+                for &p in &points {
+                    self.units[i].drop_patrol_point(p);
+                }
+                if self.units[i].campfire() == Some(centre) {
+                    self.units[i].start(Order::Stop);
+                }
+            }
+        }
+    }
+
+    /// Sends `owner`'s `units` to guard the ring round the first of `cells`, the next ones after it once it is lost.
+    pub(crate) fn guard_cells(
+        &mut self,
+        owner: TribeId,
+        units: &[UnitId],
+        cells: impl IntoIterator<Item = (i32, i32)>,
+    ) {
+        for (k, cell) in cells.into_iter().enumerate() {
+            if !self
+                .guard_rings
+                .iter()
+                .any(|r| r.owner == owner && r.cell == cell)
+            {
+                self.guard_rings.push(GuardRing {
+                    owner,
+                    cell,
+                    ring: Ring::default(),
+                });
+            }
+            let action = PatrolAction::Ring { cell };
+            if k == 0 {
+                self.set_patrol(owner, units, action);
+            } else {
+                self.add_patrol_point_to(owner, units, action);
+            }
+        }
+    }
+
+    /// The walk of someone at `from` to the ring round `cell`: to its nearest point that can be stood on.
+    pub(crate) fn ring_order(&self, cell: (i32, i32), from: (u16, u16)) -> Order {
+        let fire = post_centre(cell);
+        let ground = self.ground();
+        let open = |k: &u8| {
+            crate::path::Ground::passable(
+                &ground,
+                crate::path::Mobility::Walk,
+                cell_of(ring_point(fire, *k)),
+            )
+        };
+        let point = (0..RING_POINTS)
+            .filter(open)
+            .min_by_key(|&k| crate::map::torus_dist2(from, ring_point(fire, k)))
+            .unwrap_or_else(|| nearest_point(fire, from));
+        Order::Campfire { fire, point }
+    }
+
+    /// One turn of the ring of `owner`'s post on `cell`: it counts its guards (its tribe's people guarding it within
+    /// 4 cells), steps (`Ring::step`), lays out its points when the count changed or it moves, shares them out
+    /// again when the count changed (`share_points`), and gives each guard its point. The ring after it.
+    fn tend_ring(&mut self, owner: Owner, cell: (i32, i32), mut ring: Ring) -> Ring {
+        let centre = post_centre(cell);
+        let reach = 4 * WORLD_UNITS_PER_CELL as i32;
+        let guards: Vec<usize> = (0..self.units.len())
                 .filter(|&i| {
                     let u = &self.units[i];
                     u.owner == owner
@@ -386,47 +488,42 @@ impl GameMap {
                         && crate::unit::torus_delta(u.z, centre.1).abs() <= reach
                 })
                 .collect();
-            let n = guards.len();
-            let mut ring = self.campfires[f].ring;
-            let roll = if ring.state == RingState::Hold && ring.timer + 1 >= RING_HOLD && n > 0 {
-                self.rng.next_u32()
-            } else {
-                u32::MAX
-            };
-            let changed = ring.guards as usize != n;
-            ring.step(n, roll);
-            ring.guards = n as u16;
-            self.campfires[f].ring = ring;
-            if n == 0 || !(changed || ring.state != RingState::Hold) {
-                continue;
-            }
-            let points = ring_points(centre, &ring, n, |d| self.ring_side(cell, ring.radius, d));
-            let slots: Vec<usize> = if changed {
-                let from: Vec<(u16, u16)> = guards
-                    .iter()
-                    .map(|&i| (self.units[i].x, self.units[i].z))
-                    .collect();
-                share_points(&from, &points)
-            } else {
-                guards
-                    .iter()
-                    .map(|&i| match self.units[i].action {
-                        crate::unit::Action::AroundFire { point, .. } => {
-                            point as usize % points.len()
-                        }
-                        _ => 0,
-                    })
-                    .collect()
-            };
-            for (&i, &slot) in guards.iter().zip(&slots) {
-                if let crate::unit::Action::AroundFire { point, spot, .. } =
-                    &mut self.units[i].action
-                {
-                    *point = slot as u8;
-                    *spot = Some(points[slot]);
-                }
+        let n = guards.len();
+        let roll = if ring.state == RingState::Hold && ring.timer + 1 >= RING_HOLD && n > 0 {
+            self.rng.next_u32()
+        } else {
+            u32::MAX
+        };
+        let changed = ring.guards as usize != n;
+        ring.step(n, roll);
+        ring.guards = n as u16;
+        if n == 0 || !(changed || ring.state != RingState::Hold) {
+            return ring;
+        }
+        let bad = self.bad_sides(cell);
+        let points = ring_points(centre, &ring, n, |d| side_radius(bad, ring.radius, d));
+        let slots: Vec<usize> = if changed {
+            let from: Vec<(u16, u16)> = guards
+                .iter()
+                .map(|&i| (self.units[i].x, self.units[i].z))
+                .collect();
+            share_points(&from, &points)
+        } else {
+            guards
+                .iter()
+                .map(|&i| match self.units[i].action {
+                    crate::unit::Action::AroundFire { point, .. } => point as usize % points.len(),
+                    _ => 0,
+                })
+                .collect()
+        };
+        for (&i, &slot) in guards.iter().zip(&slots) {
+            if let crate::unit::Action::AroundFire { point, spot, .. } = &mut self.units[i].action {
+                *point = slot as u8;
+                *spot = Some(points[slot]);
             }
         }
+        ring
     }
 }
 

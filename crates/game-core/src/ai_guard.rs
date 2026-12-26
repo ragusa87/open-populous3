@@ -2,13 +2,12 @@
 //! marker/guard commands, confirmed as task 24", rev/orders.md "Formations, guard posts and sidestepping" [exe]):
 //! `SET_MARKER_ENTRY` fills one of 4 slots, `MARKER_ENTRIES` queues their groups, `GUARD_AT_MARKER` and
 //! `GUARD_BETWEEN_MARKERS` queue one directly, and the groups are gathered and sent one after another. A sent
-//! group holds its first marker: the original's guard ring at each marker never reports done, so the second is
-//! never reached. Losses are not replaced. `CLEAR_GUARDING_FROM` gives whoever guards a slot's markers a move to
+//! group holds its first marker: a guard ring never reports done, so the second is reached only once the first
+//! marker's cell can no longer be guarded. Losses are not replaced. `CLEAR_GUARDING_FROM` gives whoever guards a slot's markers a move to
 //! where it stands, which drops the guard, a standing one's claim too [guess: what ends it is not traced]. Reaches the simulation only through commands, like the rest of `ai.rs`.
 
 use crate::command::Command;
 use crate::map::GameMap;
-use crate::patrol::PatrolAction;
 use crate::tribes::TribeId;
 use crate::unit::{Action, Order, UnitId, UnitKind};
 use std::collections::VecDeque;
@@ -132,8 +131,8 @@ impl GameMap {
     }
 
     /// The group's troops, the free ones of each kind nearest its first marker, sent there: into the tribe's
-    /// building on that cell or onto it when it only stands, claimed for good (`Unit::post`), else to guard it (a one-point patrol, our stand-in
-    /// for the original's guard ring). Whether it is done with: sent, or its marker missing; with nobody free it
+    /// building on that cell or onto it when it only stands, claimed for good (`Unit::post`), else to guard it (its ring, `campfire::GuardRing`, then the second marker's
+    /// should the first be lost). Whether it is done with: sent, or its marker missing; with nobody free it
     /// waits [guess: the gathering's wait is not traced].
     fn ai_send_guards(&mut self, owner: TribeId, group: GuardGroup) -> bool {
         let Some(at) = self.marker_pos(group.m1) else {
@@ -163,8 +162,12 @@ impl GameMap {
                 }
             }
         } else {
-            let point = self.add_hidden_point(at.0, at.1);
-            self.set_patrol(owner, &recruits, PatrolAction::GoTo(point));
+            let cells: Vec<(i32, i32)> = std::iter::once(group.m1)
+                .chain(group.m2)
+                .filter_map(|m| self.marker_cell(m))
+                .map(|(x, z)| (x as i32, z as i32))
+                .collect();
+            self.guard_cells(owner, &recruits, cells);
         }
         true
     }
@@ -206,7 +209,7 @@ impl GameMap {
             .filter(|u| {
                 u.post()
                     .is_some_and(|(x, z)| cells.contains(&(x as u8, z as u8)))
-                    || u.queued_patrol().iter().any(|p| {
+                    || u.queued_patrol().front().is_some_and(|p| {
                         self.patrol_spot(p).is_some_and(|(x, z)| {
                             cells.contains(&(
                                 crate::unit::cell_of(x) as u8,

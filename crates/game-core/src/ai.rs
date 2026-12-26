@@ -1564,8 +1564,7 @@ impl GameMap {
     /// and firewarriors stand guard, the nearest of them to a point near home goes on guard there: home plus a random
     /// offset of up to (settlement radius - `DEFENSE_RAD_INCR`) cells per axis (3 cells when that is 0), then the
     /// first of `RALLY_TRIES` cells of the spiral round it on plain walkable land inside the settlement area (none:
-    /// nobody this time). [ours: the guard is a one-point patrol (`PatrolAction::GoTo`), the original's guard ring
-    /// order]
+    /// nobody this time), on a guard ring (`campfire::GuardRing`).
     fn ai_post_defender(&mut self, owner: TribeId) -> bool {
         if !self.ai_state(owner, state::DEFEND_BASE)
             || !self.ai_state(owner, state::FIREWARRIOR_DEFEND)
@@ -1623,8 +1622,7 @@ impl GameMap {
         }) else {
             return false;
         };
-        let point = self.add_hidden_point(at.0, at.1);
-        self.set_patrol(owner, &[defender], crate::patrol::PatrolAction::GoTo(point));
+        self.guard_cells(owner, &[defender], [cell]);
         true
     }
 

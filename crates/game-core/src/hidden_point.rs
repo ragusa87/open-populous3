@@ -32,7 +32,7 @@ impl crate::map::GameMap {
             .iter()
             .filter_map(|(_, p)| match p.action {
                 PatrolAction::GoTo(hp) => Some(hp),
-                PatrolAction::Attack(_) => None,
+                PatrolAction::Ring { .. } | PatrolAction::Attack(_) => None,
             })
             .collect();
         self.hidden_points.retain(|id, _| referenced.contains(&id));

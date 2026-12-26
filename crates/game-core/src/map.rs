@@ -84,6 +84,8 @@ pub struct GameMap {
     pub tribe_state: Vec<crate::tribes::TribeState>,
     /// Lit camp fires, in lighting order (none in original levels).
     pub campfires: Vec<Campfire>,
+    /// The rings computer tribes' guards stand on, no fire shown (`campfire::GuardRing`).
+    pub guard_rings: Vec<campfire::GuardRing>,
     /// The cells the buildings stand on, past their plan stage (`update_walls`).
     pub walls: Walls,
     /// The cells nobody walks on whatever their slope (`refresh_blockers`): rebuilt, never saved.
@@ -333,6 +335,7 @@ impl GameMap {
             wood: Vec::new(),
             tribe_state: per_player(crate::tribes::TribeState::demo()),
             campfires: Vec::new(),
+            guard_rings: Vec::new(),
             walls: Walls::default(),
             blockers: Default::default(),
             no_access: BTreeSet::new(),
@@ -443,6 +446,7 @@ impl GameMap {
             wood: Vec::new(),
             tribe_state: per_player(crate::tribes::TribeState::demo()),
             campfires: Vec::new(),
+            guard_rings: Vec::new(),
             walls: Walls::default(),
             blockers: Default::default(),
             no_access: BTreeSet::new(),

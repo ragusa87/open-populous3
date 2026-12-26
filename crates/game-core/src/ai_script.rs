@@ -2949,6 +2949,63 @@ mod tests {
     }
 
     #[test]
+    fn a_marker_group_keeps_to_its_ring_goes_back_to_it_and_moves_on_once_it_is_lost() {
+        use crate::unit::Action;
+        let (mut map, ids) = guard_map();
+        run_calls(
+            &mut map,
+            vec![("GUARD_BETWEEN_MARKERS", vec![5, 7, 3, 2, 0, 0])],
+        );
+        map.run(crate::time::Ticks::new(400));
+        let spots = |map: &GameMap, cell| {
+            let mut spots: Vec<_> = ids
+                .iter()
+                .filter_map(|&id| match map.unit(id).unwrap().action {
+                    Action::AroundFire { fire, spot, .. }
+                        if fire == crate::campfire::post_centre(cell) =>
+                    {
+                        spot
+                    }
+                    _ => None,
+                })
+                .collect();
+            spots.sort();
+            spots.dedup();
+            spots.len()
+        };
+        for _ in 0..100 {
+            map.run(crate::time::Ticks::new(1));
+            assert_eq!(spots(&map, (24, 10)), 5, "a point each, nobody walking off");
+        }
+        assert_eq!(map.guard_rings.len(), 1 + 1, "the second marker's waits");
+
+        let i = map.unit_index(ids[0]).unwrap();
+        (map.units[i].x, map.units[i].z) = (18 * 512, 10 * 512);
+        map.units[i].action = Action::Idle;
+        map.run(crate::time::Ticks::new(150));
+        assert_eq!(spots(&map, (24, 10)), 5, "back after a fight");
+
+        let hut = crate::building::Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Red,
+            24 * 512,
+            10 * 512,
+            0,
+        );
+        map.add_building(hut);
+        map.run(crate::time::Ticks::new(500));
+        assert_eq!(spots(&map, (24, 24)), 5, "on to the second marker");
+        assert_eq!(map.guard_rings.len(), 1);
+        run_calls(
+            &mut map,
+            vec![("SET_MARKER_ENTRY", vec![0, 7, -1, 0, 0, 0, 0])],
+        );
+        run_calls(&mut map, vec![("CLEAR_GUARDING_FROM", vec![0, -1, -1, -1])]);
+        map.run(crate::time::Ticks::new(2));
+        assert!(map.guard_rings.is_empty(), "nobody left on it");
+    }
+
+    #[test]
     fn guard_between_markers_holds_the_first_and_waits_for_people() {
         let (mut map, ids) = guard_map();
         run_calls(

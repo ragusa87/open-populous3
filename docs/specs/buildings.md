@@ -685,7 +685,7 @@ it (instead of walking there).
   wave (the next slot every 2 turns, slot by slot; ours records it, nothing is drawn yet), under 4 with 4 or more a
   shrink (`RING` 608 down to `RING_SMALL` 152 by 57 a turn, then back up), else a turn (`RING_TURN` 45/2048 a turn
   for 6 turns); it turns while shrinking and growing too. Its m = min(n, 100) points sit at the ring's angle +
-  i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`ring_side`: by the
+  i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`campfire::side_radius`: by the
   direction's larger axis [ours: the original blends between sides]); laid out when the count changed or the ring
   moves, shared out again when the count changed, each guard taking the nearest free point (`share_points`; more
   than 100 share [ours: the original draws one at random]). A guard steers at its point (lagging behind a turning
