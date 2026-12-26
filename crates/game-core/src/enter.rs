@@ -51,6 +51,18 @@ pub fn joins_now(idle: u32) -> bool {
     idle >= JOIN_IDLE && (idle - JOIN_IDLE).is_multiple_of(JOIN_RETRY)
 }
 
+/// Turns between a computer tribe's brave's own looks for a site short of hands, whatever its idle time, before its
+/// own share of `JOIN_SWEEP_SPREAD` more (rev/buildings.md "Repairs: who rebuilds a damaged building", rev/people.md
+/// [exe]: a counter past 1024 + the person's low byte).
+pub const JOIN_SWEEP: u32 = 1024;
+const JOIN_SWEEP_SPREAD: u32 = 256;
+
+/// Whether the computer's brave `id` makes its slow sweep this turn.
+fn sweeps_now(now: crate::time::Tick, id: crate::unit::UnitId) -> bool {
+    let every = JOIN_SWEEP + 1 + id.raw() % JOIN_SWEEP_SPREAD;
+    now.to_wire() > 0 && now.to_wire().is_multiple_of(every)
+}
+
 /// How far out an open cell is looked for around a walled-in door (cells) `[ours]`.
 const WALLED_IN_REACH: i32 = 12;
 
@@ -379,6 +391,7 @@ impl GameMap {
         if !self.auto_work {
             return;
         }
+        self.tend_join_sweep();
         let size = self.terrain.size() as i64;
         for i in 0..self.units.len() {
             let u = &self.units[i];
@@ -413,6 +426,36 @@ impl GameMap {
                     dx * dx + dz * dz <= reach * reach
                         && self.workers(b.id).count() < b.kind.max_joiners() as usize
                 })
+                .map(|b| (b.x, b.z));
+            if let Some(corner) = site {
+                self.assign(i, corner);
+            }
+        }
+    }
+
+    /// A computer tribe's slow sweep (`sweeps_now`): its brave joins the first site of its tribe with fewer hands than
+    /// a quarter of its roster cap, however far. Only a brave free to go [ours: the original's order goes to a busy
+    /// one too].
+    fn tend_join_sweep(&mut self) {
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            let ready = u.kind == UnitKind::Brave
+                && u.truly_idle()
+                && u.post().is_none()
+                && u.in_the_open()
+                && sweeps_now(self.now, u.id);
+            let Some(owner) = u
+                .owner
+                .tribe()
+                .filter(|t| ready && self.ai_index(*t).is_some())
+            else {
+                continue;
+            };
+            let site = self
+                .buildings
+                .iter()
+                .filter(|b| b.owner == owner && b.stage() != Stage::Built)
+                .find(|b| self.workers(b.id).count() < b.kind.max_braves() as usize / 4)
                 .map(|b| (b.x, b.z));
             if let Some(corner) = site {
                 self.assign(i, corner);
@@ -927,6 +970,35 @@ mod tests {
             "the first plan, up to its idle cap"
         );
         assert_eq!(map.workers(nearer).count(), 2, "the rest the next one");
+    }
+
+    #[test]
+    fn a_computer_s_brave_joins_a_far_site_short_of_hands_on_its_slow_sweep() {
+        let mut map = bare();
+        map.auto_housing = false;
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
+        let hut = map.add_building(Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            60 * 512,
+            60 * 512,
+            0,
+        ));
+        let braves: Vec<_> = (0..2)
+            .map(|k| {
+                map.spawn(TribeId::Blue, UnitKind::Brave, ((20 + k) * 512, 20 * 512))
+                    .id
+            })
+            .collect();
+        let at = |id: crate::unit::UnitId| JOIN_SWEEP + 1 + id.raw() % JOIN_SWEEP_SPREAD;
+        map.now = crate::time::Tick::from_wire(at(braves[0]) - 1);
+        map.tend_auto_work();
+        assert_eq!(map.workers(hut).count(), 0, "not its turn yet");
+        for id in braves {
+            map.now = crate::time::Tick::from_wire(at(id));
+            map.tend_auto_work();
+        }
+        assert_eq!(map.workers(hut).count(), 1, "a quarter of 6: one is enough");
     }
 
     #[test]

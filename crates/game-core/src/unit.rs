@@ -1116,7 +1116,7 @@ impl Unit {
 
     /// Genuinely idle, with nothing at all lined up: not just `Action::Idle`, but no task, nothing
     /// chained and no patrol either - the gate `idle_ticks` counts against.
-    fn truly_idle(&self) -> bool {
+    pub(crate) fn truly_idle(&self) -> bool {
         self.action == Action::Idle
             && !self.busy()
             && self.queue.is_empty()
