@@ -460,6 +460,90 @@ fn search_route(
     )
 }
 
+/// Which cells walkers can go between on one ground: two cells have the same region when a route joins them.
+#[derive(Debug)]
+struct Regions {
+    /// The ground they were worked out on (`Ground::revision`).
+    ground: (u32, u32),
+    size: i32,
+    /// Each cell's region, from 1; 0 for a cell nobody can stand on.
+    of: Vec<u16>,
+}
+
+impl Regions {
+    fn new(ground: &impl Ground) -> Self {
+        let size = ground.terrain().size() as i32;
+        let cells = Cells::new(ground, Mobility::Walk);
+        let mut of = vec![0; (size * size) as usize];
+        let mut last = 0;
+        let mut open = Vec::new();
+        for start in 0..size * size {
+            let start = (start % size, start / size);
+            if of[cells.index(start)] != 0 || !cells.passable(start) {
+                continue;
+            }
+            last += 1;
+            of[cells.index(start)] = last;
+            open.push(start);
+            while let Some(cell) = open.pop() {
+                for (next, _) in steps(cell, size, |c| cells.passable(c)) {
+                    let i = cells.index(next);
+                    if of[i] == 0 {
+                        of[i] = last;
+                        open.push(next);
+                    }
+                }
+            }
+        }
+        Regions {
+            ground: ground.revision(),
+            size,
+            of,
+        }
+    }
+
+    fn at(&self, (x, z): (i32, i32)) -> u16 {
+        self.of[(z.rem_euclid(self.size) * self.size + x.rem_euclid(self.size)) as usize]
+    }
+
+    /// Whether a walker gets from cell `from` to cell `to`; one standing where nobody can (ground raised under him)
+    /// steps off to any cell beside him.
+    fn joined(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+        let there = self.at(to);
+        let here = |cell| self.at(cell) == there;
+        there != 0
+            && (here(from)
+                || self.at(from) == 0
+                    && NEIGHBOURS
+                        .iter()
+                        .any(|&(dx, dz)| here((from.0 + dx, from.1 + dz))))
+    }
+}
+
+/// `Regions` of the ground last asked about, worked out again when it has changed; derived from the map, never saved.
+#[derive(Debug, Default)]
+pub struct SharedRegions(Mutex<Option<Regions>>);
+
+impl SharedRegions {
+    /// Whether a walker gets from cell `from` to cell `to` over `ground`.
+    pub fn joined(&self, ground: &impl Ground, from: (i32, i32), to: (i32, i32)) -> bool {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if kept.as_ref().is_none_or(|r| r.ground != ground.revision()) {
+            *kept = Some(Regions::new(ground));
+        }
+        kept.as_ref().is_some_and(|r| r.joined(from, to))
+    }
+}
+
+impl Clone for SharedRegions {
+    fn clone(&self) -> Self {
+        SharedRegions::default()
+    }
+}
+
 /// Cells from `from` to `to` (both included), 8-connected without cutting a corner past an
 /// impassable cell, fastest for `mob` (see `step_time`). None if `to` is impassable or out of
 /// reach. The start cell may be impassable (ground raised into a cliff under her): she can step
@@ -1306,6 +1390,38 @@ mod tests {
         assert_eq!(
             nearest_matching(&ground, Mobility::Walk, (2, 2), |c| c == (20, 20)),
             None
+        );
+    }
+
+    #[test]
+    fn regions_join_just_the_cells_a_route_joins() {
+        let mut t = map(&[
+            "..........",
+            "..######..",
+            "..#....#..",
+            "..#....#..",
+            "..######..",
+        ]);
+        let regions = SharedRegions::default();
+        let cells = [(0, 0), (4, 2), (5, 3), (9, 4), (3, 1), (60, 60)];
+        for from in cells {
+            for to in cells {
+                assert_eq!(
+                    regions.joined(&t, from, to),
+                    cell_path(&t, Mobility::Walk, from, to).is_some(),
+                    "{from:?} to {to:?}"
+                );
+            }
+        }
+        assert!(!regions.joined(&t, (0, 0), (4, 2)));
+        for z in 0..3 {
+            for x in 4..6 {
+                t.set(x, z, 100);
+            }
+        }
+        assert!(
+            regions.joined(&t, (0, 0), (4, 2)),
+            "a bridge: worked out again"
         );
     }
 

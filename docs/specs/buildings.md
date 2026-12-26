@@ -379,8 +379,9 @@ crowded door.
 3. Flat: the braves leave the footprint and spread around the building; the stage becomes Under construction
    (no cancel any more) and it is drawn as a wooden structure. From here they work around it and can also go
    inside it to work.
-4. Wood: each brave fetches one piece at a time: the nearest wood piece lying on the ground within range, else the
-   nearest tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It brings the piece to
+4. Wood: each brave fetches one piece at a time, the nearest he can walk to (`GameMap::on_foot_to`: `path::Regions`,
+   the land joined on foot, worked out once per ground; the original's wood search asks the same, rev/people.md
+   "Route planning and following" [exe]): a piece lying on the ground, else a tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It brings the piece to
    the door. First dispatch rule: a brave only goes for wood if delivered + claimed < needed, where
    claimed = pieces being fetched or carried by other braves; so at most needed - delivered braves are out at once
    (a hut needing 3 sends at most 3, one piece each). The others wait at the site. To revisit (nearest brave per piece, gatherers vs

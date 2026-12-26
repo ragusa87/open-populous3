@@ -135,6 +135,9 @@ pub struct GameMap {
     /// Searches that found no route lately (`path::FailedRoutes`), shared by every walker's route.
     #[serde(default)]
     pub failed_routes: crate::path::SharedFailedRoutes,
+    /// Which land walkers can go between (`GameMap::on_foot_to`).
+    #[serde(skip)]
+    pub(crate) regions: crate::path::SharedRegions,
     /// Statue angel gifts at work (`crate::statue_angel`, level 5's winged death totem).
     #[serde(default)]
     pub statue_angels: Vec<crate::statue_angel::StatueAngel>,
@@ -353,6 +356,7 @@ impl GameMap {
             coordinators: Coordinators::default(),
             formations: Vec::new(),
             failed_routes: Default::default(),
+            regions: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
             spell_shots: Registry::default(),
@@ -464,6 +468,7 @@ impl GameMap {
             coordinators: Coordinators::default(),
             formations: Vec::new(),
             failed_routes: Default::default(),
+            regions: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
             spell_shots: Registry::default(),
@@ -4039,6 +4044,13 @@ impl GameMap {
         }
     }
 
+    /// Whether someone on foot at `from` (inside a building: out by its door) gets to `to` (world units).
+    pub fn on_foot_to(&self, from: &Unit, to: (u16, u16)) -> bool {
+        let at = from.inside.map_or((from.x, from.z), |i| i.door);
+        let cell = |p: (u16, u16)| ((p.0 as u32 / 512) as i32, (p.1 as u32 / 512) as i32);
+        self.regions.joined(&self.ground(), cell(at), cell(to))
+    }
+
     /// Whether world point `p` is in a building's walls: nobody outside can get there.
     pub fn behind_walls(&self, p: (u16, u16)) -> bool {
         self.walls
@@ -4184,6 +4196,7 @@ impl GameMap {
                 .iter()
                 .filter(|t| {
                     spare(t)
+                        && self.on_foot_to(u, (t.x, t.z))
                         && !self.undiscovered(owner, (t.x, t.z))
                         && torus_cells(tree, (t.x, t.z)) <= REFIND_CELLS
                 })
@@ -4199,6 +4212,7 @@ impl GameMap {
                         .filter(|&p| {
                             torus_cells(tree, p) <= REFIND_CELLS
                                 && !self.behind_walls(p)
+                                && self.on_foot_to(u, p)
                                 && !self.undiscovered(owner, p)
                                 && self
                                     .units
@@ -4304,8 +4318,9 @@ impl GameMap {
         }
     }
 
-    /// Unit `i` goes for the nearest wood: a piece on the floor nobody is fetching, or a tree with wood
-    /// to spare (`go_cut`); the floor wins ties.
+    /// Unit `i` goes for the nearest wood it can get to (rev/people.md "Route planning and following": the original's
+    /// wood search asks for each one's reach): a piece on the floor nobody is fetching, or a tree with wood to spare
+    /// (`go_cut`); the floor wins ties.
     pub(crate) fn fetch_wood(&mut self, i: usize) {
         let u = &self.units[i];
         if !Self::can_take_wood(u) {
@@ -4318,6 +4333,7 @@ impl GameMap {
             .map(|w| (w.x, w.z))
             .filter(|&p| {
                 !self.behind_walls(p)
+                    && self.on_foot_to(u, p)
                     && !self.undiscovered(owner, p)
                     && self
                         .units
@@ -4331,6 +4347,7 @@ impl GameMap {
             .filter(|t| {
                 t.wood() as usize > self.tree_claims((t.x, t.z), id)
                     && !self.behind_walls((t.x, t.z))
+                    && self.on_foot_to(u, (t.x, t.z))
                     && !self.undiscovered(owner, (t.x, t.z))
             })
             .map(|t| (t.x, t.z))
@@ -9098,6 +9115,26 @@ mod tests {
         });
         run(&mut m, 200);
         assert_eq!(m.trees[0].size, 3, "empty-handed again: cuts");
+    }
+
+    #[test]
+    fn a_brave_leaves_the_nearer_wood_he_cannot_get_to() {
+        let (mut m, ids) = woodland(&[((6, 0), 4)], &[(0, 0)]);
+        let c = MAP_SIZE as i32 / 2;
+        for z in 0..MAP_SIZE as i32 {
+            for x in c + 1..=c + 5 {
+                m.terrain.set(x, z, 0);
+            }
+        }
+        let [over, here] = [(c + 6, c + 1), (c - 8, c)].map(slots::cell_centre);
+        for p in [over, here] {
+            m.wood.push(WoodPiece::new(p.0, p.1));
+        }
+        let i = m.unit_index(ids[0]).unwrap();
+        assert!(!m.on_foot_to(&m.units[i], over), "over the water");
+        assert!(m.on_foot_to(&m.units[i], here));
+        m.fetch_wood(i);
+        assert_eq!(m.units[i].fetching(), Some(here));
     }
 
     #[test]
