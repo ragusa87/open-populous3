@@ -216,8 +216,11 @@ pub enum VehicleEvent {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Vehicle {
     pub kind: VehicleKind,
-    /// The tribe of the last one who boarded it, or of the hut that made it.
+    /// The tribe the last one who boarded it counts as (a spy: his disguise), or that of the hut that made it: its
+    /// colour, and whose it is for everyone else.
     pub owner: Owner,
+    /// The tribe the last one who boarded it is really of: who commands it while anyone is aboard (`commander`).
+    crew: Owner,
     pub x: u16,
     pub z: u16,
     /// Where it points, from +x towards +z.
@@ -268,6 +271,7 @@ impl Vehicle {
         Vehicle {
             kind,
             owner,
+            crew: owner,
             x,
             z,
             heading,
@@ -391,15 +395,31 @@ impl Vehicle {
         !self.is_destroyed()
             && !matches!(self.state, State::Stranded { .. })
             && self.free_seats() > 0
-            && (self.passengers.is_empty() || self.owner == owner.into())
+            && (self.passengers.is_empty() || self.crew == owner.into())
     }
 
     /// `unit` of tribe `owner` takes a seat: the vehicle is that tribe's now and waits `BOARD_WAIT` before moving.
     pub fn seat(&mut self, unit: UnitId, owner: impl Into<Owner>) {
+        let owner = owner.into();
+        self.seat_as(unit, owner, owner);
+    }
+
+    /// `seat` for one of tribe `owner` counting as `apparent`: a disguised spy makes it his disguise's
+    /// (rev/vehicles.md "Boarding and driving" [exe]).
+    pub fn seat_as(&mut self, unit: UnitId, owner: Owner, apparent: Owner) {
         self.passengers.push(unit);
         self.brought_home = false;
-        self.owner = owner.into();
+        (self.owner, self.crew) = (apparent, owner);
         self.wait = Countdown::new(BOARD_WAIT);
+    }
+
+    /// Whose orders it takes: its crew's tribe, its owner when nobody is aboard.
+    pub fn commander(&self) -> Owner {
+        if self.passengers.is_empty() {
+            self.owner
+        } else {
+            self.crew
+        }
     }
 
     /// One turn: a destroyed one sinks or rises; a boat on land strands; health goes down, full again while it moves
@@ -843,7 +863,7 @@ impl GameMap {
         else {
             return;
         };
-        let (at, id, owner) = ((v.x, v.z), u.id, u.owner);
+        let (at, id, owner, apparent) = ((v.x, v.z), u.id, u.owner, u.apparent_owner());
         let u = &mut self.units[i];
         let from = (u.x, u.z);
         if u.carrying > 0 {
@@ -857,7 +877,10 @@ impl GameMap {
             from,
             left: Countdown::new(BOARD_JUMP),
         };
-        self.vehicles.get_mut(vehicle).unwrap().seat(id, owner);
+        self.vehicles
+            .get_mut(vehicle)
+            .unwrap()
+            .seat_as(id, owner, apparent);
     }
 
     /// Sends the vehicle `id` to `to`, or to the closest point it can reach (a boat to the shore nearest a point
@@ -1092,7 +1115,7 @@ impl GameMap {
     /// `unit` hops from vehicle `from` onto `to` (rev/vehicles.md "The ferry trip" [exe]): `from` stops where it is;
     /// whether `to` took him.
     pub(crate) fn hop(&mut self, unit: UnitId, from: VehicleId, to: VehicleId) -> bool {
-        let Some(owner) = self.unit(unit).and_then(|u| u.owner.tribe()) else {
+        let Some((owner, apparent)) = self.unit(unit).map(|u| (u.owner, u.apparent_owner())) else {
             return false;
         };
         let Some(at) = self
@@ -1109,7 +1132,10 @@ impl GameMap {
         if let Some(u) = self.unit_mut(unit) {
             (u.aboard, (u.x, u.z), u.action) = (Some(to), at, Action::Idle);
         }
-        self.vehicles.get_mut(to).unwrap().seat(unit, owner);
+        self.vehicles
+            .get_mut(to)
+            .unwrap()
+            .seat_as(unit, owner, apparent);
         true
     }
 
@@ -1295,7 +1321,7 @@ impl GameMap {
         let ids: Vec<VehicleId> = self
             .vehicles
             .iter()
-            .filter(|(_, v)| v.owner == tribe)
+            .filter(|(_, v)| v.commander() == Owner::Tribe(tribe))
             .map(|(id, _)| id)
             .collect();
         for id in ids {
@@ -1776,6 +1802,33 @@ mod tests {
                 .get(crate::headcount::State::InBoat, UnitKind::Brave),
             5
         );
+    }
+
+    #[test]
+    fn a_disguised_spy_s_boat_passes_as_his_disguise_s_but_obeys_his_tribe() {
+        let mut map = coast();
+        let v = boat(&mut map, (C, C));
+        let mine = braves(&mut map, TribeId::Blue, 2);
+        let spy = mine[0];
+        let u = map.unit_mut(spy).unwrap();
+        u.kind = UnitKind::Spy;
+        u.disguise_as(TribeId::Red, Ticks::new(10));
+        order(&mut map, TribeId::Blue, &[spy], Order::Board { vehicle: v });
+        let aboard = |m: &GameMap, id| m.unit(id).unwrap().aboard.is_some();
+        assert!(until(&mut map, 300, |m| aboard(m, spy)));
+        let b = map.vehicle(v).unwrap();
+        assert_eq!(b.owner, Owner::Tribe(TribeId::Red), "what everyone sees");
+        assert_eq!(b.commander(), Owner::Tribe(TribeId::Blue));
+        assert!(!b.welcomes(TribeId::Red) && b.welcomes(TribeId::Blue));
+        let moving = |m: &GameMap| matches!(m.vehicle(v).unwrap().state, State::Moving { .. });
+        for (player, goes) in [(TribeId::Red, false), (TribeId::Blue, true)] {
+            map.apply(&Command::MoveVehicle {
+                player,
+                vehicle: v,
+                to: at((C + 4, C)),
+            });
+            assert_eq!(moving(&map), goes, "{player:?}");
+        }
     }
 
     #[test]

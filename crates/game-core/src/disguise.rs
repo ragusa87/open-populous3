@@ -52,6 +52,14 @@ impl Unit {
         viewer.into().tribe().is_some_and(|t| self.counts_as(t))
     }
 
+    /// The tribe it poses as, settled or not (rev/orders.md "Disguise: a packed byte, not an order" [exe]); its own for
+    /// anyone not disguised.
+    pub fn apparent_owner(&self) -> Owner {
+        self.statuses
+            .disguise
+            .map_or(self.owner, |d| Owner::Tribe(d.apparent))
+    }
+
     /// Whether it is a spy whose disguise has settled (`counts_as` some other tribe).
     pub fn disguised(&self) -> bool {
         self.statuses

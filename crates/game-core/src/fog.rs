@@ -249,7 +249,7 @@ impl GameMap {
             }
         }
         for (_, v) in self.vehicles.iter() {
-            if let Some(tribe) = v.owner.tribe() {
+            if let Some(tribe) = v.commander().tribe() {
                 fog.look(tribe, (v.x, v.z), v.heading);
             }
         }

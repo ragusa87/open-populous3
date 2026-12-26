@@ -802,7 +802,7 @@ pub fn eject_click(
             })
         }
         crate::hover::HoverTarget::Vehicle(id) => {
-            map.vehicle(id).filter(|v| v.owner == PLAYER)?;
+            map.vehicle(id).filter(|v| v.commander() == PLAYER)?;
             Some(Command::GetOffOne {
                 player: PLAYER,
                 vehicle: id,

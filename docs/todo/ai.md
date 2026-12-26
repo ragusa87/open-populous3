@@ -15,10 +15,6 @@ live: when red trains, and what the bridge really triggers".
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
   only red's base defence reacts, sending its warrior and braves together.
 
-## Native engine
-- [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
-  ATTACK_BY_BALLOON", seen on level 18).
-
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
 - [ ] `SPELL_ATTACK` leftovers (ai-scripts.md "SPELL_ATTACK", rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): the

@@ -2357,14 +2357,17 @@ impl GameMap {
             } => {
                 if self
                     .vehicle(vehicle)
-                    .is_some_and(|v| v.owner == player && !v.passengers.is_empty())
+                    .is_some_and(|v| v.commander() == player && !v.passengers.is_empty())
                 {
                     self.move_vehicle(vehicle, to);
                 }
                 None
             }
             Command::Unload { player, vehicle } => {
-                if self.vehicle(vehicle).is_some_and(|v| v.owner == player) {
+                if self
+                    .vehicle(vehicle)
+                    .is_some_and(|v| v.commander() == player)
+                {
                     self.unload(vehicle);
                 }
                 None
@@ -2372,7 +2375,7 @@ impl GameMap {
             Command::GetOffOne { player, vehicle } => {
                 if let Some(first) = self
                     .vehicle(vehicle)
-                    .filter(|v| v.owner == player)
+                    .filter(|v| v.commander() == player)
                     .and_then(|v| v.passengers.iter().min().copied())
                 {
                     self.get_off(vehicle, &[first]);

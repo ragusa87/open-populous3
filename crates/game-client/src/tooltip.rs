@@ -409,7 +409,7 @@ pub fn vehicle_model(map: &GameMap, id: VehicleId, selected: &[UnitId]) -> Optio
         lines: vec![v.kind.name().to_string()],
         ..default()
     };
-    if v.owner == crate::units::PLAYER {
+    if v.commander() == crate::units::PLAYER {
         model.rows.extend(
             map.people_slots(Holder::Vehicle(id))
                 .map(|p| people_row(map, &p, UnitKind::Brave, selected)),
@@ -2015,7 +2015,13 @@ mod tests {
             Some(vec![brave]),
             "the button selects everyone aboard"
         );
-        map.vehicles.get_mut(boat).unwrap().owner = Owner::Tribe(TribeId::Red);
+        let red = Vehicle::new(
+            VehicleKind::Boat,
+            TribeId::Red,
+            (0, 0),
+            game_core::angle::Angle::default(),
+        );
+        *map.vehicles.get_mut(boat).unwrap() = red;
         assert!(
             vehicle_model(&map, boat, &[]).unwrap().rows.is_empty(),
             "not ours: the name only"
