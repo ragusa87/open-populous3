@@ -4,7 +4,7 @@
 //! a cell past its jetty side (local +z: the middle and a corner at least) and dry land at its door
 //! (local -z): in the levels, all 11 boat huts have only sea within 2.5 cells past their +z side
 //! and land past their -z side. Every other kind keeps a cell of all land around it. Footprints stay a cell apart,
-//! diagonals too (`too_close`), so a walker always passes between two buildings and no door is walled shut. A new
+//! diagonals too (`too_close`), so a walker always passes between two buildings, and off each other's doors (`door_shut`). A new
 //! plan must also stand near an own building or the tribe's reincarnation site (`too_far`) and be at most the
 //! tribe's `MOST_BUILDINGS`th. Nor, for a human tribe on a level with fog of war, over land it has not
 //! explored yet (`fogged`). The rules: rev/buildings.md "Building placement: spacing, facing, footprints, styles,
@@ -164,6 +164,26 @@ pub fn too_close(map: &GameMap, b: &Building, except: Option<BuildingId>) -> boo
         })
 }
 
+/// Whether the plan `b` would have its door on another building or plan, or stand on another's door: nobody could go in
+/// or bring wood there. The first is the original's "door point cell" rule; its wider footprints rule out the second,
+/// ours do not always (a shape's door can be two cells from our walls).
+pub fn door_shut(map: &GameMap, b: &Building) -> bool {
+    let size = map.terrain.size() as i32;
+    let door_cell = |o: &Building| {
+        let (x, z) = o.door();
+        (o.kind != BuildingKind::WallPiece).then_some((cell_of(x), cell_of(z)))
+    };
+    let mut plan = b.clone();
+    if let Some(shapes) = &map.shapes {
+        plan.entry = shapes.entry_of(b);
+    }
+    let (door, cells) = (door_cell(&plan), plan.walled_cells(size));
+    map.buildings.iter().any(|o| {
+        door.is_some_and(|d| o.walled_cells(size).contains(&d))
+            || door_cell(o).is_some_and(|d| cells.contains(&d))
+    })
+}
+
 /// Whether a new plan `b` stands too far from its tribe's own: none of its footprint cells has, exactly `NEAR_CELLS` + 1
 /// cells away, an own building's (complete, or a medium or large hut still building) or the tribe's reincarnation
 /// site. A drum tower or a wall piece may stand anywhere, a boat hut `BOAT_HUT_NEAR_MORE` farther.
@@ -249,7 +269,7 @@ pub fn refusal(map: &GameMap, b: &Building) -> Option<Refusal> {
         }
     });
     on.or_else(|| too_steep(map, b).then_some(Refusal::TooSteep))
-        .or_else(|| too_close(map, b, None).then_some(Refusal::TooClose))
+        .or_else(|| (too_close(map, b, None) || door_shut(map, b)).then_some(Refusal::TooClose))
         .or_else(|| (!shore_ok(map, b)).then_some(Refusal::Water))
         .or_else(|| too_far(map, b).then_some(Refusal::TooFar))
         // Only a point between the cells' centres is taken.
@@ -257,18 +277,20 @@ pub fn refusal(map: &GameMap, b: &Building) -> Option<Refusal> {
 }
 
 /// Whether something about the whole plan `b` refuses it, not the ground at one of its points: too steep, the shore,
-/// too close to another building or too far from its tribe's, or one too many.
+/// too close to another building, a door shut, or too far from its tribe's, or one too many.
 pub fn plan_refused(map: &GameMap, b: &Building) -> bool {
     too_steep(map, b)
         || !shore_ok(map, b)
         || too_close(map, b, None)
+        || door_shut(map, b)
         || too_far(map, b)
         || at_most(map, b)
 }
 
-/// Whether the plan `b` may be placed: `can_place`, near enough to its tribe's own, and not one too many.
+/// Whether the plan `b` may be placed: `can_place`, no door shut by it, near enough to its tribe's own, and not one too
+/// many.
 pub fn can_plan(map: &GameMap, b: &Building) -> bool {
-    can_place(map, b, None) && !too_far(map, b) && !at_most(map, b)
+    can_place(map, b, None) && !door_shut(map, b) && !too_far(map, b) && !at_most(map, b)
 }
 
 /// Whether the world point `p` is unexplored land to `b`'s owner (rev/fog-of-war.md "Fog of war": a human tribe
@@ -399,6 +421,37 @@ mod tests {
             !crate::campfire::can_place(&m, (70, 70)),
             "no camp fire on a totem"
         );
+    }
+
+    #[test]
+    fn a_plan_never_shuts_a_door_two_cells_out_nor_has_its_own_shut() {
+        let far_door = || Building {
+            entry: Some(crate::building::Entry {
+                door: (0, -1344),
+                walk_in: (0, 0),
+            }),
+            ..Building::site(
+                BuildingKind::FirewarriorTraining,
+                TribeId::Blue,
+                40 * 512,
+                40 * 512,
+                0,
+            )
+        };
+        let mut m = map();
+        m.build_anywhere = true;
+        m.add_building(hut((40, 36)));
+        assert!(
+            !too_close(&m, &far_door(), None),
+            "a free cell between them"
+        );
+        assert!(door_shut(&m, &far_door()), "its door is on the hut");
+        assert!(!can_plan(&m, &far_door()));
+        assert_eq!(refusal(&m, &far_door()), Some(Refusal::TooClose));
+        m.buildings.clear();
+        m.add_building(far_door());
+        assert!(!can_plan(&m, &hut((40, 36))), "the hut would shut it");
+        assert!(can_plan(&m, &hut((40, 35))), "a cell farther, it does not");
     }
 
     #[test]

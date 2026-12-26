@@ -184,7 +184,9 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   styles, add-ons" [exe]):
   - a footprint cell's corners differ by more than 160 in height (smaller unevenness is fine, the braves flatten it);
   - a footprint cell would be, or touch, even by a corner, another building's or plan's (another tribe's drum tower
-    plan may be touched): a free cell always runs between two buildings, so walkers pass and no door is walled shut;
+    plan may be touched): a free cell always runs between two buildings, so walkers pass;
+  - its door would be on another building, or it would stand on another's door (`placement::door_shut`; an install's
+    door points can lie two cells from our walls, past the free cell);
   - no own complete building (or medium or large hut still building) nor own reincarnation site exactly 4 cells
     from a footprint cell (7 too for a boat hut); drum towers and walls may stand anywhere;
   - the tribe already has 80 buildings and plans;
@@ -578,10 +580,9 @@ standing in a newly walled cell is inside that building (`Unit::inside`, with it
 anywhere first walks straight to the door, then plans its route; if the door is blocked it stays inside, idle, and
 keeps retrying the door, never another way out, however often it is given a new order - fine for a block that
 clears (someone else steps off the door cell), a dead end for one that never does (a second building's wall on the
-only cell outside the door): `placement::can_place` (below) now stops a *new* placement from sealing a door this
-way (`nothing_may_wall_a_door_shut_either_ones`; the blueprint's red preview checks it too,
-`a_plan_that_would_wall_a_neighbours_door_shut_is_refused_and_shows_red`), but a door already sealed some other way
-(a layout already on the map, or two plans placed before either has a door) would trap whoever is inside: anyone ordered
+only cell outside the door): `placement::door_shut` refuses a *new* plan that would shut a door or have its own shut
+(`a_plan_never_shuts_a_door_two_cells_out_nor_has_its_own_shut`), but a door already sealed some other way
+(a layout already on the map) would trap whoever is inside: anyone ordered
 away from such a building is put down on the nearest open cell outside, and walks on from there `[ours]`
 (`GameMap::free_the_walled_in`). A plan nobody has worked on for 50 checks 128 turns apart is taken away, its wood
 lost (`GameMap::drop_unattended_plans`; rev/buildings.md "Flattening jobs, levelling and plans").
