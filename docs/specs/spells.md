@@ -376,8 +376,9 @@ instead (`SpellBook::from_cpatr`, the file numbered as its script, `ai_script::l
 (rev/economy.md "Start", "Where each tribe's starting spell record comes from" [exe]). It pours `START_MANA`
 (`constant.dat`'s, else ours) into every tribe's `incoming`, so the first distribution charges the player's: Blast
 alone starts with 3 of 4, and fills the computers' banks, which pay their casts while they have no charge [ours: the
-original charges a computer's spells from it too, its leftover banked]. Not yet from `cpatr`: a computer's buildings
-and vehicles masks. The spell discoveries (`DiscoveryType 11`) not already
+original charges a computer's spells from it too, its leftover banked]. A computer's buildings come
+from the same file (bytes 84-87, `BuildBook::from_cpatr`): on level 22 the header allows the player none, the
+computers all of them. The vehicles masks (132-133) are read by nothing yet. The spell discoveries (`DiscoveryType 11`) not already
 known are Discoverable, each slot keeping its own thing's availability (`SpellSlot::discovery_availability`, see
 "Discovery things" below for the byte) for `discover` to read once it is actually found: a `Once` discovery
 becomes `Provided { shots: 1 }` (a single free use, same as Volcano's own `demo()` loadout), `Permanent` and

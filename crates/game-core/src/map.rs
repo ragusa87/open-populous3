@@ -727,7 +727,8 @@ impl GameMap {
                 if let Some(raw) = &constants {
                     book.apply_constants(raw);
                 }
-                tribe_state[owner.as_usize()].spells = book;
+                let t = &mut tribe_state[owner.as_usize()];
+                (t.spells, t.buildings) = (book, BuildBook::from_cpatr(&attrs, &level));
             }
         }
         for t in tribe_state.iter_mut() {

@@ -80,6 +80,18 @@ impl BuildBook {
     /// An original level's: the header's `BuildingsAvailable` kinds (bit N = model N) are
     /// available, the buildings of its discovery things (`DiscoveryType 2`) not yet available are "?".
     pub fn from_level(header: &LevelHeader, level: &Level) -> Self {
+        Self::from_available(level, |m| header.building_available(m))
+    }
+
+    /// A computer tribe's, from its `cpatr` file's mask (bit N = model N) instead of the header's (rev/economy.md
+    /// "Where each tribe's starting spell record comes from" [exe]).
+    pub fn from_cpatr(attrs: &pop3_ai_script::cpatr::ComputerPlayerAttrs, level: &Level) -> Self {
+        Self::from_available(level, |m| {
+            attrs.starting_buildings.checked_shr(m as u32).unwrap_or(0) & 1 != 0
+        })
+    }
+
+    fn from_available(level: &Level, available: impl Fn(u8) -> bool) -> Self {
         let mut book = BuildBook::all(BuildAvailability::Hidden);
         let discoveries = level.things.iter().filter_map(|t| match t.data() {
             ThingData::Discovery(d) if d.kind == KIND_BUILDING => panel_kind(d.model),
@@ -89,7 +101,7 @@ impl BuildBook {
             book.set(kind, BuildAvailability::Discoverable);
         }
         for kind in BUILDABLE {
-            if header.building_available(header_model(kind)) {
+            if available(header_model(kind)) {
                 book.set(kind, BuildAvailability::Available);
             }
         }
@@ -195,6 +207,23 @@ mod tests {
             BUILDABLE.len(),
             "vault and prison are never built"
         );
+    }
+
+    #[test]
+    fn a_computer_builds_what_its_cpatr_mask_allows() {
+        let mut file = vec![0u8; pop3_ai_script::cpatr::DAT_SIZE];
+        file[84..88].copy_from_slice(&(1u32 << 1 | 1 << 7).to_le_bytes());
+        let attrs = pop3_ai_script::cpatr::ComputerPlayerAttrs::parse(&file).unwrap();
+        let book = BuildBook::from_cpatr(&attrs, &level(&[(KIND_BUILDING, 5)]));
+        let avail = |k| book.slot(k).unwrap().availability;
+        let hut = BuildingKind::Hut { size: 1 };
+        assert_eq!(avail(hut), BuildAvailability::Available);
+        assert_eq!(
+            avail(BuildingKind::WarriorTraining),
+            BuildAvailability::Available
+        );
+        assert_eq!(avail(BuildingKind::Temple), BuildAvailability::Discoverable);
+        assert_eq!(avail(BuildingKind::DrumTower), BuildAvailability::Hidden);
     }
 
     #[test]
