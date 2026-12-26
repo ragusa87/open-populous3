@@ -79,7 +79,8 @@ impl GameMap {
         !self.units.iter().any(|u| u.owner == tribe && u.is_person())
     }
 
-    /// The tribe-out check, on its turns only (`tribe_out_check_at`). A no-op once `outcome` is set, and on
+    /// The tribe-out check, on its turns only (`tribe_out_check_at`): a lone human player without people has lost,
+    /// whoever is left; else the tribes left win once all allied (rev/turn.md "Tribe-out check: every 16 turns"). A no-op once `outcome` is set, and on
     /// single-tribe maps (every sandbox/editor map), where "elimination" isn't a meaningful event.
     pub(crate) fn check_elimination(&mut self) {
         if self.outcome.is_some() || self.tribes.count() < 2 || !tribe_out_check_at(self.now) {
@@ -93,9 +94,19 @@ impl GameMap {
         for t in going {
             self.tribe_goes_out(t);
         }
-        let sides = self.tribes.alive_sides(|t| self.tribe_wiped_out(t));
-        if sides.len() <= 1 {
-            self.declare_outcome(sides.first().copied(), Reason::Eliminated);
+        let left: Vec<TribeId> = self
+            .tribes
+            .all()
+            .filter(|&t| !self.tribe_wiped_out(t))
+            .collect();
+        if let Some(human) = self.tribes.only_human().filter(|h| !left.contains(h)) {
+            let winner = left
+                .into_iter()
+                .chain(self.tribes.all().filter(|&t| t != human))
+                .next();
+            self.declare_outcome(winner, Reason::Eliminated);
+        } else if self.tribes.win_together(&left) {
+            self.declare_outcome(left.first().copied(), Reason::Eliminated);
         }
     }
 
@@ -146,14 +157,17 @@ impl GameMap {
         }
     }
 
-    /// Whether `tribe` is on the winning side once the match has ended: the winner itself, or one of its allies
-    /// (`Tribes::same_team`). `false` before `outcome` is set and after a draw (`winner: None`) — a draw is a win
+    /// Whether `tribe` is on the winning side once the match has ended: the winner itself, or a tribe allied with it
+    /// both ways that is not out (rev/multiplayer.md "During the match" [exe]). `false` before `outcome` is set and after a draw (`winner: None`) — a draw is a win
     /// for nobody. The one place a client-side "victory lap" effect (the happy jump, the celebrating pose) should
     /// read to decide who gets to celebrate.
     pub fn on_winning_side(&self, tribe: impl Into<Owner>) -> bool {
-        self.outcome
-            .and_then(|o| o.winner)
-            .is_some_and(|winner| self.tribes.same_team(tribe.into(), winner))
+        self.outcome.and_then(|o| o.winner).is_some_and(|winner| {
+            let tribe = tribe.into();
+            tribe == winner
+                || self.tribes.allied_both_ways(tribe, winner)
+                    && tribe.tribe().is_some_and(|t| !self.tribe_wiped_out(t))
+        })
     }
 
     /// Once the match has ended, nothing can hurt the winning side's units any more: every one of theirs still alive
@@ -169,7 +183,7 @@ impl GameMap {
         for u in self
             .units
             .iter_mut()
-            .filter(|u| u.is_alive() && tribes.same_team(u.owner, winner))
+            .filter(|u| u.is_alive() && tribes.allied_both_ways(u.owner, winner))
         {
             u.statuses.shield = Timed::steps(SHIELD_STEPS);
         }
@@ -315,6 +329,30 @@ mod tests {
         map.unit_mut(brave2).unwrap().take_damage(u16::MAX);
         to_next_check(&mut map);
         assert_eq!(map.outcome.unwrap().winner, Some(TribeId::Blue));
+    }
+
+    #[test]
+    fn the_only_human_out_loses_though_the_computers_left_are_enemies() {
+        for red_too in [false, true] {
+            let mut map = two_tribes();
+            let at = map.shaman_of(TribeId::Red).map(|s| (s.x, s.z)).unwrap();
+            map.spawn(TribeId::Yellow, UnitKind::Brave, at);
+            map.tribes = Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow])
+                .with_ai_scripts([0, 1, 1, 0]);
+            for u in map.units.iter_mut() {
+                if u.owner == TribeId::Blue || red_too && u.owner == TribeId::Red {
+                    u.take_damage(u16::MAX);
+                }
+            }
+            to_next_check(&mut map);
+            let winner = if red_too {
+                TribeId::Yellow
+            } else {
+                TribeId::Red
+            };
+            assert_eq!(map.outcome.unwrap().winner, Some(winner));
+            assert!(!map.on_winning_side(TribeId::Blue));
+        }
     }
 
     #[test]

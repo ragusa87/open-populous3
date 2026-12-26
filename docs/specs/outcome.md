@@ -11,7 +11,7 @@ in train — `Dying`, `Dead`, `Spirit` — finishes on its own instead of being 
 spotting/attacking, mana/spellbooks — plus a `Dead` shaman's reincarnation, so nothing trains, builds, demolishes,
 fights or comes back from the dead once the result is in; `GameMap::apply` rejects every `Command` on top of that,
 same as while an Armageddon match is active. What keeps running past that point is purely cosmetic, and only for the
-winning side — the winner and its allies, `GameMap::on_winning_side` (`Tribes::same_team`); on a draw (`winner:
+winning side — the winner and its allies still in, `GameMap::on_winning_side`; on a draw (`winner:
 None`) nobody gets it: every living unit of theirs permanently shielded (`shield_everyone_once_ended`: sets `Unit::statuses.shield` directly rather than casting
 Magical Shield, which covers only the nearest 6 - a whole side at once is a different shape) and,
 client-side, a small happy jump and celebrating pose on every one of theirs (`units/mod.rs::victory_bounce`,
@@ -60,10 +60,12 @@ The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 tur
   A shaman spirit of a tribe without people already never comes back (above).
 - Single player: the player loses with no person left (or on the script's level-lost trigger, which kills every one
   of its people), and wins when every opponent is out (or on the level-won trigger). Multiplayer: any tribe with no
-  person is out, then the alliances decide the winner.
+  person is out, then the alliances decide the winner. Ours: single player is one human tribe among computers
+  (`Tribes::only_human`); it has lost at the first check without people, even with computers left that are enemies.
 
-Elimination is resolved per **side** (alliance group, [`tribes.rs`](#tribes-and-alliances)), not per raw tribe:
-allied tribes with no enemies left win together. The check is skipped entirely on single-tribe maps (every
+The tribes left win together when every pair of them is allied both ways (`Tribes::win_together`,
+rev/multiplayer.md "During the match" [exe]): not through a third tribe, nor by an alliance only one of them declared,
+and a tribe already out does not win with its allies (`GameMap::on_winning_side`). The check is skipped entirely on single-tribe maps (every
 sandbox/editor map) and once a result is already declared.
 
 ## Tribes and alliances
@@ -78,7 +80,7 @@ default to "every tribe allied with itself only" and are overwritten by the leve
 sandboxes derive the roster from their `sites` list instead (1:1 there, no header to read allies from).
 
 `Tribes::teams()` groups tribes by alliance transitively (two tribes allied only via a shared third still count as
-one side); `alive_sides` gives one representative tribe per side that still has at least one living tribe.
+one side), only to seat allies next to each other in Armageddon.
 
 Allies never attack each other: `attack::attack_goal` and `spotting::first_seen` skip them. The spells and shots
 whose damage the original keeps to enemies skip the caster's side too (rev/spell-effects.md "Friendly fire":
@@ -90,8 +92,8 @@ only enemies (`swarm.rs`); a firewarrior's shot hurts only enemies in its cell (
 (`sermon.rs`, rev/preach.md). The original's test is one-way: the acting tribe's own mask (`mask[actor] & other`,
 every site read: the melee scan, the AI's attack helpers, the angel, the spy notice, rev/combat.md "Auto-attack"),
 and an alliance is set by one side only (the in-game toggle, `tribe_cmd 0x49`, flips only the issuer's bit). Ours
-does the same (`Tribes::friendly(actor, other)`); only who wins with whom reads either side's mask
-(`Tribes::same_team`, `teams`). The spotting people
+does the same (`Tribes::friendly(actor, other)`); only who wins with whom reads both masks
+(`Tribes::win_together`). The spotting people
 do while carrying out most orders (rev/combat.md "Auto-attack", per-kind radius) skips allies the same way.
 
 ## Armageddon
@@ -135,7 +137,7 @@ target, makes them fight, anyone more than 9 cells away dies); the rest is the u
    (`WorldEvent::Shield { steps: 0 }`) and a bolt strikes where she stands, the Lightning spell's own effect
    (`lightning::effect`, drawn like any cast) cast by nobody, so it spares no shaman; with no site left, she does not
    come back. The tribes still standing keep their shaman shielded (`SHIELD_STEPS`, topped up every turn).
-6. Once the standing tribes are all one side (`Tribes::same_team`), it wins (`WorldEvent::Declare`). If every side
+6. Once the standing tribes are all allied both ways (`Tribes::win_together`), it wins (`WorldEvent::Declare`). If every side
    falls the same turn it is a draw and nobody is struck; still undecided `STALEMATE` (180 s) into the fight, a draw.
 
 While a match is active (`GameMap::armageddon()`), the economy and the AI are suspended, `GameMap::apply` rejects

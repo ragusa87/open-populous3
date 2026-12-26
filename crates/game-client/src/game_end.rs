@@ -26,17 +26,17 @@ pub enum Verdict {
     Announced(TribeId),
 }
 
-/// `local: None` is the future spectator case; today the client always passes `Some(units::PLAYER)`. Compares via
-/// `same_team`, not equality, so a tribe whose ally actually won is shown `Victory`, not `Defeat`.
+/// `local: None` is the future spectator case; today the client always passes `Some(units::PLAYER)`. `won`
+/// (`GameMap::on_winning_side`): a tribe that won along with `winner` is shown `Victory` too.
 pub fn verdict(
     winner: Option<TribeId>,
     local: Option<TribeId>,
-    same_team: impl Fn(TribeId, TribeId) -> bool,
+    won: impl Fn(TribeId) -> bool,
 ) -> Verdict {
     match (winner, local) {
         (None, _) => Verdict::Draw,
         (Some(w), None) => Verdict::Announced(w),
-        (Some(w), Some(me)) if same_team(w, me) => Verdict::Victory,
+        (Some(w), Some(me)) if w == me || won(me) => Verdict::Victory,
         (Some(_), Some(_)) => Verdict::Defeat,
     }
 }
@@ -179,9 +179,7 @@ fn show_hint(map: Res<CurrentMap>, mut hint: Query<(&mut Text, &mut Visibility),
         vis.set_if_neq(Visibility::Hidden);
         return;
     };
-    let v = verdict(outcome.winner, Some(PLAYER), |a, b| {
-        map.0.tribes.same_team(a, b)
-    });
+    let v = verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t));
     let line = hint_line(&end_view(v, outcome.reason, Vec::new()).headline);
     if text.0 != line {
         text.0 = line;
@@ -310,9 +308,7 @@ fn show_ended(
     }
     *vis = Visibility::Inherited;
     let Some(outcome) = map.0.outcome else { return };
-    let v = verdict(outcome.winner, Some(PLAYER), |a, b| {
-        map.0.tribes.same_team(a, b)
-    });
+    let v = verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t));
     let tribes: Vec<(TribeId, u16)> = map
         .0
         .tribes
@@ -344,9 +340,7 @@ fn won_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> Optio
         LoadTarget::Boot { .. } => None,
     };
     campaign_won(
-        verdict(outcome.winner, Some(PLAYER), |a, b| {
-            map.0.tribes.same_team(a, b)
-        }),
+        verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t)),
         playing_campaign(levels, start),
     )
 }
@@ -357,9 +351,7 @@ fn lost_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> bool
         return false;
     };
     playing_campaign(levels, Some(*start)).is_some()
-        && verdict(outcome.winner, Some(PLAYER), |a, b| {
-            map.0.tribes.same_team(a, b)
-        }) == Verdict::Defeat
+        && verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t)) == Verdict::Defeat
 }
 
 /// The campaign level the match just ended won, for the dialog's dismiss.
@@ -479,25 +471,18 @@ mod tests {
     }
 
     #[test]
-    fn verdict_compares_by_team_not_equality() {
+    fn a_tribe_that_won_along_with_the_winner_sees_a_victory() {
         use TribeId::{Blue, Red, Yellow};
+        assert_eq!(verdict(Some(Blue), Some(Blue), |_| false), Verdict::Victory);
         assert_eq!(
-            verdict(Some(Blue), Some(Blue), |a, b| a == b),
-            Verdict::Victory
-        );
-        assert_eq!(
-            verdict(Some(Red), Some(Blue), |a, b| a == b
-                || (a, b) == (Red, Blue)),
+            verdict(Some(Red), Some(Blue), |t| t == Blue),
             Verdict::Victory,
             "an ally's win still counts"
         );
+        assert_eq!(verdict(Some(Red), Some(Blue), |_| false), Verdict::Defeat);
+        assert_eq!(verdict(None, Some(Blue), |_| false), Verdict::Draw);
         assert_eq!(
-            verdict(Some(Red), Some(Blue), |a, b| a == b),
-            Verdict::Defeat
-        );
-        assert_eq!(verdict(None, Some(Blue), |a, b| a == b), Verdict::Draw);
-        assert_eq!(
-            verdict(Some(Yellow), None, |_, _| false),
+            verdict(Some(Yellow), None, |_| false),
             Verdict::Announced(Yellow)
         );
     }

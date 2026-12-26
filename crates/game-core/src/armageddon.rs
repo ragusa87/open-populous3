@@ -169,9 +169,7 @@ impl Coordinator for ArmageddonMatch {
                 steps: SHIELD_STEPS,
             }
         }));
-        let one_side = standing
-            .iter()
-            .all(|&t| world.tribes.same_team(t, standing[0]));
+        let one_side = world.tribes.win_together(&standing);
         if one_side || timed_out {
             events.push(WorldEvent::Declare {
                 winner: one_side.then_some(standing[0]),

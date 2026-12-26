@@ -284,6 +284,12 @@ impl Tribes {
         }
     }
 
+    /// The player of a single player game: the one tribe no computer plays, if all the others are computers.
+    pub fn only_human(&self) -> Option<TribeId> {
+        let mut humans = self.present.iter().filter(|t| !t.computer).map(|t| t.id);
+        humans.next().filter(|_| humans.next().is_none())
+    }
+
     /// Whether `a` considers `b` an ally (the raw bitmask need not be symmetric — see `same_team`).
     /// `false` whenever either side isn't a tribe at all (a neutral wild person is never anyone's ally).
     pub fn allied(&self, a: impl Into<Owner>, b: impl Into<Owner>) -> bool {
@@ -332,12 +338,18 @@ impl Tribes {
         groups
     }
 
-    /// One representative tribe per side that still has at least one living tribe.
-    pub fn alive_sides(&self, wiped_out: impl Fn(TribeId) -> bool) -> Vec<TribeId> {
-        self.teams()
-            .into_iter()
-            .filter_map(|team| team.into_iter().find(|&t| !wiped_out(t)))
-            .collect()
+    /// Whether `a` and `b` win together: the same owner, or each declared the other an ally.
+    pub fn allied_both_ways(&self, a: impl Into<Owner>, b: impl Into<Owner>) -> bool {
+        let (a, b) = (a.into(), b.into());
+        a == b || self.allied(a, b) && self.allied(b, a)
+    }
+
+    /// Whether the tribes left, `standing`, have won: at most one, or every pair of them allied both ways
+    /// (rev/multiplayer.md "During the match" [exe]).
+    pub fn win_together(&self, standing: &[TribeId]) -> bool {
+        standing
+            .iter()
+            .all(|&a| standing.iter().all(|&b| self.allied_both_ways(a, b)))
     }
 }
 
@@ -541,16 +553,27 @@ mod tests {
     }
 
     #[test]
-    fn alive_sides_counts_by_team_not_by_raw_tribe() {
+    fn the_tribes_left_win_together_only_when_every_pair_is_allied_both_ways() {
         let t = level_14();
-        // Only tribe 0 (blue) survives among the allied trio: still one side for them collectively? No —
-        // each tribe wiped except one ally still leaves that team alive via its survivor.
-        let wiped = |tribe: TribeId| tribe == RED || tribe == YELLOW; // green still alive, allied with red and yellow
-        let sides = t.alive_sides(wiped);
-        assert_eq!(
-            sides,
-            vec![BLUE, GREEN],
-            "blue alone, and green representing its still-alive team"
+        assert!(t.win_together(&[]) && t.win_together(&[BLUE]));
+        assert!(t.win_together(&[RED, YELLOW, GREEN]));
+        assert!(!t.win_together(&[BLUE, GREEN]));
+        let through_red = Tribes {
+            allies: [0b0011, 0b0111, 0b0110, 0b1000],
+            ..level_14()
+        };
+        assert!(through_red.win_together(&[BLUE, RED]) && through_red.win_together(&[RED, YELLOW]));
+        assert!(
+            !through_red.win_together(&[BLUE, RED, YELLOW]),
+            "blue and yellow only share an ally"
+        );
+        let one_way = Tribes {
+            allies: [0b0011, 0b0010, 0b0100, 0b1000],
+            ..level_14()
+        };
+        assert!(
+            !one_way.win_together(&[BLUE, RED]),
+            "declared by blue alone"
         );
     }
 
