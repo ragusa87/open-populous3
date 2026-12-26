@@ -1712,12 +1712,10 @@ impl GameMap {
             return v.altitude(&self.terrain).saturating_add(v.seat_height());
         }
         let height = match u.inside.and_then(|i| self.building(i.building)) {
-            Some(b) => b.level as i32,
-            None => self
-                .terrain
-                .height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL),
+            Some(b) => b.level,
+            None => crate::walkable::height_at(&self.terrain, (u.x, u.z)),
         };
-        height.clamp(0, MAX_HEIGHT as i32) as u16
+        height.min(MAX_HEIGHT)
     }
 
     /// `kind`'s own base range (`SpellSlot::stats`, spells.md "Original balance"), read through `player`'s

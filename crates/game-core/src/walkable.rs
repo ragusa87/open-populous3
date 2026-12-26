@@ -97,6 +97,22 @@ impl Quarter {
     }
 }
 
+/// The ground's height at `pos` (world units), on the cell triangle it lies in (rev/spells.md "Range", "Height").
+pub fn height_at(terrain: &Heightmap, pos: (u16, u16)) -> u16 {
+    let side = WORLD_UNITS_PER_CELL as i32;
+    let (cell, _) = Quarter::at(pos);
+    let c = Corners::of(terrain, cell);
+    let [nw, ne, sw, se] = [c.nw, c.ne, c.sw, c.se].map(i32::from);
+    let (x, z) = (pos.0 as i32 % side, pos.1 as i32 % side);
+    let sum = match Diagonal::of(&c) {
+        Diagonal::NorthEastSouthWest if x + z <= side => nw * (side - x - z) + ne * x + sw * z,
+        Diagonal::NorthEastSouthWest => se * (x + z - side) + sw * (side - x) + ne * (side - z),
+        Diagonal::NorthWestSouthEast if x >= z => nw * (side - x) + ne * (x - z) + se * z,
+        Diagonal::NorthWestSouthEast => nw * (side - z) + sw * (z - x) + se * x,
+    };
+    (sum / side) as u16
+}
+
 /// The spread of the corner heights that decide a quarter: its triangle's three, or all four when the fold crosses
 /// it.
 fn spread(c: &Corners, quarter: Quarter) -> u16 {
@@ -167,6 +183,28 @@ mod tests {
             Diagonal::NorthEastSouthWest,
             "a tie with nw counts"
         );
+    }
+
+    #[test]
+    fn the_height_follows_the_fold() {
+        let at = |c: [u16; 4], pos| {
+            let mut t = Heightmap::new(8);
+            for (k, h) in c.into_iter().enumerate() {
+                t.set(2 + k as i32 % 2, 2 + k as i32 / 2, h);
+            }
+            height_at(&t, pos)
+        };
+        let middle = (2 * 512 + 256, 2 * 512 + 256);
+        assert_eq!(at([400, 0, 0, 0], middle), 0, "the fold runs under it");
+        assert_eq!(at([0, 400, 400, 400], middle), 400, "a fold up on a ridge");
+        assert_eq!(at([0, 400, 0, 0], middle), 0, "the other fold");
+        for c in [[10, 20, 30, 300], [10, 300, 20, 30]] {
+            for (k, h) in c.into_iter().enumerate() {
+                let pos = (1024 + k as u16 % 2 * 511, 1024 + k as u16 / 2 * 511);
+                assert!(at(c, pos).abs_diff(h) <= 2, "corner {k} of {c:?}");
+            }
+        }
+        assert_eq!(at([100, 200, 300, 400], (1024 + 128, 1024 + 64)), 150);
     }
 
     #[test]

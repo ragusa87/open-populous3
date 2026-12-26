@@ -98,9 +98,9 @@ nothing is cast while the shaman is off the ground. The range check, as the orig
 the tutorial's Blast lesson, `TUTORIAL_AT=blast`): a true square root to the target point from the caster's own
 height; the target is the hovered unit's position, else the exact ground point under the cursor. There the
 second-to-last red brave is out of range from where the script sets the shaman in the original too (7.43 cells
-against 7.81); the original's shaman then walks down the ridge and casts about a cell lower. Minor differences:
-the band percents are kept in 256ths, truncated (`altitude_scale`, band 4 is 119.9 %); our ground there is 13 higher
-(the original splits each cell on its own diagonal).
+against 7.81); the original's shaman then walks down the ridge and casts about a cell lower. The band percents are
+kept in 256ths, truncated (`altitude_scale`, band 4 is 119.9 %); her height is read on her cell's own fold
+(`walkable::height_at`), which gives the original's 566 and 7.43 cells there.
 Every spell flies from the shaman as a shot before it takes effect (`spell_shot`, `GameMap::spell_shots`; rev/spells.md
 "From cast to effect"): it leaves her `CAST_RELEASE` (6 turns) into the cast, `LAUNCH_HEIGHT` (96) over her feet, and
 flies straight at the target, 1400 units a turn (Blast's fireball 1000), ticked by `GameMap::tend_spell_shots` before

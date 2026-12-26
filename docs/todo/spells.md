@@ -15,8 +15,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
   units, vehicles, trees, wood piles and buildings (their middle, `hovered_aim_point`). Still different: an own
   person inside a building or vehicle stands for that building or vehicle there.
-- [ ] The caster's ground height in the cast range (rev/spells.md "Range"): the original splits each cell along its own
-  diagonal, ours reads a few units higher on slopes, so our range is very slightly longer.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
   castable) if a level or AI script is found that actually grants burn (1) or teleport (21): `from_model` drops both.
 - [ ] Permanent vs this-level spell discoveries both resolve to `Known` (spells.md "Spell book"): make them differ
