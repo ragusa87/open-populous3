@@ -18,7 +18,7 @@ use crate::placement::can_plan;
 use crate::slots;
 use crate::terrain::DirtyRect;
 use crate::time::{Countdown, Ticks};
-use crate::tribes::TribeId;
+use crate::tribes::{Owner, TribeId};
 use crate::unit::{
     Action, BUILD_TICKS, Inside, JUMP_TICKS, Order, Unit, UnitEvent, UnitId, UnitKind,
 };
@@ -750,6 +750,10 @@ impl GameMap {
                 self.wait_at_site(i, &building);
                 return None;
             }
+            if self.footprint_held(&building) {
+                self.wait_at_site(i, &building);
+                return None;
+            }
             self.buildings[b].flat = true;
             let dirty = self.buildings[b].flatten(&mut self.terrain);
             self.update_walls();
@@ -788,6 +792,53 @@ impl GameMap {
             self.units[i].start(Order::MoveTo { x: at.0, z: at.1 });
         }
         None
+    }
+
+    /// Whether someone in the way keeps plan `b`'s building from being created (rev/buildings.md "Flattening jobs,
+    /// levelling and plans" [exe]): an enemy or a vehicle on its cells is waited for, its tribe's people who do not
+    /// work on it are sent off it. Whoever is neither walking nor idle there (praying, in a guard ring...) does not
+    /// count, nor do wildmen [ours].
+    fn footprint_held(&mut self, b: &Building) -> bool {
+        let cells = b.walled_cells(self.terrain.size() as i32);
+        let on = |x: u16, z: u16| cells.contains(&cell((x, z)));
+        let in_the_way: Vec<usize> = (0..self.units.len())
+            .filter(|&i| {
+                let u = &self.units[i];
+                u.is_person()
+                    && u.owner != Owner::Wild
+                    && u.in_the_open()
+                    && u.work != Some(b.id)
+                    && on(u.x, u.z)
+                    && (u.owner != b.owner
+                        || matches!(u.action, Action::Idle | Action::Walking { .. }))
+            })
+            .collect();
+        let mut held = self.vehicles.iter().any(|(_, v)| on(v.x, v.z));
+        for i in in_the_way {
+            let u = &self.units[i];
+            if u.owner != b.owner {
+                held |= !self.tribes.allied(b.owner, u.owner);
+            } else if u.action == Action::Idle {
+                held |= self.step_off(i, &cells);
+            } else {
+                held = true;
+            }
+        }
+        held
+    }
+
+    /// Sends unit `i` to the nearest free spot off `cells`; false when there is none.
+    fn step_off(&mut self, i: usize, cells: &[(i32, i32)]) -> bool {
+        let u = &self.units[i];
+        let mut taken = self.taken_spots(&[u.id]);
+        taken.extend(cells.iter().flat_map(|&c| slots::cell_spots(c)));
+        let from = slots::spot_of((u.x, u.z));
+        let Some(&free) = slots::free_spots_near(&self.ground(), from, &taken, 1).first() else {
+            return false;
+        };
+        let (x, z) = slots::spot_centre(free);
+        self.units[i].start(Order::MoveTo { x, z });
+        true
     }
 
     /// Brave `i` sets off for a tree or a piece of wood; false when there is none to fetch.
@@ -893,7 +944,6 @@ mod tests {
         assert_eq!(crew_point(&hut(BuildingKind::Hut { size: 1 }, 0)), None);
     }
     use crate::map::GameMap;
-    use crate::tribes::Owner;
 
     const C: i32 = 64;
 
@@ -1166,6 +1216,53 @@ mod tests {
             (PLAN_IDLE.0 - 1..=PLAN_IDLE.0 + PLAN_IDLE.1).contains(&idled),
             "{idled}"
         );
+    }
+
+    /// A flat hut plan with its braves gathered and its wood by the door, and `kind` of `owner` idle on it.
+    fn flat_plan_with(owner: TribeId, kind: UnitKind) -> (GameMap, usize, UnitId) {
+        let mut map = sandbox();
+        let workers = braves(&map, 4);
+        let site = place(
+            &mut map,
+            BuildingKind::Hut { size: 1 },
+            corner(24, 0),
+            &workers,
+        );
+        let b = map.buildings[site].clone();
+        for p in b.ground_points() {
+            map.terrain.set(p.0, p.1, b.level);
+        }
+        map.buildings[site].stock = b.cost;
+        let on_it = map.spawn(owner, kind, b.centre()).id;
+        (map, site, on_it)
+    }
+
+    #[test]
+    fn the_tribe_s_people_are_sent_off_a_plan_before_it_is_built() {
+        let (mut map, site, warrior) = flat_plan_with(TribeId::Blue, UnitKind::Warrior);
+        let cells = map.buildings[site].walled_cells(map.terrain.size() as i32);
+        run_until(&mut map, 1500, |m| m.buildings[site].flat).expect("built once he is off it");
+        assert!(!cells.contains(&map.unit(warrior).unwrap().cell()));
+    }
+
+    #[test]
+    fn a_plan_waits_for_an_enemy_or_a_vehicle_on_it() {
+        let (mut map, site, enemy) = flat_plan_with(TribeId::Red, UnitKind::Brave);
+        let b = map.buildings[site].clone();
+        assert!(map.footprint_held(&b), "an enemy");
+        let i = map.units.iter().position(|u| u.id == enemy).unwrap();
+        map.units[i].owner = Owner::Wild;
+        assert!(!map.footprint_held(&b), "nobody's");
+        map.units[i].owner = Owner::Tribe(TribeId::Blue);
+        map.units[i].work = Some(b.id);
+        assert!(!map.footprint_held(&b), "one of its workers");
+        map.add_vehicle(crate::vehicle::Vehicle::new(
+            crate::vehicle::VehicleKind::Balloon,
+            TribeId::Blue,
+            b.centre(),
+            crate::angle::Angle::default(),
+        ));
+        assert!(map.footprint_held(&b), "a vehicle, whoever's");
     }
 
     #[test]

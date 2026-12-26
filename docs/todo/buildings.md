@@ -13,19 +13,13 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   (known off: our boat hut walls 3 or 6 cells depending on its facing).
 
 ## Construction
-- [ ] Plan jobs as the original (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns, by
-  conditions ours skips - at most the type's cap of levellers, scenery on the footprint cleared, own non-workers moved
-  off it, enemies and vehicles on it waited for.
-- [ ] Computer tribes' idle brave or shaman entering the first own house with room within 16 cells, and their slow
-  join sweep (every ~1024-1279 turns, a plan below a quarter of its hand cap) ([buildings.md
-  "Blueprint"](../specs/buildings.md#blueprint), rev/buildings.md "Repairs: who rebuilds a damaged building").
+- [ ] Plan jobs left (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns (ours: as
+  each brave comes free), at most the type's cap of levellers, own workers off the footprint before it is made.
 - [ ] Wood claimed across sites: two sites' braves can head for the same piece; braves of another task may take
   wood a site counts on. Refine the dispatch (nearest brave per piece, gatherers vs builders).
 - [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
   falls back on idle). Needs asset authoring.
 - [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
-- [ ] The design note "a unit standing on a new site's footprint is moved to the nearest free cell" is not done
-  ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
 - [ ] Units inside a building (rev/buildings.md "Flattening jobs, levelling and plans"): the drag box never
   takes housed people (they are off the map), except a drum tower's occupant; stored groups, the Followers page's
   Housed row and Shift-click on a type do select them; a single click cannot.

@@ -217,7 +217,8 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   Maximum workers by kind [exe]: hut 4/6/8 by size, drum tower 9, temple 14, spy hut 12, warrior hut 12,
   firewarrior hut 12, reconversion 14, wall 2, gate 9 (the idle cap of the "Cost" table below). The same helper, computer tribes only: an idle brave or shaman enters the first own built house with a
   free slot within 16 cells. Ours: the idle join as traced (huts-and-training.md rule 8, `tend_auto_work`); the
-  computer tribes' house-entering half is not done ([backlog](../todo/buildings.md)). More
+  computer tribes' house-entering half for braves only (`tend_auto_housing`; the helper's own first test leaves the
+  shaman out, whatever its last branch says). More
   braves work faster: each flattens, fetches and builds on its own, so the work is shared between them.
 - More braves than the site's maximum: the first ones (by unit id, deterministic) up to the maximum are assigned,
   the others walk to the site and stand idle, not assigned.
@@ -359,7 +360,10 @@ or a height point more than 1 off the level, which a jump (`JUMP_TICKS`) moves 4
 jobs, levelling and plans"): a 3-turn wait, a 4-turn jump (4 frames, one a turn), the pull on the next turn, so 8
 turns a pull, as ours (`JUMP_TICKS` 8; the shaman's and a wood carrier's 6-turn wait and one-turn hop also come
 to 8, ours draws them all the same jump). Once every point is level and the first wood has
-come, the building is made. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
+come, the building is made, unless someone is in the way (`footprint_held`, the same section's jobs 4 to 6 [exe]): its
+tribe's people who do not work on it are sent to the nearest free spot off it, an enemy or a vehicle on its cells is
+waited for, 8 to 15 turns at a time; allies, wild people and whoever prays or keeps to a guard ring there do not count
+[ours]. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
 crowded door.
 
 ### Building it (design, deterministic, integer state)
@@ -508,7 +512,9 @@ building not built, ahead of `shelter_at`; a click on an intact one houses them 
 roster up to the larger cap (`max_braves`), beyond it they only walk there. Computer tribes add their construct
 task (`ai_send_builders`, rev/ai.md "Worker selection and building sites"): the 2 braves nearest the site, idle or
 housed (out of their hut), by the computer's worker pick (`ai_pick`: wrapped Manhattan distance, ties to the more
-available); then 2 more after 16 checks in a row with fewer than 2 on it. Their slow sweep (about every 1024 turns) is not done. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
+available); then 2 more after 16 checks in a row with fewer than 2 on it. Their slow sweep: every 1025 to
+1280 turns (by its id) an idle computer brave joins the first site of its tribe with fewer hands than a quarter of its
+hand cap, however far (`tend_join_sweep`; the original's order also goes to a busy one [ours: not]). A growing hut is different: its occupants come out to build the next size (huts-and-training.md
 rule 6, done).
 
 Fire (done: `game_core::fire`, `WorldEvent::SetFire`, set by lightning): a building past its plan, not already
@@ -591,7 +597,7 @@ so routes go around them, and a unit never stands inside one. Exceptions:
   through the door (Doors).
 - A boat hut's jetty side stays open to boats (`Mobility::Sail`), to check with vehicles.
 Placing a site or finishing/removing a building changes the mask: walkers whose route crosses it replan once a step
-into it is refused (as for a terrain write). A unit already standing on a new site's footprint is moved to the nearest free cell.
+into it is refused (as for a terrain write). Whoever stands on a plan's footprint is sent off it as the building is about to be made (Blueprint, above).
 
 ### Cost
 From the original game (tooltips on level 10's atlantis island, see "Damage and repair", and the game's
