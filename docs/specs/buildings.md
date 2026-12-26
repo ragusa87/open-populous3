@@ -185,8 +185,10 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   - a footprint cell's corners differ by more than 160 in height (smaller unevenness is fine, the braves flatten it);
   - a footprint cell would be, or touch, even by a corner, another building's or plan's (another tribe's drum tower
     plan may be touched): a free cell always runs between two buildings, so walkers pass;
-  - its door would be on another building, or it would stand on another's door (`placement::door_shut`; an install's
-    door points can lie two cells from our walls, past the free cell);
+  - its door's cell is on another building, blocked by an object, on the coast, or too steep for anyone to stand on
+    (`placement::door_refusal`; rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"
+    [exe]; that "steep" is the walkers' limit there is a guess), or it would stand on another's door [ours] (an
+    install's door points can lie two cells from our walls, past the free cell);
   - no own complete building (or medium or large hut still building) nor own reincarnation site exactly 4 cells
     from a footprint cell (7 too for a boat hut); drum towers and walls may stand anywhere;
   - the tribe already has 80 buildings and plans;
@@ -580,7 +582,7 @@ standing in a newly walled cell is inside that building (`Unit::inside`, with it
 anywhere first walks straight to the door, then plans its route; if the door is blocked it stays inside, idle, and
 keeps retrying the door, never another way out, however often it is given a new order - fine for a block that
 clears (someone else steps off the door cell), a dead end for one that never does (a second building's wall on the
-only cell outside the door): `placement::door_shut` refuses a *new* plan that would shut a door or have its own shut
+only cell outside the door): `placement::door_refusal` refuses a *new* plan that would shut a door or have its own shut
 (`a_plan_never_shuts_a_door_two_cells_out_nor_has_its_own_shut`), but a door already sealed some other way
 (a layout already on the map) would trap whoever is inside: anyone ordered
 away from such a building is put down on the nearest open cell outside, and walks on from there `[ours]`

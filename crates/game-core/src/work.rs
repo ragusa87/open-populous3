@@ -1713,7 +1713,7 @@ mod tests {
     /// it for good, and no order (a formation move among them) can free it, since leaving by the door
     /// is the only way out of a building under construction (docs/specs/buildings.md "Walking around
     /// buildings") and nothing ever reopens or routes around a blocked door. `placement::can_place`
-    /// (`nothing_may_wall_a_door_shut_either_ones`) stops a *new* placement from causing this; this
+    /// (`placement::door_refusal`) stops a *new* placement from causing this; this
     /// test seals the door with `add_building` directly (standing for a layout already on the map,
     /// e.g. an original level): ordered away, it is put down outside (`GameMap::free_the_walled_in`).
     #[test]
