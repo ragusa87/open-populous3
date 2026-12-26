@@ -3036,6 +3036,18 @@ impl Unit {
         }
     }
 
+    /// A guard left behind sets off for `at`, where its shaman is now.
+    pub(crate) fn catch_up(&mut self, at: (u16, u16)) {
+        if let Action::Guarding { shaman, slot, .. } = self.action {
+            self.action = Action::Guarding {
+                shaman,
+                slot,
+                to: at,
+            };
+            self.planned = false;
+        }
+    }
+
     /// One step of an attacker towards `to`: near it (`STEER_WITHIN`) straight at it, side-stepping what is in the way,
     /// no route (rev/orders.md "Kinds that walk without a route" [exe]); farther, or after `STEER_BLOCKS` blocks, by a
     /// route [ours], to its end or until the target moves.

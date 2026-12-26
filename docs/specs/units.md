@@ -316,10 +316,10 @@ debug overlay (`F4`) draws a patrolling unit's route and points.
 ## Guard the shaman (done: `game_core::guard`, `GameMap::go_guard`/`tend_guards`)
 `G` (rev/ui.md "Guard the shaman", fully traced): with followers selected, each non-shaman one escorts
 the tribe's shaman continuously (`Order::Guard`, `Action::Guarding { shaman, slot, to }`), then the selection
-clears (auto-deselected, matching the original). Each tick, a guard re-reads her *current* live position; more
-than `GUARD_RANGE` (824 units [exe]) away on either axis, it walks straight towards it - same shape as
-`Action::Attacking`'s own re-aiming (`GameMap::tend_guards`/`Unit::retarget`); within range, it circles her
-instead, each guard at its own fixed point on a ring around her that keeps turning, one way round (`ORBIT_RADIUS`
+clears (auto-deselected, matching the original). More than `GUARD_RANGE` (824 units
+[exe]) from her on either axis, a guard walks to where she is, and looks again every 4 turns: it sets off anew when
+the point it walks to is 440 or more from her (`guard::CATCH_UP_EVERY`, `CATCH_UP_OFF`, `Unit::catch_up`; rev/ui.md
+"A guard's own look" [exe]); within range, it circles her instead (`GameMap::tend_guards`/`Unit::retarget`), each guard at its own fixed point on a ring around her that keeps turning, one way round (`ORBIT_RADIUS`
 200 and `ORBIT_PACE` 35 units a turn along it, a lap in ~36 turns, about half a walk: measured live, rev/ui.md
 "Guard the shaman"; further rings `RING_GAP` 150 out at the same pace, ours). The original has no orbit coded: its
 ring is a side effect of its person steering chasing a point inside the ±824 box (which of two steering rules makes
@@ -328,9 +328,9 @@ it is not settled), measured for one follower only; ours draws the measured ring
 reported live, is what this replaced). Circling needs no path: each tick the guard re-aims at its point and steps
 straight at it (`Unit::escort`), so it follows the turning ring smoothly instead of walking cell-sized legs; only a
 blocked step (a building's corner, a cliff) plans a path round it, followed to its end [ours]. `slot` assigned once at `GameMap::go_guard` and never reshuffled while it
-keeps guarding, so one dropping out or a new one joining never shifts anybody else's spot. On land only [ours]: a unit
-aboard a vehicle cannot be ordered to guard, nor anyone while she is aboard one, and her guards stand down (Idle)
-the moment she boards; they never follow her by vehicle. A guard never reports
+keeps guarding, so one dropping out or a new one joining never shifts anybody else's spot. The order ends (Idle) the moment
+she boards a vehicle or goes into a building [exe], and none is taken while she is in one; nor by a unit aboard a
+vehicle [ours]. A guard never reports
 itself done on its own while she is alive; stops (back to Idle) once she is not. `G` with nothing selected, or
 with only the shaman selected, instead stops every one of the player's own units currently guarding
 (`Command::CancelGuard`, a tribe-wide scan rather than a per-unit order, since the original does not name which
@@ -347,7 +347,7 @@ The original's guards defend her only through their own ordinary look (rev/ui.md
 own look" [exe]): guarding keeps a guard's full sight, round itself (brave and warrior 5 × 5 cells, a spy never),
 for any enemy person, not only her attackers; a hit is an ordinary attack taken on top of the guard order, which
 comes back once the fight is over (the guard walks back to her). Ours does the same (`spotting::sight_now`,
-`Unit::guard_after_fight`); the original's escort steers only every 4 turns, ours every turn.
+`Unit::guard_after_fight`).
 
 ## Spies (done: `game_core::disguise`, `arson`, `ai_spy`; client `units/spy.rs`, `hud/disguise.rs`)
 rev/orders.md "Spy disguise and infiltration", "What un-disguises a spy", "Arson".

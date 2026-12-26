@@ -11,11 +11,16 @@
 //! resumes circling once it is close again.
 
 use crate::angle;
-use crate::time::Tick;
+use crate::time::{Every, Tick};
 
 /// How far a guard may stray from the shaman's current position, per axis, before it walks back towards her
 /// [exe, confirmed].
 pub const GUARD_RANGE: i32 = 824;
+
+/// One left behind looks where she is on this rhythm, and sets off again when the point it walks to is
+/// `CATCH_UP_OFF` or more from her on an axis (rev/ui.md "A guard's own look" [exe]).
+pub const CATCH_UP_EVERY: Every = Every::new(4);
+pub const CATCH_UP_OFF: i32 = 440;
 
 /// Distance (world units) a guard keeps from her while circling: the ~200-unit working radius measured live
 /// ("Guard the shaman" [exe, measured]).

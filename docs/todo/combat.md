@@ -10,9 +10,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
   art, if the original has any (today only the brave's anims 48-50). The reel (anim 14) is the hit feedback: the
   CC0 sheets fall back to idle for it.
 
-## Spotting
-- [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
-
 ## Attacking a building
 - [ ] Empty building reported hacked from the doorstep in play: ours breaks in through the walls
   (`Action::BreakingIn`), checked in a test with 4 of each kind on the sandbox; not reproduced. Ask for the level and

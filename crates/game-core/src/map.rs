@@ -4258,7 +4258,7 @@ impl GameMap {
 
     /// `i` (any non-shaman follower) starts escorting its tribe's shaman (`G`, rev/ui.md "Guard the
     /// shaman"); a no-op without one (she is dead/reincarnating, or `i` is itself the shaman), and on land only: not
-    /// for one aboard a vehicle, nor while she is.
+    /// for one aboard a vehicle, nor while she is aboard or in a building.
     fn go_guard(&mut self, i: usize) {
         if self.units[i].kind == UnitKind::Shaman || self.units[i].aboard.is_some() {
             return;
@@ -4268,7 +4268,7 @@ impl GameMap {
         };
         let Some(shaman) = self
             .shaman_of(owner)
-            .filter(|s| s.aboard.is_none())
+            .filter(|s| s.aboard.is_none() && s.inside.is_none())
             .map(|s| s.id)
         else {
             return;
@@ -4284,35 +4284,38 @@ impl GameMap {
         }
     }
 
-    /// Every unit escorting its tribe's shaman: walks straight back to her current position while beyond
-    /// `crate::guard::GUARD_RANGE` of it (catching up); within range, circles her own fixed point on its
+    /// Every unit escorting its tribe's shaman: walks to her while beyond `crate::guard::GUARD_RANGE` of her, setting
+    /// off again as she moves on (`crate::guard::CATCH_UP_EVERY`); within range, circles her own fixed point on its
     /// own slot's ring instead (`crate::guard::orbit_point`, continuously turning, so several guards walk
     /// around her at their own spot rather than converging on the same one and drawing superposed) -
-    /// re-aimed every tick (same shape as `tend_attacks`); stops guarding (back to Idle) once she is gone,
-    /// reincarnating, not alive or aboard a vehicle.
+    /// re-aimed every tick; stops guarding (back to Idle) once she is gone, reincarnating, not alive, aboard a vehicle
+    /// or in a building.
     pub(crate) fn tend_guards(&mut self) {
         let now = self.now;
         for i in 0..self.units.len() {
-            let Action::Guarding { shaman, slot, .. } = self.units[i].action else {
+            let Action::Guarding { shaman, slot, to } = self.units[i].action else {
                 continue;
             };
             let Some((sx, sz)) = self
                 .unit(shaman)
-                .filter(|s| s.is_alive() && s.aboard.is_none())
+                .filter(|s| s.is_alive() && s.aboard.is_none() && s.inside.is_none())
                 .map(|s| (s.x, s.z))
             else {
                 self.units[i].action = Action::Idle;
                 continue;
             };
-            let u = &self.units[i];
-            let target = if torus_delta(u.x, sx).abs() > crate::guard::GUARD_RANGE
-                || torus_delta(u.z, sz).abs() > crate::guard::GUARD_RANGE
-            {
-                (sx, sz)
-            } else {
-                crate::guard::orbit_point((sx, sz), slot, now)
+            let off = |p: (u16, u16)| {
+                let (dx, dz) = (torus_delta(p.0, sx), torus_delta(p.1, sz));
+                dx.abs().max(dz.abs())
             };
-            self.units[i].retarget(target);
+            let u = &mut self.units[i];
+            if off((u.x, u.z)) <= crate::guard::GUARD_RANGE {
+                u.retarget(crate::guard::orbit_point((sx, sz), slot, now));
+            } else if crate::guard::CATCH_UP_EVERY.fires(now, u.id.raw())
+                && off(to) >= crate::guard::CATCH_UP_OFF
+            {
+                u.catch_up((sx, sz));
+            }
         }
     }
 
@@ -5125,6 +5128,56 @@ mod tests {
             matches!(map.unit(brave).unwrap().action, Action::Guarding { .. }),
             "still guarding: never done on its own"
         );
+    }
+
+    #[test]
+    fn a_guard_left_behind_follows_her_turns_and_stops_once_she_is_indoors() {
+        let mut map = GameMap::sandbox_units();
+        let shaman = map.shaman_of(TribeId::Blue).unwrap().id;
+        let (sx, sz) = map.unit(shaman).map(|s| (s.x, s.z)).unwrap();
+        let brave = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                (sx.wrapping_sub(6 * 512), sz),
+            )
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: brave,
+            order: Order::Guard,
+        });
+        let aim = |map: &GameMap| match map.unit(brave).unwrap().action {
+            Action::Guarding { to, .. } => to,
+            a => panic!("{a:?}"),
+        };
+        let off = |p: (u16, u16), q: (u16, u16)| {
+            torus_delta(p.0, q.0).abs().max(torus_delta(p.1, q.1).abs())
+        };
+        map.run(Ticks::new(4));
+        let first = aim(&map);
+        map.unit_mut(shaman).unwrap().z = sz.wrapping_add(300);
+        map.run(Ticks::new(4));
+        assert_eq!(aim(&map), first, "near enough to where it is going");
+        let away = (sx, sz.wrapping_add(4 * 512));
+        map.unit_mut(shaman).unwrap().z = away.1;
+        map.run(Ticks::new(4));
+        assert_eq!(
+            aim(&map),
+            away,
+            "sets off again, its old way not walked out"
+        );
+        assert!((0..300).any(|_| {
+            map.tick();
+            map.unit(brave)
+                .is_some_and(|u| off((u.x, u.z), away) <= crate::guard::GUARD_RANGE)
+        }));
+        map.unit_mut(shaman).unwrap().inside = Some(crate::unit::Inside {
+            building: BuildingId::from_raw(9_999),
+            door: away,
+        });
+        map.tend_guards();
+        assert_eq!(map.unit(brave).unwrap().action, Action::Idle);
     }
 
     #[test]
