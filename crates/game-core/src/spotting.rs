@@ -8,8 +8,8 @@ use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 
 /// How far `u` looks now, cells; None when it is busy ("Auto-attack" [exe]). Walking on an order, attacking or
 /// working, only its own cell (`sight_at_work`, the order bytes of the AI's templates; a self-issued attack's
-/// full sight is not modelled [ours]); idle, hacking at a building or guarding the shaman (rev/ui.md "A guard's own
-/// look"), its full `sight`.
+/// full sight is not modelled [ours]); idle, hacking at a building, guarding a post (order kind 11) or the shaman
+/// (rev/ui.md "A guard's own look"), its full `sight`.
 pub fn sight_now(u: &Unit) -> Option<u8> {
     if !u.is_alive() || (!u.in_the_open() && !u.kind.stats().throws) || u.thrown() {
         return None;
@@ -20,7 +20,8 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         | Action::Holding { .. }
         | Action::Hacking { .. }
         | Action::Preaching(_)
-        | Action::Guarding { .. } => Some(stats.sight),
+        | Action::Guarding { .. }
+        | Action::AroundFire { .. } => Some(stats.sight),
         Action::Stranded { .. } | Action::BreakingIn { .. } => Some(0),
         Action::Walking { .. }
         | Action::Scattering { .. }
@@ -31,7 +32,6 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         | Action::Flattening { .. }
         | Action::Building { .. }
         | Action::Hammering
-        | Action::AroundFire { .. }
         | Action::Worshipping { .. }
         | Action::Grazing { .. }
         | Action::Arson { .. } => Some(stats.sight_at_work),
@@ -167,11 +167,11 @@ impl GameMap {
                 if home.is_some() {
                     self.units[i].inside = None;
                 }
-                let guarding = matches!(self.units[i].action, Action::Guarding { .. });
+                let guarding = self.units[i].guard_order();
                 let wrecking = self.units[i].action.breaking_into();
                 self.go_attack(i, target);
-                if guarding && self.units[i].attacks(target) {
-                    self.units[i].guard_after_fight();
+                if let Some(order) = guarding.filter(|_| self.units[i].attacks(target)) {
+                    self.units[i].guard_after_fight(order);
                 }
                 if let Some(site) = home {
                     self.units[i].return_after_fight(site);
@@ -495,6 +495,13 @@ mod tests {
         assert_eq!(sight_now(&u), Some(1), "walking on an order: its own cell");
         u.action = Action::Hammering;
         assert_eq!(sight_now(&u), Some(1), "working: its own cell");
+        u.action = Action::AroundFire {
+            fire: (0, 0),
+            point: 0,
+            stepping: false,
+            spot: None,
+        };
+        assert_eq!(sight_now(&u), Some(5), "guarding a post");
         u.action = Action::Panicking {
             away: (1, 0),
             left: crate::time::Countdown::new(Ticks::new(3)),

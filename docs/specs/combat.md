@@ -264,7 +264,9 @@ followed each turn (`GameMap::spot_enemies`).
   3 and 1, firewarrior 11 and 5, spy and wildman 0): idle, holding wood or hacking at a building, its full sight;
   walking on an order or attacking, `sight_at_work`, its own cell (the order bytes, corrected 2026-12-15:
   rev/combat.md "Auto-attack"; a self-issued attack's flag would give it the full sight, not modelled [ours]);
-  working (cutting, picking up, flattening, building, hammering, round a fire, praying), `sight_at_work` too;
+  working (cutting, picking up, flattening, building, hammering, praying), `sight_at_work` too;
+  guarding a post (order kind 11: a camp fire or a computer's guard ring), its full sight, back to the post once the
+  fight is behind it (`Unit::guard_order`);
   guarding the shaman, its full sight round itself, any enemy person (rev/ui.md "Guard the shaman"), back to guarding
   once the fight is behind it (`Unit::guard_after_fight`);
   stranded or breaking in, nothing; busy (fighting, panicking, thrown, casting, drowning,

@@ -865,10 +865,10 @@ pub struct Unit {
     /// The building (its corner) it was pulled out of to fight at the door (wreck.rs): it goes back in once the
     /// fight is behind it, unless it dies, changes tribe or drops its plans first.
     return_home: Option<(u16, u16)>,
-    /// A guard gone to fight an enemy it saw: it guards the shaman again once the fight is behind it, unless it is
+    /// A guard gone to fight an enemy it saw: it takes up its guard order again once the fight is behind it, unless it is
     /// given another order, dies or drops its plans first.
     #[serde(default)]
-    guard_after: bool,
+    guard_after: Option<Order>,
     /// Where it was walking when panic, fire or the sea cut in (`interrupt`): it walks on there once that is over
     /// (`go_idle`), as the original never clears a unit's orders on those (units.md "Interrupted, not forgotten").
     resume_walk: Option<(u16, u16)>,
@@ -1034,7 +1034,7 @@ impl Unit {
             arson: None,
             resume_attack: None,
             return_home: None,
-            guard_after: false,
+            guard_after: None,
             resume_walk: None,
             patrol: crate::patrol::PatrolQueue::default(),
             post: None,
@@ -1336,7 +1336,7 @@ impl Unit {
         }
         self.queue.clear();
         self.patrol.clear();
-        self.guard_after = false;
+        self.guard_after = None;
         self.start(order);
         self.note_ordered(&order);
     }
@@ -1544,6 +1544,11 @@ impl Unit {
     /// right after); whether it fit (`PatrolQueue::push_back`, false past `PATROL_CAPACITY`).
     pub(crate) fn add_patrol_point(&mut self, point: crate::patrol::PatrolPointId) -> bool {
         self.action.can_take_orders() && self.patrol.push_back(point)
+    }
+
+    /// Drops `point` from the patrol, whatever the unit is doing.
+    pub(crate) fn drop_patrol_point(&mut self, point: crate::patrol::PatrolPointId) {
+        self.patrol.remove(point);
     }
 
     /// The point just reached moves to the back of the patrol; the new front (`GameMap::advance_patrols`).
@@ -2344,8 +2349,8 @@ impl Unit {
         if let Some(site) = self.return_home.take() {
             self.queue.push(Order::Enter { site });
         }
-        if std::mem::take(&mut self.guard_after) {
-            self.queue.push(Order::Guard);
+        if let Some(order) = self.guard_after.take() {
+            self.queue.insert(0, order);
         }
     }
 
@@ -2354,10 +2359,22 @@ impl Unit {
         self.resume_attack = Some(target);
     }
 
-    /// A guard off to fight an enemy it saw: back to guarding the shaman once the fight is behind it (rev/ui.md
-    /// "A guard's own look": the attack is layered on the guard order).
-    pub(crate) fn guard_after_fight(&mut self) {
-        self.guard_after = true;
+    /// The order a guard is on: the shaman's (rev/ui.md "A guard's own look": an attack is layered on the guard order)
+    /// or a camp fire's (a guard-post order never completes). A computer's ring needs none: its patrol brings the guard
+    /// back (`GameMap::advance_patrols`).
+    pub(crate) fn guard_order(&self) -> Option<Order> {
+        match self.action {
+            Action::Guarding { .. } => Some(Order::Guard),
+            Action::AroundFire { fire, point, .. } if self.patrol.is_empty() => {
+                Some(Order::Campfire { fire, point })
+            }
+            _ => None,
+        }
+    }
+
+    /// A guard off to fight an enemy it saw: back to its guard `order` once the fight is behind it.
+    pub(crate) fn guard_after_fight(&mut self, order: Order) {
+        self.guard_after = Some(order);
     }
 
     /// Pulled out of its building (corner `site`) to fight: back in once the fight is behind it.
@@ -2530,7 +2547,7 @@ impl Unit {
         self.patrol.clear();
         self.work = None;
         self.return_home = None;
-        self.guard_after = false;
+        self.guard_after = None;
     }
 
     /// Cut off by panic, fire, the sea or a throw, none of which clears a unit's orders in the original (units.md

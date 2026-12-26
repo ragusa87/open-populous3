@@ -8464,6 +8464,29 @@ mod tests {
     }
 
     #[test]
+    fn a_camp_fires_guard_fights_who_comes_near_and_goes_back() {
+        let mut m = GameMap::sandbox_buildings();
+        run(&mut m, 100);
+        let fire = m.campfires[0].centre();
+        let guards = |m: &GameMap| {
+            m.units
+                .iter()
+                .filter(|u| matches!(u.action, Action::AroundFire { fire: f, .. } if f == fire))
+                .count()
+        };
+        let before = guards(&m);
+        assert!(before > 0);
+        let foe = m
+            .spawn(TribeId::Red, UnitKind::Brave, (fire.0 + 2 * 512, fire.1))
+            .id;
+        run(&mut m, 40);
+        assert!(guards(&m) < before, "off to fight");
+        m.units.retain(|u| u.id != foe);
+        run(&mut m, 300);
+        assert_eq!(guards(&m), before, "all back round the fire");
+    }
+
+    #[test]
     fn putting_a_camp_fire_out_starts_the_chained_orders() {
         let mut m = GameMap::sandbox_buildings();
         run(&mut m, 100);
