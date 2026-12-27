@@ -14,7 +14,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
 | [Our own campaign](campaign.md), levels made with AI | ready | custom levels first, then its "Order of work" |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
-| [Light as the original, a sky of our own](light-and-sky.md) | in progress | the user's look at it with an install, and their choice of our clouds |
+| [Light as the original, a sky of our own](light-and-sky.md) | in progress | the user's look at it with an install |
 | Community map packs | idea | custom levels, then a talk with the user |
 
 ## Notes

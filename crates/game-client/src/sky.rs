@@ -33,6 +33,9 @@ const FEWEST_ROWS: f32 = 120.0;
 /// Our backdrop's colours, from the top of the screen to the horizon.
 const ZENITH: [f32; 3] = [58.0, 112.0, 196.0];
 const HAZE: [f32; 3] = [176.0, 208.0, 236.0];
+/// Our cloud layers (`tools/generate_clouds.py`).
+const NEAR_CLOUDS: &[u8] = include_bytes!("../../../assets/sky/clouds_near.png");
+const FAR_CLOUDS: &[u8] = include_bytes!("../../../assets/sky/clouds_far.png");
 
 /// Where the clouds are: their turn (radians, positive with the camera turning right) and slide (texture repeats).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -183,10 +186,11 @@ fn own_backdrop() -> Image {
 }
 
 fn own_pictures() -> Pictures {
+    let clouds = |png| decoded(png, ImageAddressMode::Repeat).unwrap_or_else(no_clouds);
     Pictures {
         backdrop: own_backdrop(),
-        near: no_clouds(),
-        far: no_clouds(),
+        near: clouds(NEAR_CLOUDS),
+        far: clouds(FAR_CLOUDS),
         single: false,
     }
 }
@@ -445,6 +449,30 @@ mod tests {
         assert!((sky_rows(GROUND_VIEW.0) - 195.0).abs() < 0.01);
         assert!((sky_rows(ROWS_LOW.0) - 343.0).abs() < 0.01);
         assert_eq!(sky_rows(1.5), FEWEST_ROWS);
+    }
+
+    /// Across the edges the pixels differ no more than between two neighbouring lines inside.
+    #[test]
+    fn our_clouds_tile_on_all_four_sides() {
+        for png in [NEAR_CLOUDS, FAR_CLOUDS] {
+            let image = decoded(png, ImageAddressMode::Repeat).unwrap();
+            let (n, data) = (image.width() as usize, image.data.unwrap());
+            assert_eq!(data.len(), n * n * 4, "square, RGBA");
+            let alpha = |x: usize, y: usize| data[(y % n * n + x % n) * 4 + 3] as i64;
+            let step = |k: usize, down: bool| -> i64 {
+                (0..n)
+                    .map(|i| match down {
+                        true => alpha(i, k) - alpha(i, k + 1),
+                        false => alpha(k, i) - alpha(k + 1, i),
+                    })
+                    .map(i64::abs)
+                    .sum()
+            };
+            for down in [true, false] {
+                let inside = (0..n - 1).map(|k| step(k, down)).max().unwrap();
+                assert!(step(n - 1, down) <= inside, "a seam, down: {down}");
+            }
+        }
     }
 
     #[test]

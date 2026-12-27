@@ -92,7 +92,8 @@ vertical gradient. Theme `m` (level 5) is a night sky: `pal[112]` is black there
 `pop3_format::theme::Sky` decodes it (theme 0: 640 x 480 raw indices). It is only the fallback: the sky is the theme's
 three pictures of `d3d/` (`theme::SkyPictures`), a backdrop and two cloud layers, drawn and moved as rev/terrain.md "Sky
 (D3D)" says (`sky.rs`, `sky.wesl`: the formula per pixel, not at 31 points). It fades to space when zooming out to the
-planet (`camera::space_fade`) and dims with the fog of war (`fog::SkyDim`). Without an install: a blue gradient of ours.
+planet (`camera::space_fade`) and dims with the fog of war (`fog::SkyDim`). Without an install: a blue gradient of ours and two layers of
+flat-shaded clouds, `assets/sky/` (`tools/generate_clouds.py`).
 
 Ours: the drift stops with the game when it is paused (the original's goes on); the pixels are reckoned from the view's
 centre at 480 lines, so a wide window sees more of the same sky; the row the sky ends on follows the line through two
