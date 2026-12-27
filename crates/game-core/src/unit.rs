@@ -1491,6 +1491,14 @@ impl Unit {
         }
     }
 
+    /// The building `building` is gone: in the open if it was inside, whatever it was doing goes on from there.
+    pub(crate) fn leave_removed(&mut self, building: BuildingId) {
+        if self.inside.is_some_and(|i| i.building == building) {
+            (self.inside, self.planned) = (None, false);
+            self.route.clear();
+        }
+    }
+
     /// Standing by the door of the building `inside`, walks in straight to `to`.
     pub fn enter(&mut self, inside: Inside, to: (u16, u16)) {
         if self.action.can_take_orders() {

@@ -142,14 +142,17 @@ impl GameMap {
             .collect()
     }
 
-    /// Removes the building at `i`: its braves stop working on it.
+    /// Removes the building at `i`: its braves stop working on it, whoever is still inside is in the open.
     /// A prison's prisoner is freed first (`free_prisoners`).
     pub(crate) fn remove_building(&mut self, i: usize) {
         self.free_prisoners(self.buildings[i].id);
         let id = self.buildings.remove(i).id;
-        for u in self.units.iter_mut().filter(|u| u.work == Some(id)) {
-            u.work = None;
-            u.start(Order::Stop);
+        for u in &mut self.units {
+            u.leave_removed(id);
+            if u.work == Some(id) {
+                u.work = None;
+                u.start(Order::Stop);
+            }
         }
     }
 
@@ -239,6 +242,34 @@ mod tests {
             [WorldEvent::Panic { unit: mine }]
         );
         assert!(map.set_fire(hut, Owner::Tribe(TribeId::Red)).is_empty());
+    }
+
+    #[test]
+    fn nobody_stays_inside_a_building_that_is_gone() {
+        let mut map = GameMap::sandbox_walk();
+        map.units.clear();
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            30 * 512,
+            30 * 512,
+            0,
+        ));
+        let b = map.building(hut).unwrap();
+        let (door, middle) = (b.door(), b.centre());
+        let brave = map
+            .spawn(TribeId::Blue, crate::unit::UnitKind::Brave, middle)
+            .id;
+        let u = map.unit_mut(brave).unwrap();
+        u.inside = Some(crate::unit::Inside {
+            building: hut,
+            door,
+        });
+        u.panic((0, 1000));
+        map.burn_down(hut);
+        let u = map.unit(brave).unwrap();
+        assert!(u.inside.is_none());
+        assert!(matches!(u.action, Action::Panicking { .. }), "still runs");
     }
 
     /// The turns (1-based) of a fire on which something happens, and what.
