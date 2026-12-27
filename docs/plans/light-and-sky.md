@@ -30,7 +30,7 @@ and water scroll".
   within 11 degrees of it.
 - [x] 3. Remove the Bevy sun and ambient once nothing uses them. Check the discovery scene (`discovery_building.rs`,
   its own camera), the planet view, and the blueprint and site previews, which may count on them.
-- [x] 4. (outline kept, no grey) The hovered enemy or neutral thing, and any vehicle, drawn flat grey. Today's outline (`hover.rs`) stays
+- [x] 4. (grey for models; people and wood, sprites, keep our outline) The hovered enemy or neutral thing, and any vehicle, drawn flat grey. Today's outline (`hover.rs`) stays
   unless the user prefers otherwise.
 - [x] 5. Shade on the ground under buildings and scenery: fill `CellShading`'s 0-15 value from the objects on each
   cell (the terms are in the spec), recomputed when one is placed, built up or removed. The spec says higher is darker

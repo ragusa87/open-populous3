@@ -680,20 +680,22 @@ the units' current ones, see units.md "Chained orders"), Space
 looks at the shaman. Selected units show a health bar; the cursor shows the count when more than one (see units.md).
 
 ## Hover halo (`hover.rs`)
-The thing under the mouse gets a warm white outline (`Hovered`, picked each frame: a unit first, then a wood pile,
+The thing under the mouse is highlighted (`Hovered`, picked each frame: a unit first, then a wood pile,
 a tree, a totem, a building; a totem when the ground under the cursor is within `TOTEM_MARGIN` of its centre; a
 building anywhere in the box its model covers on screen, footprint up to its model's height, the nearest when several
 overlap (`building_on_screen`): with the low camera the ground under a tower's top lies behind it; a plan by the
 ground under the cursor). A left click on a building uses the hovered one the same way (`building_click`). What can be hovered is a `Hoverable { health }` component put on the views when they are
 spawned, not a rule in the picking: every living unit not already selected (`health`: the player's own also show their health bar),
 wood pieces, trees, totems and every building, any tribe or neutral (the player's plans are hovered too, for their tooltip,
-but have no outline). The reincarnation site gets
-none. Not over the panel, nor while a blueprint is out. While a spell is aimed the halo shows what it would
+but not highlighted). The reincarnation site gets
+none. Not over the panel, nor while a blueprint is out. While a spell is aimed the highlight shows what it would
 land on, and the spell is cast on a hovered building or totem's centre, like a click (`hovered_site`).
-- Sprites (units, wood pieces): a quad 2.5 px larger behind the sprite with `hover_outline.wesl`, which draws only
+- The player's own people and buildings are never highlighted, all the rest is (`stands_out`; rev/camera.md "The hovered
+  object" [exe]), a vehicle of theirs included. An enemy spy passing for one of theirs is not either [ours].
+- 3D models (trees, buildings, totems, vehicles): every face flat grey 200, no texture, light nor distance [exe], by a
+  mesh tag the object shader reads (`object_light::FLAT`). Smoke puffs are left out (`NoOutline`).
+- Sprites (units, wood pieces): a warm white outline [ours: the rule read is the 3D models'], a quad 2.5 px larger behind the sprite with `hover_outline.wesl`, which draws only
   the pixels within 1.5 px outside the sprite's alpha (16 samples), both sides.
-- 3D models (trees, buildings): an inverted hull, each mesh pushed out 0.03 cell along normals averaged per
-  position (no cracks at hard edges), front faces culled. Smoke puffs are left out (`NoOutline`).
 - Outline meshes are made once per source mesh and kept (`OutlineCache`).
 - Dev: `HOVER=unit:3` (a unit's id, or `building` and an id; or `wood`, `tree`, `totem` and an index in its `GameMap`
   list) forces it for a shot.

@@ -177,8 +177,8 @@ Ours, in both modes (`object_light.rs`, `object_light.wesl`): the same rule per 
 on every material that is not `unlit` (the level's two numbers: `GameMap::face_light`). The face's normal comes from its
 drawn points, so our smooth-shaded models look faceted too. Two choices of ours: shades between whole ones are kept
 instead of rounded down, so no band shows across a face; and the darkening is placed from the focus, not from the camera,
-the two being the same at the original's fixed distance. The hovered thing keeps our outline (`hover.rs`) instead of the
-flat grey.
+the two being the same at the original's fixed distance. The hovered model is drawn flat grey 200 as the original's (`object_light::FLAT`,
+`hover::draw_flat`); what picks white instead is not known.
 
 ### Blended faces (flames)
 The 144 faces with flag `0x20` all use tile 92, and only they do: the flame boards of the camp fires (0, 12),

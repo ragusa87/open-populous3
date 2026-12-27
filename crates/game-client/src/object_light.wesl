@@ -2,6 +2,7 @@
 // against a sun fixed in the world, then its depth. `object_light::brightness` is the same rule, tested.
 import bevy_pbr::render::{
     forward_io::{FragmentOutput, VertexOutput},
+    mesh_functions::get_tag,
     mesh_view_bindings::view,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
@@ -15,6 +16,9 @@ const TO_SUN: vec3<f32> = vec3<f32>(0.57735027, 0.57735027, -0.57735027);
 const FULL_SHADE: f32 = 32.0;
 // The original multiplies the colours as shown, not as light.
 const DISPLAY_GAMMA: f32 = 2.2;
+// `object_light::FLAT` and its grey; the original may also use white, what picks it is not known.
+const FLAT: u32 = 1u;
+const FLAT_GREY: f32 = 200.0 / 255.0;
 
 fn brightness(normal: vec3<f32>, depth: f32) -> f32 {
     let lit = light.x + light.y * max(dot(normal, TO_SUN), 0.0);
@@ -35,8 +39,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let across = cross(dpdx(in.world_position.xyz), dpdy(in.world_position.xyz));
     let normal = normalize(across) * select(-1.0, 1.0, dot(across, to_eye) >= 0.0);
     let depth = -(view.view_from_world * vec4<f32>(in.world_position.xyz, 1.0)).z;
-    let grey = pow(brightness(normal, depth), DISPLAY_GAMMA);
+    var shown = colour.rgb * pow(brightness(normal, depth), DISPLAY_GAMMA);
+    if (get_tag(in.instance_index) == FLAT) {
+        shown = vec3<f32>(pow(FLAT_GREY, DISPLAY_GAMMA));
+    }
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(pbr_input, vec4<f32>(colour.rgb * grey, colour.a));
+    out.color = main_pass_post_lighting_processing(pbr_input, vec4<f32>(shown, colour.a));
     return out;
 }

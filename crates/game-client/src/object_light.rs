@@ -5,6 +5,7 @@
 use crate::camera::{CameraRig, GROUND_DISTANCE};
 use crate::world::CurrentMap;
 use bevy::asset::embedded_asset;
+use bevy::mesh::MeshTag;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -17,6 +18,9 @@ pub type ObjectMaterial = ExtendedMaterial<StandardMaterial, ObjectLight>;
 /// How far in front of the original's camera, which always stands `GROUND_DISTANCE` from its focus, objects start to
 /// darken (cells): 3328 units before the focus.
 const DARKENS_BEFORE_FOCUS: f32 = 3328.0 / 256.0;
+/// On a mesh with an `ObjectMaterial`: drawn in one light grey, no texture, light nor distance (rev/camera.md "The hovered
+/// object").
+pub const FLAT: MeshTag = MeshTag::new(1);
 
 #[derive(Asset, AsBindGroup, Reflect, Clone, Copy, Debug, PartialEq)]
 pub struct ObjectLight {
