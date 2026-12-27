@@ -11,11 +11,6 @@ commit that does it; add what you leave undone.
   ([ai.md](ai.md) "Flybys and camera").
 
 ## Land colour
-- [ ] Per-cell object shadow: `game_core::shading::CellShading`'s `ambient_nibble` is hardcoded 0, but in the original
-  it is a dynamic 0-15 shadow (rev/terrain.md "Terrain shading, footprints, sky and water scroll"): building
-  type term 6 (guard post 0; 6 x stage / 3 under construction except medium/large huts) plus a scenery term (trees
-  6, plants 4, wood pile 2, ...), capped 15, only on the object's own footprint cells, recomputed on placement and
-  removal. Wire a real per-cell source in.
 - [ ] The table after `cliff0-X.dat` is `fade0-X.dat` and the 4th attribute the fog explored factor (same section):
   with fog on, unexplored land fades to black with a one-cell soft edge. Our fog shading should match.
 - [ ] Footprints (same section): each footstep leaves 4 marks that lighten the ground (`fade[32 + n]`, n <= 12 per

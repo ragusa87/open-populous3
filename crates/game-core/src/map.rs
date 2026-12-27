@@ -561,7 +561,7 @@ impl GameMap {
         self.refresh_blockers();
     }
 
-    fn with_shading(mut self) -> Self {
+    pub(crate) fn with_shading(mut self) -> Self {
         self.recompute_shading_all();
         self.refresh_blockers();
         self
@@ -611,8 +611,20 @@ impl GameMap {
             .recompute(&self.terrain, &self.ashes, &lava_blend, touched);
     }
 
+    /// The ground's shade follows the objects standing on it (`ground_shade.rs`); where it changed.
+    fn shade_ground(&mut self) -> Vec<DirtyRect> {
+        let standing = crate::ground_shade::Standing::on(self);
+        if standing == self.shading.standing {
+            return Vec::new();
+        }
+        self.shading.standing = standing;
+        let cells = crate::ground_shade::shaded_cells(self);
+        self.shading.set_objects(cells)
+    }
+
     /// The whole map: constructors' own last step (`with_shading`), once their terrain is in its final shape.
     fn recompute_shading_all(&mut self) {
+        self.shade_ground();
         let whole = DirtyRect {
             min: (0, 0),
             max: (self.terrain.size() as i32, self.terrain.size() as i32),
@@ -3076,6 +3088,7 @@ impl GameMap {
         self.tend_bonus();
         self.decay_gone_tribes();
         self.shield_everyone_once_ended();
+        dirty.extend(self.shade_ground());
         self.recompute_shading(&dirty);
         dirty
     }

@@ -1,6 +1,6 @@
 # Light as the original, and a sky of our own
 
-**Status (2026-12-27):** ready, nothing done yet. Next: step 1 of either part.
+**Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Next: Part B, step 1.
 
 ## Context
 - 3D objects are lit by a Bevy sun plus a weak ambient (`camera.rs`, a `DirectionalLight` and `GlobalAmbientLight`): the
@@ -18,20 +18,20 @@ The two parts are independent; either can go first.
 The rules: objects.md "Shading", rev/camera.md "Object face shading", rev/terrain.md "Terrain shading, footprints, sky
 and water scroll".
 
-- [ ] 1. The rule as pure functions with tests: a face's normal to its shade (the level's `shade_start` and
+- [x] 1. The rule as pure functions with tests: a face's normal to its shade (the level's `shade_start` and
   `shade_range`, already parsed by `pop3_format::level`; 28 and 15 for a generated map), the darkening with depth, the
   shade to a colour and its orange glint. The tests are the rows of the two tables in rev/camera.md.
-- [ ] 2. A material for lit 3D objects applying it in a shader, in place of `StandardMaterial`: original and generated
+- [x] 2. A material for lit 3D objects applying it in a shader, in place of `StandardMaterial`: original and generated
   buildings, building sites, trees and scenery, totems, stone heads and vault, vehicles. First list every material
   that is not `unlit`. Models loaded from `.glb` files bring their own `StandardMaterial`, to be swapped once loaded
   (`generated_buildings.rs`, `nature.rs`). Flat per face for the original's models; for ours, whose normals may be
   smooth, compare both on a render. The normal is the one we compute from the face's points, not the file's code:
   within 11 degrees of it.
-- [ ] 3. Remove the Bevy sun and ambient once nothing uses them. Check the discovery scene (`discovery_building.rs`,
+- [x] 3. Remove the Bevy sun and ambient once nothing uses them. Check the discovery scene (`discovery_building.rs`,
   its own camera), the planet view, and the blueprint and site previews, which may count on them.
-- [ ] 4. The hovered enemy or neutral thing, and any vehicle, drawn flat grey. Today's outline (`hover.rs`) stays
+- [x] 4. (outline kept, no grey) The hovered enemy or neutral thing, and any vehicle, drawn flat grey. Today's outline (`hover.rs`) stays
   unless the user prefers otherwise.
-- [ ] 5. Shade on the ground under buildings and scenery: fill `CellShading`'s 0-15 value from the objects on each
+- [x] 5. Shade on the ground under buildings and scenery: fill `CellShading`'s 0-15 value from the objects on each
   cell (the terms are in the spec), recomputed when one is placed, built up or removed. The spec says higher is darker
   while `cell_light` adds it to the light: check on a render that it darkens, in both themes, before trusting the
   sign. It stays derived state: no change to `GameMap::checksum`.

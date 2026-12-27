@@ -429,9 +429,10 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   though an indirect write was not ruled out), so the sun never leaves the flat 147: the day/night cycle reads as
   dormant in the shipped game (rev/terrain.md "Terrain land colour"). How the original maps its sky (backdrop
   scrolling with the camera?) is a separate system, untraced.
-  `cell_light`'s ambient term takes an `ambient_nibble` that is hardcoded 0 here; in the original it is a dynamic
-  0-15 shadow cast by buildings, trees and scenery on or near the cell (its per-object-type weighting untraced), so
-  cells near such objects are lit wrong today. Also untraced: a runtime table read once more after `cliff0-X.dat`,
+  `cell_light`'s ambient term takes the 0-15 shade of the objects standing on the cell (`ground_shade.rs`, rev/terrain.md
+  "Object shadow on a cell"), worked out again when one is placed, built up or removed: 6 under a building (growing while
+  it is built), a tree or a totem, 4 more for a plant on such a cell. Left out: the wood, fires and pillars that would
+  add to it. Guess: every kind of totem counts as the original's scenery types 17-19. Also untraced: a runtime table read once more after `cliff0-X.dat`,
   indexed by the cliff output plus a fourth, unidentified per-corner fixed-point attribute (in the 32-bit path too,
   not 16-bit specific); its role, and whether our shader needs it, are unknown ([todo/terrain.md](../todo/terrain.md)).
   `shading.light`'s own neighbour reads were briefly a 2-real-cell baseline (`height(x, z) - height(x + 2, z)`,

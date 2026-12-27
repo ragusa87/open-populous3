@@ -7,8 +7,9 @@
 //! `Heightmap`/`Ashes`/lava state it is a pure function of.
 
 use crate::ashes::Ashes;
+use crate::ground_shade::Standing;
 use crate::terrain::{DirtyRect, Heightmap};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Three level-global values feeding `light` only, never the bigfade row (terrain-textures.md "bigfade": the row
 /// is height + blend alone).
@@ -108,15 +109,15 @@ fn downhill_of(terrain: &Heightmap, x: i32, z: i32) -> u8 {
 /// The precomputed sunlight-derived brightness byte (rev/terrain.md "Terrain land colour"): raw neighbour
 /// height deltas, the immediately adjacent cell on each axis (not the 8-neighbour slope `blend`/`downhill` use -
 /// a different, coarser original function), dotted against the level's own sun vector, plus an ambient term from
-/// `ambient_nibble` (the `+0xE` low nibble: a placeholder 0 today, see `CellShading::downhill`'s doc).
+/// `object_shade` (the `+0xE` low nibble, `ground_shade.rs`): a higher byte is darker.
 /// `compute_cell_light`'s own raw `x`/`z` are double open-populous's real file-cell coordinate (proven against
 /// `load_level2`'s height-table load loop, not assumed), so its `+2`-in-its-own-units neighbour step is a
 /// one-real-cell step here, not two - reading two real cells over doubles the gradient and over-clamps `light`
 /// on steep terrain (a hard-clamped near-white patch on a level 1 hill, found and corrected 2026-10-20).
-fn cell_light(terrain: &Heightmap, sun: &SunParams, ambient_nibble: u8, x: i32, z: i32) -> u8 {
+fn cell_light(terrain: &Heightmap, sun: &SunParams, object_shade: u8, x: i32, z: i32) -> u8 {
     let dx = terrain.get(x, z) as i32 - terrain.get(x + 1, z) as i32;
     let dz = terrain.get(x, z + 1) as i32 - terrain.get(x, z) as i32;
-    let ambient = (ambient_nibble as i32 + 8) * 16;
+    let ambient = (object_shade as i32 + 8) * 16;
     ((sun.base + dz * sun.z - dx * sun.x) / 350 + ambient).clamp(0, 255) as u8
 }
 
@@ -130,11 +131,15 @@ pub struct CellShading {
     blend: Vec<u8>,
     #[serde(skip)]
     light: Vec<u8>,
-    /// High nibble: downhill compass direction (0 flat, 1-8). Low nibble: the original's own `+0xE` ambient-light
-    /// term, feeding `light` (rev/terrain.md "Terrain land colour") - its own derivation isn't traced,
-    /// kept 0 (a documented placeholder, see `rev/open-questions.md` "Open questions").
+    /// High nibble: downhill compass direction (0 flat, 1-8). Low nibble: the shade of the objects standing there
+    /// (`set_objects`), feeding `light`.
     #[serde(skip)]
     downhill: Vec<u8>,
+    #[serde(skip)]
+    objects: BTreeMap<(i32, i32), u8>,
+    /// What `objects` was worked out from.
+    #[serde(skip)]
+    pub(crate) standing: Standing,
     sun: SunParams,
 }
 
@@ -145,6 +150,8 @@ impl CellShading {
             blend: vec![0; size * size],
             light: vec![0; size * size],
             downhill: vec![0; size * size],
+            objects: BTreeMap::new(),
+            standing: Standing::default(),
             sun,
         }
     }
@@ -170,6 +177,27 @@ impl CellShading {
 
     pub fn downhill_dir(&self, x: i32, z: i32) -> u8 {
         self.downhill[self.index(x, z)] >> 4
+    }
+
+    /// The shade of the objects on the ground (`ground_shade::shaded_cells`) is now `cells`; what `recompute` has to go
+    /// over for it.
+    pub fn set_objects(&mut self, cells: BTreeMap<(i32, i32), u8>) -> Vec<DirtyRect> {
+        let was = std::mem::replace(&mut self.objects, cells);
+        let changed: Vec<(i32, i32)> = was
+            .keys()
+            .chain(self.objects.keys())
+            .copied()
+            .filter(|c| was.get(c) != self.objects.get(c))
+            .collect();
+        for &(x, z) in &changed {
+            let i = self.index(x, z);
+            let shade = self.objects.get(&(x, z)).copied().unwrap_or(0);
+            self.downhill[i] = (self.downhill[i] & 0xF0) | shade;
+        }
+        changed
+            .into_iter()
+            .map(|c| DirtyRect::bounding([c]))
+            .collect()
     }
 
     /// Recomputes `blend`/`light`/`downhill` for every cell touched by `dirty` plus a 2-cell margin (covers
@@ -198,9 +226,9 @@ impl CellShading {
                         .copied()
                         .or_else(|| ashes.darkness((cx, cz)))
                         .unwrap_or_else(|| general_slope_blend(terrain, cx, cz));
-                    let ambient = self.downhill[i] & 0xF;
-                    self.downhill[i] = (downhill_of(terrain, cx, cz) << 4) | ambient;
-                    self.light[i] = cell_light(terrain, &self.sun, ambient, cx, cz);
+                    let shade = self.downhill[i] & 0xF;
+                    self.downhill[i] = (downhill_of(terrain, cx, cz) << 4) | shade;
+                    self.light[i] = cell_light(terrain, &self.sun, shade, cx, cz);
                 }
             }
         }

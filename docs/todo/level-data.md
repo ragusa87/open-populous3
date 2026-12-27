@@ -27,10 +27,6 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   within 12 of the camera focus. The D3D sky textures never dim (only palette entries 112-127 do).
 
 ## Objects
-- [ ] Object shading as the original (objects.md "Shading"): one flat shade per face from its `facs` normal against a
-  sun fixed in the world, the level's `ShadeStart`/`ShadeRange`, the orange specular above 32, the distance falloff
-  from 12.4 cells; no ambient, PBR or shadows. Ours (`camera.rs` `DirectionalLight` + ambient 60, PBR) leaves the side
-  away from the sun almost black. The hovered enemy/neutral thing or vehicle drawn flat grey 200 (or white), unlit.
 - [ ] [spec] Is the sun lighting the objects on the same side of the map as the terrain's? rev/camera.md "Object face
   shading" gives it in a model's own axes, their link to the map's axes not checked. Guess: the same side.
 - [ ] [spec] How dark objects get with distance (rev/camera.md "Object face shading", "Depth darkening": computed from the
