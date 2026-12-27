@@ -606,7 +606,7 @@ impl Joined {
     }
 
     /// The regions a walker on a half cell can go into: its own, or those beside one that is in none.
-    fn from_half(&self, (x, z): (i32, i32)) -> [u16; 4] {
+    fn way_from(&self, (x, z): (i32, i32)) -> [u16; 4] {
         let halves = 2 * self.size;
         match self.half((x, z)) {
             0 => [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| {
@@ -670,7 +670,7 @@ impl SharedRegions {
                 r.gentle.at((to.0 / 2, to.1 / 2))
             };
             r.gentle
-                .from_half(from)
+                .way_from(from)
                 .into_iter()
                 .any(|h| h != 0 && there.contains(&h))
         })
