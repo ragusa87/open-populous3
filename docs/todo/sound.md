@@ -15,6 +15,15 @@ Open work on sound and music. Facts, the id table and how the client plays them:
   the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`), discoveries,
   `noentry`.
 - [ ] The panel's clicks left: page turn.
+
+## Questions (docs/plans/sound-gaps.md)
+- [ ] [spec] Battle cries `0x2D`-`0x30`: what makes an attack group, whose groups are heard, how often one can cry again.
+  Guess: the units given one attack order together, any tribe's, once per order.
+- [ ] [spec] Page turn `0x6D`: on which pages ("game mode 2" is not explained). Guess: the encyclopaedia's pages and the
+  message dialog.
+- [ ] [spec] Site preparation `0x9E`: once at the start, or on each turn of it. Guess: once, as the levelling starts.
+- [ ] [spec] Space ambience `0x21` `0x54`: is its special view the planet view? Guess: yes.
+
 ## Guesses to replace (tagged in code and sound.md "Playback in the client")
 - [ ] Work sounds every `WORK_EVERY` (8) turns instead of on their animation's sync frame: give the sim or the views
   the frame, then play on it (chop and build drop the sound if the animation changes before that frame, eat and

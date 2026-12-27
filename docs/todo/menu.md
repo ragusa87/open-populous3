@@ -19,6 +19,12 @@ undone.
   name, date, picture), which needs its own entry in `menu/nav.rs`; the corner Quit button.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
+- [ ] [spec] Star map, the scene (the rules are known: rev/levels.md "Campaign progress", rev/menus.md): which files it is
+  made from; where the sun, planets and level strip are; how they move, turn and are lit; the camera; hover and click.
+- [ ] [spec] Star map, the rest: what is told of the chosen planet (text numbers), its sounds and music, what plays
+  between choosing a level and its start, and on coming back from one.
+- [ ] Credits page, wrong licence: `pages::CREDITS` (`menu/pages.rs`) gives the spell icons as CC0, but the panel's spell and
+  building icons are LGPL-2.1 (`assets/CREDITS.md`, `icons/`). Check its other lines against that file too.
 - [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
   roll as the end of the campaign (after level 25) is not done.
 - [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,

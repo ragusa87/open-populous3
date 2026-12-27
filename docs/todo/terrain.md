@@ -34,6 +34,8 @@ commit that does it; add what you leave undone.
   flat cloud plane in perspective), turning at half the camera's yaw rate, scrolled by camera pan (one repeat per
   map) plus a slow drift, drawn down to a per-preset screen row with an RGB/alpha gradient. Measured: mode 2 and
   "Sky On" in the default game.
+- [ ] [spec] Sky, the numbers missing for it (same section): the last screen row of the sky for each camera preset; whether
+  both cloud layers slide, turn and drift alike; how they are blended over the backdrop; the `DSky0-X` files' layout.
 
 ## Sea
 - [ ] Re-check the sea ripple and its two colours against the original files with an install (only checked against the

@@ -22,7 +22,11 @@ from the user's own install.
   A fact the docs lack becomes a `[spec]` question in the matching `docs/todo/<slug>.md` backlog file for a spec
   session (`just spec-queue` lists them all), or a guess tagged as such.
 - Facts from the community tools (README "References") yes, their code no.
-- Everything shippable works with `--no-original` (generated or CC0 content, our own texts).
+- Everything shippable works with `--no-original` (our own, generated or openly licensed content, our own texts).
+- Assets may have any licence that lets them ship in an AGPLv3 project and be modified: CC0, CC BY 4.0, CC BY-SA 4.0, MIT,
+  Apache-2.0, LGPL, GPLv3... Not "non-commercial", "no derivatives", "personal use" or no stated licence; in doubt, ask.
+  Every asset has its row in `assets/CREDITS.md`, in the commit that adds it: author, licence, and its source (link) or
+  how it was made (tool, script, AI, what we changed).
 - `docs/specs/assets.md` is the asset inventory: one row per asset family, with its status with the original install
   and with `--no-original` side by side. Update its row in the commit that adds, replaces or removes art, sound or
   texts in either mode (a new original-only visual means a `--no-original` gap: say so in its row and add the
@@ -69,6 +73,13 @@ plan is removed.
 A plan (`docs/plans/<topic>.md`) is the approach and step breakdown for a task too large for one sitting, so the next
 session (any clone, any agent) picks up where the last one left off. It is tracked in git, but it is still working
 material, not documentation: it can be terse, provisional and wrong, and it is removed when its task is done.
+- `docs/plans/README.md` lists every plan and every idea for one, with its stage. The stage is written there only:
+  - **idea**: a few lines in that page, no file yet. Anyone may add one.
+  - **discussed**: being settled with the user; its decisions and open questions noted in that page or in a plan file.
+  - **ready**: the plan file is written and the user agreed to it. Only the user moves a plan to this stage.
+  - **in progress**: a session is implementing it.
+  Implement a plan only once it is **ready**. Change its stage in the commit that causes it, and remove its row when
+  the plan is deleted or archived. A small task needs no plan: it stays a line in `docs/todo/<slug>.md`.
 - Start one before a multi-commit feature or refactor: what changes, in what order, open questions, which
   `docs/specs/*.md` and `docs/todo/<slug>.md` entries it will touch when done. Put a `**Status (date):**` line at
   the top saying what is done and what is next.

@@ -31,6 +31,11 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   sun fixed in the world, the level's `ShadeStart`/`ShadeRange`, the orange specular above 32, the distance falloff
   from 12.4 cells; no ambient, PBR or shadows. Ours (`camera.rs` `DirectionalLight` + ambient 60, PBR) leaves the side
   away from the sun almost black. The hovered enemy/neutral thing or vehicle drawn flat grey 200 (or white), unlit.
+- [ ] [spec] Is the sun lighting the objects on the same side of the map as the terrain's? rev/camera.md "Object face
+  shading" gives it in a model's own axes, their link to the map's axes not checked. Guess: the same side.
+- [ ] [spec] How dark objects get with distance (rev/camera.md "Object face shading", "Depth darkening": computed from the
+  code, never measured): read live, not from a screenshot, the shade and vertex colour of a building's faces at the
+  focus point, nearer and 8 cells beyond, at the default zoom and zoomed out. Guess: the computed table.
 - [ ] Back-face culling of trees, camp fire logs and site stones (objects.md "Records"): check no new see-through gap
   with `just shot`/`just video` at varied `YAW`/`PITCH`/`AERIAL` over each (needs an install).
 

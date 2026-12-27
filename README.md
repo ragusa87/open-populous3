@@ -29,7 +29,7 @@ Right now the game **reads your own legitimately-owned install** of the original
 bundled, never modified) for most of its 3D models, textures, sprites and sounds — there simply
 isn't yet a complete open replacement for all of them.
 
-In parallel, every asset family is also getting an open (CC0 / generated) equivalent, so the project
+In parallel, every asset family is also getting an open equivalent (openly licensed or generated), so the project
 can eventually run and be fully playable **without the original files at all**:
 - `just run-generated` (or `--no-original` / `POP3_NO_ORIGINAL=1`) starts with nothing original read:
   generated terrain, deterministic ground theme, generated objects and reincarnation markers.
@@ -110,7 +110,7 @@ See the [missing-asset inventory](docs/specs/assets.md) and
 ## License
 This project is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE):
 modified versions, including ones only run as a network service, must have their source published too.
-- Bundled art in `assets/` is CC0 (see [assets/CREDITS.md](assets/CREDITS.md)).
+- Bundled art in `assets/` is under open licences, listed per file in [assets/CREDITS.md](assets/CREDITS.md).
 - *Populous: The Beginning* and its files are Bullfrog / Electronic Arts property: they are never shipped
   here, only read from your own install (and `--no-original` runs without them).
 

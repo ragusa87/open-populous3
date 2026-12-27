@@ -83,7 +83,7 @@ Use no other magenta anywhere in the art. Skin, hair, wood, metal and the spy's 
   Rows = the 5 directions in the order above, columns = frames in play order, every cell 64 x 64.
   Example: `assets/units/warrior/walk.png` is 512 x 320 (8 frames x 5 directions).
 - A missing sheet falls back to the generated figure for that kind and pose, so art can arrive one pose at a time.
-- Licence: CC0 preferred (CC-BY 4.0 accepted). List author, licence and source of every sheet in
+- Licence: any that AGENTS.md "Licence and original data" accepts. List author, licence and source of every sheet in
   `assets/CREDITS.md`; for generated art, the tool and model too.
 
 ## Baked atlases (loaded today)
