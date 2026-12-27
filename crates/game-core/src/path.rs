@@ -605,6 +605,17 @@ impl Joined {
         self.of[(z * 2 * self.size + x) as usize]
     }
 
+    /// The regions a walker on a half cell can go into: its own, or those beside one that is in none.
+    fn from_half(&self, (x, z): (i32, i32)) -> [u16; 4] {
+        let halves = 2 * self.size;
+        match self.half((x, z)) {
+            0 => [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| {
+                self.half(((x + dx).rem_euclid(halves), (z + dz).rem_euclid(halves)))
+            }),
+            own => [own; 4],
+        }
+    }
+
     /// The regions of the four halves of `cell`.
     fn at(&self, (x, z): (i32, i32)) -> [u16; 4] {
         let (x, z) = (2 * x.rem_euclid(self.size), 2 * z.rem_euclid(self.size));
@@ -640,6 +651,28 @@ impl SharedRegions {
         self.ask(ground, |r| {
             let there = r.any.half(to);
             there != 0 && r.any.half(from) == there
+        })
+    }
+
+    /// Whether gentle ground leads from one half cell to another, or, not `exact`, to any half of its cell; so that a
+    /// search bound to fail does not look at all of it first.
+    fn gently_joined(
+        &self,
+        ground: &impl Ground,
+        from: (i32, i32),
+        to: (i32, i32),
+        exact: bool,
+    ) -> bool {
+        self.ask(ground, |r| {
+            let there = if exact {
+                [r.gentle.half(to); 4]
+            } else {
+                r.gentle.at((to.0 / 2, to.1 / 2))
+            };
+            r.gentle
+                .from_half(from)
+                .into_iter()
+                .any(|h| h != 0 && there.contains(&h))
         })
     }
 
@@ -844,9 +877,6 @@ fn searched_halves(
     let (start, goal) = (half(from), half(to));
     let cell = |(x, z): (i32, i32)| (x / 2, z / 2);
     let limits = [walkable::WALK_ALT_DIFF2_SHALLOW, walkable::WALK_ALT_DIFF2];
-    let gentle_leads = ground
-        .regions()
-        .is_none_or(|r| r.reach(ground, cell_of(from), cell_of(to)) == Reach::Gentle);
     let spreads = vec![Cell::new(None); (size * size) as usize];
     let spread = |h: (i32, i32)| {
         Cells::<Heightmap>::asked(&spreads[(h.1 * size + h.0) as usize], || {
@@ -866,6 +896,9 @@ fn searched_halves(
         Some(r) => r.halves_joined(ground, start, goal),
         None => spread(goal).is_some_and(|s| s <= walkable::WALK_ALT_DIFF2),
     };
+    let gentle_leads = ground
+        .regions()
+        .is_none_or(|r| r.gently_joined(ground, start, goal, exact));
     limits[!gentle_leads as usize..].iter().find_map(|&limit| {
         let way = fastest(
             size,

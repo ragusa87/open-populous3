@@ -109,6 +109,8 @@ Since then a map of what joins what (`path::Regions`) answers a search without a
 steep cells is searched on half cells (units.md "Pathfinding"). Mean and worst, same turns, before and after that:
 level 8 0.14 / 2.8 -> 0.14 / 17 ms, level 14 0.58 / 6.0 -> 0.50 / 11 ms, level 18 0.61 / 6.2 -> 0.70 / 18 ms.
 
+The search on gentle ground is left out when the regions say it would fail: level 8's 17 ms turn is gone.
+
 A computer shaman whose post is out of reach (`ai_station.rs`) flooded the map for each of its 9 cells every 256 turns:
 74 ms a time on level 24. It and `NAV_CHECK` ask `path::Regions` now; no turn there is over 12 ms.
 
