@@ -6,6 +6,7 @@
 use crate::building::BuildingId;
 use crate::terrain::Heightmap;
 use crate::unit::{SLOPE_FACTOR_RANGE, is_sea, isqrt, slope_factor};
+use crate::walkable;
 use pop3_format::WORLD_UNITS_PER_CELL;
 use std::cell::Cell;
 use std::cmp::Reverse;
@@ -64,7 +65,7 @@ pub enum Mobility {
 impl Mobility {
     pub fn passable(self, terrain: &Heightmap, cell: (i32, i32)) -> bool {
         match self {
-            Mobility::Walk => !is_sea(terrain, cell) && crate::walkable::any_gentle(terrain, cell),
+            Mobility::Walk => !is_sea(terrain, cell) && walkable::any_gentle(terrain, cell),
             Mobility::Sail => is_sea(terrain, cell),
             Mobility::Fly => true,
         }
@@ -107,6 +108,11 @@ pub trait Ground {
     }
     /// The searches that failed lately, if this ground remembers them (`FailedRoutes`).
     fn failed_routes(&self) -> Option<&SharedFailedRoutes> {
+        None
+    }
+
+    /// Which of it walkers can go between, if this ground keeps that (`Regions`).
+    fn regions(&self) -> Option<&SharedRegions> {
         None
     }
 
@@ -321,6 +327,8 @@ pub struct Walled<'a> {
     pub inside: Option<BuildingId>,
     /// The map's failed-route cache, when searches through this ground share it.
     pub failed: Option<&'a SharedFailedRoutes>,
+    /// The map's regions, for whoever is outside every building.
+    pub regions: Option<&'a SharedRegions>,
 }
 
 impl Ground for Walled<'_> {
@@ -334,6 +342,10 @@ impl Ground for Walled<'_> {
 
     fn common(&self) -> bool {
         self.inside.is_none()
+    }
+
+    fn regions(&self) -> Option<&SharedRegions> {
+        self.regions.filter(|_| self.common())
     }
 
     fn walled(&self, cell: (i32, i32)) -> bool {
@@ -409,13 +421,14 @@ fn shared_route(
             here.0 + crate::unit::torus_delta(a.0, b.0),
             here.1 + crate::unit::torus_delta(a.1, b.1),
         );
-        leg_is_clear(ground, mob, here, there)
+        leg_is_walkable(ground, mob, here, there)
     };
     let last = points.len().checked_sub(2).map_or(from, |k| points[k]);
     (clear(from, points[0]) && clear(last, to)).then_some(points)
 }
 
-/// `route`, searched anew.
+/// `route`, searched anew: over whole cells; for walkers, when a step of that way is on ground too steep to set foot on
+/// (a cell only needs one gentle half to count), over half cells.
 fn search_route(
     ground: &impl Ground,
     mob: Mobility,
@@ -424,99 +437,191 @@ fn search_route(
     straighten: bool,
 ) -> Option<Vec<(u16, u16)>> {
     let (cells, gentle) = searched_cells(ground, mob, cell_of(from), cell_of(to))?;
-    let size = ground.terrain().size() as i32;
-    let step = |a: i32, b: i32| (b - a + size / 2).rem_euclid(size) - size / 2;
-    // Unwrapped coordinates with the time to reach them: the start, every cell centre one step at
-    // a time, then the target in the last cell. Legs between consecutive points are passable.
-    let start = (from.0 as i32, from.1 as i32);
-    let mut cell = (start.0.div_euclid(CELL), start.1.div_euclid(CELL));
-    let mut points = vec![(start, 0), (centre(cell), 0)];
-    for w in cells.windows(2) {
-        cell = (
-            cell.0 + step(w[0].0.0, w[1].0.0),
-            cell.1 + step(w[0].0.1, w[1].0.1),
-        );
-        points.push((centre(cell), w[1].1));
-    }
-    let end = (
-        cell.0 * CELL + to.0 as i32 % CELL,
-        cell.1 * CELL + to.1 as i32 % CELL,
-    );
-    points.push((end, points[points.len() - 1].1));
-    points.dedup_by_key(|p| p.0);
-    let points = if straighten && gentle {
-        straighten_legs(&Gentle(ground), mob, &points)
-    } else if straighten {
-        straighten_legs(ground, mob, &points)
+    let end = (to.0 as i32, to.1 as i32);
+    let points = points_through(ground, from, &cells, CELL, Some(end));
+    let legs = joined_legs(ground, mob, &points, gentle, straighten);
+    let sure = mob != Mobility::Walk
+        || legs
+            .windows(2)
+            .all(|w| footing_is_clear(ground.terrain(), w[0], w[1]));
+    let legs = if sure {
+        legs
     } else {
-        points.into_iter().map(|p| p.0).collect()
+        let Some((halves, gentle, exact)) = searched_halves(ground, from, to) else {
+            if let Some(c) = ground.failed_routes() {
+                c.get().remember(mob, cell_of(from), cell_of(to));
+            }
+            return None;
+        };
+        let points = points_through(ground, from, &halves, CELL / 2, exact.then_some(end));
+        joined_legs(ground, mob, &points, gentle, straighten)
     };
     Some(
-        points
-            .into_iter()
+        legs.into_iter()
             .skip(1)
             .map(|(x, z)| (x as u16, z as u16))
             .collect(),
     )
 }
 
-/// Which cells walkers can go between on one ground: two cells have the same region when a route joins them.
+/// Unwrapped coordinates with the time to reach them: the start, the centre of every square of the way (`side` wide)
+/// one step at a time, then the target `end` in the last one, if it is to be reached exactly.
+fn points_through(
+    ground: &impl Ground,
+    from: (u16, u16),
+    squares: &[((i32, i32), u32)],
+    side: i32,
+    end: Option<(i32, i32)>,
+) -> TimedCells {
+    let size = ground.terrain().size() as i32 * CELL / side;
+    let step = |a: i32, b: i32| (b - a + size / 2).rem_euclid(size) - size / 2;
+    let centre = |(x, z): (i32, i32)| (x * side + side / 2, z * side + side / 2);
+    let start = (from.0 as i32, from.1 as i32);
+    let mut at = (start.0 / side, start.1 / side);
+    let mut points = vec![(start, 0), (centre(at), 0)];
+    for w in squares.windows(2) {
+        at = (
+            at.0 + step(w[0].0.0, w[1].0.0),
+            at.1 + step(w[0].0.1, w[1].0.1),
+        );
+        points.push((centre(at), w[1].1));
+    }
+    if let Some(end) = end {
+        let end = (at.0 * side + end.0 % side, at.1 * side + end.1 % side);
+        points.push((end, points[points.len() - 1].1));
+    }
+    points.dedup_by_key(|p| p.0);
+    points
+}
+
+/// The points of a route: straight legs over gentle ground when the way keeps to it, or every point.
+fn joined_legs(
+    ground: &impl Ground,
+    mob: Mobility,
+    points: &[((i32, i32), u32)],
+    gentle: bool,
+    straighten: bool,
+) -> Vec<(i32, i32)> {
+    match (straighten, gentle) {
+        (true, true) => straighten_legs(&Gentle(ground), mob, points),
+        (true, false) => straighten_legs(ground, mob, points),
+        (false, _) => points.iter().map(|p| p.0).collect(),
+    }
+}
+
+/// Which half cells walkers can go between on one ground: two have the same region when a route joins them.
 #[derive(Debug)]
 struct Regions {
     /// The ground they were worked out on (`Ground::revision`).
     ground: (u32, u32),
+    /// Over gentle ground only, and over any one can stand on.
+    gentle: Joined,
+    any: Joined,
+}
+
+/// Each half cell's region, from 1; 0 where nobody can stand.
+#[derive(Debug)]
+struct Joined {
+    /// Cells per side.
     size: i32,
-    /// Each cell's region, from 1; 0 for a cell nobody can stand on.
     of: Vec<u16>,
+}
+
+/// How a walker gets from one cell to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// All the way over gentle ground (`WALK_ALT_DIFF2_SHALLOW`).
+    Gentle,
+    Steep,
+    None,
 }
 
 impl Regions {
     fn new(ground: &impl Ground) -> Self {
         let size = ground.terrain().size() as i32;
-        let cells = Cells::new(ground, Mobility::Walk);
-        let mut of = vec![0; (size * size) as usize];
-        let mut last = 0;
-        let mut open = Vec::new();
-        for start in 0..size * size {
-            let start = (start % size, start / size);
-            if of[cells.index(start)] != 0 || !cells.passable(start) {
-                continue;
-            }
-            last += 1;
-            of[cells.index(start)] = last;
-            open.push(start);
-            while let Some(cell) = open.pop() {
-                for (next, _) in steps(cell, size, |c| cells.passable(c)) {
-                    let i = cells.index(next);
-                    if of[i] == 0 {
-                        of[i] = last;
-                        open.push(next);
-                    }
+        let halves = 2 * size;
+        let mut spreads = vec![u16::MAX; (halves * halves) as usize];
+        for cell in (0..size * size).map(|i| (i % size, i / size)) {
+            let low = || ground.terrain().get(cell.0, cell.1) == crate::terrain::SEA_LEVEL;
+            if !(low() && is_sea(ground.terrain(), cell))
+                && !ground.walled(cell)
+                && ground.blocked(cell).is_none()
+            {
+                for ((x, z), spread) in walkable::half_cells(ground.terrain(), cell) {
+                    spreads[(z * halves + x) as usize] = spread;
                 }
             }
         }
         Regions {
             ground: ground.revision(),
-            size,
-            of,
+            gentle: Joined::new(size, &spreads, walkable::WALK_ALT_DIFF2_SHALLOW),
+            any: Joined::new(size, &spreads, walkable::WALK_ALT_DIFF2),
         }
     }
 
-    fn at(&self, (x, z): (i32, i32)) -> u16 {
-        self.of[(z.rem_euclid(self.size) * self.size + x.rem_euclid(self.size)) as usize]
+    fn reach(&self, from: (i32, i32), to: (i32, i32)) -> Reach {
+        match (self.gentle.joined(from, to), self.any.joined(from, to)) {
+            (true, _) => Reach::Gentle,
+            (_, true) => Reach::Steep,
+            _ => Reach::None,
+        }
+    }
+}
+
+impl Joined {
+    fn new(size: i32, spreads: &[u16], limit: u16) -> Self {
+        let halves = 2 * size;
+        let mut of = vec![0; spreads.len()];
+        let mut last = 0;
+        let mut open = Vec::new();
+        for start in 0..of.len() {
+            if of[start] != 0 || spreads[start] > limit {
+                continue;
+            }
+            last += 1;
+            of[start] = last;
+            open.push(start as i32);
+            while let Some(i) = open.pop() {
+                let (x, z) = (i % halves, i / halves);
+                for next in [
+                    z * halves + (x + 1) % halves,
+                    z * halves + (x + halves - 1) % halves,
+                    (z + 1) % halves * halves + x,
+                    (z + halves - 1) % halves * halves + x,
+                ] {
+                    let n = next as usize;
+                    if of[n] == 0 && spreads[n] <= limit {
+                        of[n] = last;
+                        open.push(next);
+                    }
+                }
+            }
+        }
+        Joined { size, of }
+    }
+
+    /// The region of one half cell.
+    fn half(&self, (x, z): (i32, i32)) -> u16 {
+        self.of[(z * 2 * self.size + x) as usize]
+    }
+
+    /// The regions of the four halves of `cell`.
+    fn at(&self, (x, z): (i32, i32)) -> [u16; 4] {
+        let (x, z) = (2 * x.rem_euclid(self.size), 2 * z.rem_euclid(self.size));
+        [(0, 0), (1, 0), (0, 1), (1, 1)]
+            .map(|(dx, dz)| self.of[((z + dz) * 2 * self.size + x + dx) as usize])
     }
 
     /// Whether a walker gets from cell `from` to cell `to`; one standing where nobody can (ground raised under him)
     /// steps off to any cell beside him.
     fn joined(&self, from: (i32, i32), to: (i32, i32)) -> bool {
         let there = self.at(to);
-        let here = |cell| self.at(cell) == there;
-        there != 0
-            && (here(from)
-                || self.at(from) == 0
-                    && NEIGHBOURS
-                        .iter()
-                        .any(|&(dx, dz)| here((from.0 + dx, from.1 + dz))))
+        let here = |cell| self.at(cell).iter().any(|r| *r != 0 && there.contains(r));
+        here(from)
+            || self.at(from) == [0; 4]
+                && NEIGHBOURS
+                    .iter()
+                    .any(|&(dx, dz)| here((from.0 + dx, from.1 + dz)))
     }
 }
 
@@ -525,16 +630,30 @@ impl Regions {
 pub struct SharedRegions(Mutex<Option<Regions>>);
 
 impl SharedRegions {
-    /// Whether a walker gets from cell `from` to cell `to` over `ground`.
-    pub fn joined(&self, ground: &impl Ground, from: (i32, i32), to: (i32, i32)) -> bool {
+    /// How a walker gets from cell `from` to cell `to` over `ground`.
+    pub fn reach(&self, ground: &impl Ground, from: (i32, i32), to: (i32, i32)) -> Reach {
+        self.ask(ground, |r| r.reach(from, to))
+    }
+
+    /// Whether a walker gets from one half cell to another over `ground`.
+    fn halves_joined(&self, ground: &impl Ground, from: (i32, i32), to: (i32, i32)) -> bool {
+        self.ask(ground, |r| {
+            let there = r.any.half(to);
+            there != 0 && r.any.half(from) == there
+        })
+    }
+
+    fn ask<T>(&self, ground: &impl Ground, answer: impl FnOnce(&Regions) -> T) -> T {
         let mut kept = self
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if kept.as_ref().is_none_or(|r| r.ground != ground.revision()) {
-            *kept = Some(Regions::new(ground));
-        }
-        kept.as_ref().is_some_and(|r| r.joined(from, to))
+        let now = ground.revision();
+        let regions = match kept.take() {
+            Some(r) if r.ground == now => r,
+            _ => Regions::new(ground),
+        };
+        answer(kept.insert(regions))
     }
 }
 
@@ -582,10 +701,19 @@ fn searched_cells(
     if cache.is_some_and(|c| c.get().failed(mob, from, to)) {
         return None;
     }
-    let found = (mob == Mobility::Walk)
-        .then(|| search(&Gentle(ground), mob, from, to).map(|c| (c, true)))
-        .flatten()
-        .or_else(|| search(ground, mob, from, to).map(|c| (c, false)));
+    let reach = ground
+        .regions()
+        .filter(|_| mob == Mobility::Walk)
+        .map(|r| r.reach(ground, from, to));
+    let gentle = || search(&Gentle(ground), mob, from, to).map(|c| (c, true));
+    let any = || search(ground, mob, from, to).map(|c| (c, false));
+    let found = match reach {
+        Some(Reach::Gentle) => gentle().or_else(any),
+        Some(Reach::Steep) => any(),
+        Some(Reach::None) => None,
+        None if mob == Mobility::Walk => gentle().or_else(any),
+        None => any(),
+    };
     if found.is_none()
         && let Some(c) = cache
     {
@@ -624,11 +752,7 @@ impl<G: Ground> Ground for Gentle<'_, G> {
     fn passable(&self, mob: Mobility, cell: (i32, i32)) -> bool {
         self.0.passable(mob, cell)
             && (mob != Mobility::Walk
-                || crate::walkable::any_within(
-                    self.terrain(),
-                    cell,
-                    crate::walkable::WALK_ALT_DIFF2_SHALLOW,
-                ))
+                || walkable::any_within(self.terrain(), cell, walkable::WALK_ALT_DIFF2_SHALLOW))
     }
 }
 
@@ -687,33 +811,119 @@ fn search(
     mob: Mobility,
     from: (i32, i32),
     to: (i32, i32),
-) -> Option<Vec<((i32, i32), u32)>> {
+) -> Option<TimedCells> {
     let size = ground.terrain().size() as i32;
     let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
     let (from, to) = (wrap(from), wrap(to));
     let cells = Cells::new(ground, mob);
-    let ok = |c: (i32, i32)| cells.passable(c);
-    if !ok(to) {
+    if !cells.passable(to) {
         return None;
     }
+    fastest(
+        size,
+        from,
+        to,
+        |c| c == to,
+        |c| cells.passable(c),
+        SURE_GUESS,
+        |a, b, flat| step_time(mob, cells.height(b) - cells.height(a), flat),
+    )
+}
+
+/// The way on foot over half cells (the original's own grid, rev/people.md "Route planning and following"): gentle ones
+/// if they lead there, any one can stand on otherwise; whether it is gentle, and whether it ends in `to`'s own half (else,
+/// that one being out of reach, in another of its cell).
+fn searched_halves(
+    ground: &impl Ground,
+    from: (u16, u16),
+    to: (u16, u16),
+) -> Option<(TimedCells, bool, bool)> {
+    let terrain = ground.terrain();
+    let size = 2 * terrain.size() as i32;
+    let half = |p: (u16, u16)| (p.0 as i32 / (CELL / 2), p.1 as i32 / (CELL / 2));
+    let (start, goal) = (half(from), half(to));
+    let cell = |(x, z): (i32, i32)| (x / 2, z / 2);
+    let limits = [walkable::WALK_ALT_DIFF2_SHALLOW, walkable::WALK_ALT_DIFF2];
+    let gentle_leads = ground
+        .regions()
+        .is_none_or(|r| r.reach(ground, cell_of(from), cell_of(to)) == Reach::Gentle);
+    let spreads = vec![Cell::new(None); (size * size) as usize];
+    let spread = |h: (i32, i32)| {
+        Cells::<Heightmap>::asked(&spreads[(h.1 * size + h.0) as usize], || {
+            ground
+                .passable(Mobility::Walk, cell(h))
+                .then(|| walkable::half_spread(terrain, h))
+        })
+    };
+    let heights = vec![Cell::new(None); spreads.len()];
+    let height = |(x, z): (i32, i32)| {
+        Cells::<Heightmap>::asked(&heights[(z * size + x) as usize], || {
+            let at = |c: i32| (c * CELL / 2 + CELL / 4) as u32;
+            terrain.height_at(at(x), at(z), CELL as u32)
+        })
+    };
+    let exact = match ground.regions() {
+        Some(r) => r.halves_joined(ground, start, goal),
+        None => spread(goal).is_some_and(|s| s <= walkable::WALK_ALT_DIFF2),
+    };
+    limits[!gentle_leads as usize..].iter().find_map(|&limit| {
+        let way = fastest(
+            size,
+            start,
+            goal,
+            |h| {
+                if exact {
+                    h == goal
+                } else {
+                    cell(h) == cell(goal)
+                }
+            },
+            |h| spread(h).is_some_and(|s| s <= limit),
+            FLAT_GUESS,
+            |a, b, flat| step_time(Mobility::Walk, 2 * (height(b) - height(a)), flat) / 2,
+        )?;
+        Some((way, limit == limits[0], exact))
+    })
+}
+
+/// What is left of a way, guessed: never more than the real time, as if all downhill at the top speed, so the way found
+/// is the fastest; or as on flat ground, which looks at far fewer squares for a way that may be a little slower (256ths).
+const SURE_GUESS: u32 = 256 * 256 / SLOPE_FACTOR_RANGE.1 as u32;
+const FLAT_GUESS: u32 = 256;
+
+/// A* over a wrapping grid of `size` squares a side, from `from` to the first square `arrived` accepts, `towards`
+/// guiding it (`guess`); `time` takes a step's two squares and what it costs on flat ground.
+fn fastest(
+    size: i32,
+    from: (i32, i32),
+    towards: (i32, i32),
+    arrived: impl Fn((i32, i32)) -> bool,
+    ok: impl Fn((i32, i32)) -> bool,
+    guess: u32,
+    time: impl Fn((i32, i32), (i32, i32), u32) -> u32,
+) -> Option<TimedCells> {
     let index = |(x, z): (i32, i32)| (z * size + x) as usize;
+    let per_square = time(from, from, STRAIGHT);
     let heuristic = |(x, z): (i32, i32)| {
         let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) as u32;
-        let (dx, dz) = (d(x, to.0), d(z, to.1));
-        // Never more than the real time: as if all downhill at the top speed.
-        (STRAIGHT * dx.max(dz) + (DIAGONAL - STRAIGHT) * dx.min(dz)) * 256
-            / SLOPE_FACTOR_RANGE.1 as u32
+        let (dx, dz) = (d(x, towards.0), d(z, towards.1));
+        (STRAIGHT * dx.max(dz) + (DIAGONAL - STRAIGHT) * dx.min(dz)) * per_square / STRAIGHT * guess
+            / 256
     };
     let n = (size * size) as usize;
     let mut cost = vec![u32::MAX; n];
     let mut came_from = vec![usize::MAX; n];
+    let mut done = vec![false; n];
     let mut open = BinaryHeap::new();
     cost[index(from)] = 0;
     open.push(Reverse((heuristic(from), index(from))));
     while let Some(Reverse((_, i))) = open.pop() {
-        let cell = ((i as i32) % size, (i as i32) / size);
-        if cell == to {
-            let mut path = vec![(to, cost[i])];
+        if std::mem::replace(&mut done[i], true) {
+            continue;
+        }
+        let square = ((i as i32) % size, (i as i32) / size);
+        if arrived(square) {
+            let mut path = vec![(square, cost[i])];
             let mut i = i;
             while came_from[i] != usize::MAX {
                 i = came_from[i];
@@ -722,15 +932,10 @@ fn search(
             path.reverse();
             return Some(path);
         }
-        for (next, diagonal) in steps(cell, size, ok) {
-            let c = cost[i]
-                + step_time(
-                    mob,
-                    cells.height(next) - cells.height(cell),
-                    if diagonal { DIAGONAL } else { STRAIGHT },
-                );
+        for (next, diagonal) in steps(square, size, &ok) {
+            let c = cost[i] + time(square, next, if diagonal { DIAGONAL } else { STRAIGHT });
             let j = index(next);
-            if c < cost[j] {
+            if c < cost[j] && !done[j] {
                 cost[j] = c;
                 came_from[j] = i;
                 open.push(Reverse((c + heuristic(next), j)));
@@ -874,7 +1079,7 @@ fn straighten_legs(
     while at + 1 < points.len() {
         let mut next = at + 1;
         while next + 1 < points.len()
-            && leg_is_clear(ground, mob, points[at].0, points[next + 1].0)
+            && leg_is_walkable(ground, mob, points[at].0, points[next + 1].0)
             && no_slower(&points[at], &points[next + 1])
         {
             next += 1;
@@ -883,6 +1088,28 @@ fn straighten_legs(
         at = next;
     }
     out
+}
+
+/// A straight leg `mob` can go along: over cells it can cross (`leg_is_clear`), and for walkers over no ground too
+/// steep to set foot on.
+pub fn leg_is_walkable(ground: &impl Ground, mob: Mobility, a: (i32, i32), b: (i32, i32)) -> bool {
+    leg_is_clear(ground, mob, a, b)
+        && (mob != Mobility::Walk || footing_is_clear(ground.terrain(), a, b))
+}
+
+/// Whether a walker going straight from `a` to `b` (unwrapped world units) sets foot on no half cell too steep to stand
+/// on after the one it starts in, looked at every `LEG_SAMPLE`.
+fn footing_is_clear(terrain: &Heightmap, a: (i32, i32), b: (i32, i32)) -> bool {
+    let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+    let n = (dx.abs().max(dz.abs()) / LEG_SAMPLE).max(1);
+    let at = |k: i32| ((a.0 + dx * k / n) as u16, (a.1 + dz * k / n) as u16);
+    let mut on = walkable::Quarter::at(at(0));
+    (1..=n).map(at).all(|p| {
+        let next = walkable::Quarter::at(p);
+        let same = next == on;
+        on = next;
+        same || !walkable::steep_at(terrain, p)
+    })
 }
 
 /// Every cell a straight leg touches after its first is passable (where it passes exactly
@@ -936,14 +1163,18 @@ fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
     (x as i32 / CELL, z as i32 / CELL)
 }
 
-fn centre((cx, cz): (i32, i32)) -> (i32, i32) {
-    (cx * CELL + CELL / 2, cz * CELL + CELL / 2)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::unit::torus_delta;
+
+    fn joined(r: &SharedRegions, t: &Heightmap, from: (i32, i32), to: (i32, i32)) -> bool {
+        r.reach(t, from, to) != Reach::None
+    }
+
+    fn centre((cx, cz): (i32, i32)) -> (i32, i32) {
+        (cx * CELL + CELL / 2, cz * CELL + CELL / 2)
+    }
 
     fn offset(a: (u16, u16), b: (u16, u16)) -> (i32, i32) {
         (torus_delta(a.0, b.0), torus_delta(a.1, b.1))
@@ -1027,6 +1258,7 @@ mod tests {
                 blockers: &blockers,
                 inside: None,
                 failed: Some(&failed),
+                regions: None,
             };
             route(&g, Mobility::Walk, at((10, 10)), at((30, 10)), true).is_some()
         };
@@ -1190,7 +1422,7 @@ mod tests {
     #[test]
     fn cliffs_block_walkers_not_slopes() {
         let mut t = map(&["", "", "  ^^^^", "  ^^^^", "  ^^^^"]);
-        let cliff = |t: &Heightmap, cell| !crate::walkable::any_gentle(t, cell);
+        let cliff = |t: &Heightmap, cell| !walkable::any_gentle(t, cell);
         assert!(
             cliff(&t, (1, 3)) && !cliff(&t, (3, 3)),
             "the ring around the plateau (400 up), not its top"
@@ -1210,11 +1442,7 @@ mod tests {
         );
         for x in 10..20 {
             for z in 0..128 {
-                t.set(
-                    x,
-                    z,
-                    100 + (x as u16 - 10) * crate::walkable::WALK_ALT_DIFF2 / 4,
-                );
+                t.set(x, z, 100 + (x as u16 - 10) * walkable::WALK_ALT_DIFF2 / 4);
             }
         }
         assert!(
@@ -1393,6 +1621,70 @@ mod tests {
         );
     }
 
+    /// Rough ground, full of cells only partly gentle enough to stand on.
+    fn crags(seed: u32) -> Heightmap {
+        let mut rng = crate::map::Lcg(seed);
+        let mut t = Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                t.set(x, z, 100 + (rng.next_u32() % 620) as u16);
+            }
+        }
+        t
+    }
+
+    #[test]
+    fn whoever_has_a_route_over_crags_gets_there() {
+        let (mut arrived, mut none) = (0, 0);
+        for seed in 1..40u32 {
+            let t = crags(seed);
+            let regions = SharedRegions::default();
+            let mut rng = crate::map::Lcg(seed + 1000);
+            let mut free = || loop {
+                let mut at = || (20 * 512 + rng.next_u32() % (12 * 512)) as u16;
+                let p = (at(), at());
+                if !walkable::steep_at(&t, p) {
+                    return p;
+                }
+            };
+            let (from, to) = (free(), free());
+            let found = route(&t, Mobility::Walk, from, to, true).is_some();
+            assert!(
+                !found || joined(&regions, &t, cell_of(from), cell_of(to)),
+                "seed {seed}: a route between two regions"
+            );
+            if !found {
+                none += 1;
+                continue;
+            }
+            let mut u = crate::unit::Unit::new(
+                crate::id::Id::from_raw(1),
+                crate::tribes::TribeId::Blue,
+                crate::unit::UnitKind::Brave,
+                from,
+            );
+            u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
+            for k in 0..3000 {
+                u.tick(crate::time::Tick::from_wire(k), &t, None);
+                if u.action == crate::unit::Action::Idle {
+                    break;
+                }
+            }
+            assert!(
+                u.action == crate::unit::Action::Idle
+                    && crate::unit::arrived_near((u.x, u.z), to, u.kind),
+                "seed {seed}: {:?} at {:?}",
+                u.action,
+                (u.x, u.z)
+            );
+            arrived += 1;
+        }
+        assert!(
+            arrived >= 10 && none >= 3,
+            "{arrived} arrived, {none} cut off"
+        );
+    }
+
     #[test]
     fn regions_join_just_the_cells_a_route_joins() {
         let mut t = map(&[
@@ -1407,20 +1699,20 @@ mod tests {
         for from in cells {
             for to in cells {
                 assert_eq!(
-                    regions.joined(&t, from, to),
+                    regions.reach(&t, from, to) != Reach::None,
                     cell_path(&t, Mobility::Walk, from, to).is_some(),
                     "{from:?} to {to:?}"
                 );
             }
         }
-        assert!(!regions.joined(&t, (0, 0), (4, 2)));
+        assert!(!joined(&regions, &t, (0, 0), (4, 2)));
         for z in 0..3 {
             for x in 4..6 {
                 t.set(x, z, 100);
             }
         }
         assert!(
-            regions.joined(&t, (0, 0), (4, 2)),
+            joined(&regions, &t, (0, 0), (4, 2)),
             "a bridge: worked out again"
         );
     }
@@ -1473,6 +1765,7 @@ mod tests {
             blockers: &blockers,
             inside,
             failed: Some(&failed),
+            regions: None,
         };
         let at = |x: i32, z: i32, d: i32| ((x * 512 + 256 + d) as u16, (z * 512 + 256 + d) as u16);
         let first = route(

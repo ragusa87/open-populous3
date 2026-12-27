@@ -1040,6 +1040,7 @@ impl GameMap {
             blockers: &self.blockers,
             inside: None,
             failed: None,
+            regions: None,
         };
         if crate::path::Ground::passable(&ground, v.kind.mobility(), cell) {
             let v = self.vehicles.get_mut(id).unwrap();

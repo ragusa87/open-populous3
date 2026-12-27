@@ -3273,7 +3273,7 @@ impl Unit {
                 here.0 + torus_delta(self.x, after.0),
                 here.1 + torus_delta(self.z, after.1),
             );
-            path::leg_is_clear(ground, self.mobility(), here, there)
+            path::leg_is_walkable(ground, self.mobility(), here, there)
         }
     }
 
@@ -4073,6 +4073,7 @@ mod tests {
             blockers: &blockers,
             inside: Some(own),
             failed: None,
+            regions: None,
         };
         assert!(
             !u.may_step((u.x, u.z), (11 * 512 + 20, 11 * 512 + 80), &ground),

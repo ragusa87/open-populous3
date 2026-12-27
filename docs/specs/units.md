@@ -523,6 +523,12 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   shared records): same goal cell, start cell the same or next to it, each ending at its own place; kept 16 turns on
   unchanged ground, 32 of them, and taken only when its first and last legs are clear for the newcomer [ours: the
   original shares any route still walked, unchecked]. Vehicles and the angel's look-ahead keep no cache.
+- Half cells: a cell counts as walkable with one gentle quarter, but a step onto a steep quarter is refused. So a found
+  route is checked where feet land (`path::footing_is_clear`), and when it crosses a steep quarter the way is searched
+  again on half cells, the original's own grid (`path::searched_halves`; before, whole groups shuffled for good on a
+  hillside of level 8). What joins what is known beforehand (`path::Regions`, half cells joined over gentle ground, and
+  over any; worked out again when the ground changes), so a walker outside a building with no way fails without
+  searching.
 - The start cell may be impassable (ground raised into a cliff under her): she can step off it.
 - A vault of knowledge's footprint is an ordinary rectangle, no pyramid-specific pathing.
 - Stuck walkers: `Unit::stuck_watch` strands a walker or in-the-open attacker that makes no headway (the `Stranded` row); guards

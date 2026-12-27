@@ -105,6 +105,10 @@ first (level start):
 | 18 | 0.86 ms, 21 ms | 0.65 ms, 5.7 ms |
 | 22 | 0.15 ms, 1.7 ms | 0.15 ms, 1.9 ms |
 
+Since then a map of what joins what (`path::Regions`) answers a search without a way at once, and a way over partly
+steep cells is searched on half cells (units.md "Pathfinding"). Mean and worst, same turns, before and after that:
+level 8 0.14 / 2.8 -> 0.14 / 17 ms, level 14 0.58 / 6.0 -> 0.50 / 11 ms, level 18 0.61 / 6.2 -> 0.70 / 18 ms.
+
 ## Known costly patterns (open)
 - The 129 x 129 terrain mesh is rebuilt on every camera move (`world::rebuild_terrain`).
 - Every unit view carries 7 marker slots and a health bar, hidden most of the time.

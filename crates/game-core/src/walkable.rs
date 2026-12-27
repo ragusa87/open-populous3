@@ -126,6 +126,23 @@ fn spread(c: &Corners, quarter: Quarter) -> u16 {
     }
 }
 
+/// The four quarters of `cell`, by their place on the map's half-cell grid, each with its spread.
+pub fn half_cells(terrain: &Heightmap, (x, z): (i32, i32)) -> [((i32, i32), u16); 4] {
+    let corners = Corners::of(terrain, (x, z));
+    [
+        ((0, 0), Quarter::NorthWest),
+        ((1, 0), Quarter::NorthEast),
+        ((0, 1), Quarter::SouthWest),
+        ((1, 1), Quarter::SouthEast),
+    ]
+    .map(|((dx, dz), q)| ((2 * x + dx, 2 * z + dz), spread(&corners, q)))
+}
+
+/// The spread of the half cell `(x, z)` of the map's half-cell grid.
+pub fn half_spread(terrain: &Heightmap, (x, z): (i32, i32)) -> u16 {
+    half_cells(terrain, (x / 2, z / 2))[(z % 2 * 2 + x % 2) as usize].1
+}
+
 /// Whether `quarter` of a cell with `corners` is too steep to stand on.
 pub fn steep(corners: &Corners, quarter: Quarter) -> bool {
     spread(corners, quarter) > WALK_ALT_DIFF2

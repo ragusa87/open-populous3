@@ -2932,6 +2932,7 @@ impl GameMap {
                 blockers: &self.blockers,
                 inside,
                 failed: Some(&self.failed_routes),
+                regions: Some(&self.regions),
             };
             let before = (unit.x, unit.z);
             let event = unit.tick(now, &ground, site);
@@ -4039,6 +4040,7 @@ impl GameMap {
             blockers: &self.blockers,
             inside: None,
             failed: Some(&self.failed_routes),
+            regions: Some(&self.regions),
         }
     }
 
@@ -4046,7 +4048,7 @@ impl GameMap {
     pub fn on_foot_to(&self, from: &Unit, to: (u16, u16)) -> bool {
         let at = from.inside.map_or((from.x, from.z), |i| i.door);
         let cell = |p: (u16, u16)| ((p.0 as u32 / 512) as i32, (p.1 as u32 / 512) as i32);
-        self.regions.joined(&self.ground(), cell(at), cell(to))
+        self.regions.reach(&self.ground(), cell(at), cell(to)) != crate::path::Reach::None
     }
 
     /// Whether world point `p` is in a building's walls: nobody outside can get there.

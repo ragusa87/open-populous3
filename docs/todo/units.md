@@ -45,6 +45,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Check a unit up a drum tower against a capture of the original (`PERCH_PULL` 0.55 cell: the near half of the
   parapet should cover its lower body, only the head and shoulders showing; rev/camera.md "Draw order: faces and
   sprites, and a person up a tower").
+- [ ] Level 10, about turn 1150: braves panicking stay marked inside a building that is gone (`Unit::inside`).
 - [ ] Unit views are indexed by position and rebuilt whenever a unit leaves the map: key them by unit id.
 - [ ] The shaman's climbing spirit pose (VSTART 45; she gets `Dead`, not `Spirit`, today); re-examine `DYING_TICKS`
   (the fall before the spirit).
