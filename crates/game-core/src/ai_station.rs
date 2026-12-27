@@ -6,7 +6,6 @@
 use crate::building::{BuildingKind, Stage};
 use crate::command::Command;
 use crate::map::GameMap;
-use crate::path::{Mobility, nearest_matching};
 use crate::time::Every;
 use crate::tribes::TribeId;
 use crate::unit::{Order, UnitId};
@@ -120,10 +119,7 @@ impl GameMap {
             if inside {
                 return done;
             }
-            if self.walkable_to(
-                from,
-                (crate::unit::cell_of(door.0), crate::unit::cell_of(door.1)),
-            ) {
+            if self.gets_to(shaman, door) {
                 if self.people_inside(id) >= capacity {
                     self.eject(owner, id);
                 }
@@ -140,7 +136,7 @@ impl GameMap {
         }
         if let Some(stand) = (0..SPIRAL.len())
             .map(|k| s.cell_at(k, size))
-            .find(|&c| self.walkable_to(from, c))
+            .find(|&c| c == from || self.gets_to(shaman, centre(c)))
             && stand != from
         {
             let (x, z) = centre(stand);
@@ -153,8 +149,8 @@ impl GameMap {
         done
     }
 
-    fn walkable_to(&self, from: (i32, i32), to: (i32, i32)) -> bool {
-        from == to || nearest_matching(&self.ground(), Mobility::Walk, from, |c| c == to).is_some()
+    fn gets_to(&self, shaman: UnitId, to: (u16, u16)) -> bool {
+        self.unit(shaman).is_some_and(|u| self.on_foot_to(u, to))
     }
 }
 
@@ -205,6 +201,19 @@ mod tests {
         station(&mut map, (20, 12), true);
         map.run(Ticks::new(300));
         assert_eq!(her_cell(&map, her), (20, 12));
+    }
+
+    #[test]
+    fn a_point_across_the_water_leaves_her_home() {
+        let (mut map, her) = red_map();
+        for z in 0..32 {
+            for x in (14..18).chain(26..30) {
+                map.terrain.set(x, z, 0);
+            }
+        }
+        station(&mut map, (22, 12), true);
+        map.run(Ticks::new(300));
+        assert_eq!(her_cell(&map, her), (10, 10));
     }
 
     #[test]

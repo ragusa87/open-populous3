@@ -4,7 +4,6 @@
 
 use crate::ai::AttackGoal;
 use crate::map::GameMap;
-use crate::path::{Mobility, nearest_matching};
 use crate::tribes::TribeId;
 use crate::unit::Target;
 use pop3_format::WORLD_UNITS_PER_CELL;
@@ -82,13 +81,11 @@ impl GameMap {
             return Nav::Nothing;
         };
         let size = self.terrain.size() as i32;
-        let goal_cell = cell_of(at);
-        let next_to = |(x, z): (i32, i32)| {
-            let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
-            d(x, goal_cell.0) <= 1 && d(z, goal_cell.1) <= 1
-        };
-        let found =
-            nearest_matching(&self.ground(), Mobility::Walk, cell_of(from), next_to).is_some();
+        let (from, goal_cell) = (cell_of(from), cell_of(at));
+        let found = (0..9)
+            .map(|k| (goal_cell.0 + k % 3 - 1, goal_cell.1 + k / 3 - 1))
+            .map(|(x, z)| (x.rem_euclid(size), z.rem_euclid(size)))
+            .any(|c| c == from || self.walk_leads(from, c));
         if !found {
             return Nav::Unreachable;
         }

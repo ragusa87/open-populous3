@@ -4048,7 +4048,12 @@ impl GameMap {
     pub fn on_foot_to(&self, from: &Unit, to: (u16, u16)) -> bool {
         let at = from.inside.map_or((from.x, from.z), |i| i.door);
         let cell = |p: (u16, u16)| ((p.0 as u32 / 512) as i32, (p.1 as u32 / 512) as i32);
-        self.regions.reach(&self.ground(), cell(at), cell(to)) != crate::path::Reach::None
+        self.walk_leads(cell(at), cell(to))
+    }
+
+    /// Whether a walk leads from one cell to another.
+    pub(crate) fn walk_leads(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+        self.regions.reach(&self.ground(), from, to) != crate::path::Reach::None
     }
 
     /// Whether world point `p` is in a building's walls: nobody outside can get there.

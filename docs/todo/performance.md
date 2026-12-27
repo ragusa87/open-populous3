@@ -20,4 +20,3 @@ undone.
 - [ ] Measure the windowed release build (`cargo run --release`): every number so far is the dev build under
   tracing. Re-measure the change-only transform writes too (never measured).
 - [ ] A long half-cell search (`path::searched_halves`) takes up to about 17 ms, once or a few times a game (levels 8, 18).
-- [ ] Level 24 has one turn of about 76 ms in its first 4000, not spent in route searches: find what it is.
