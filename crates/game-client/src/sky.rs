@@ -16,6 +16,7 @@ use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
 use bevy::shader::ShaderRef;
+use game_core::landscape::Landscape;
 use pop3_format::Theme;
 use pop3_format::theme::{Sky, SkyPictures};
 
@@ -27,9 +28,29 @@ const ROWS_LOW: (f32, f32) = (10.5 * std::f32::consts::PI / 180.0, 343.0);
 const ROWS_DEFAULT: (f32, f32) = (GROUND_VIEW.0, 195.0);
 /// Ours: a steeper view keeps this much, still seen at the sides of a wide window [the original's has none].
 const FEWEST_ROWS: f32 = 120.0;
-/// Our backdrop's colours, from the top of the screen to the horizon.
-const ZENITH: [f32; 3] = [58.0, 112.0, 196.0];
-const HAZE: [f32; 3] = [176.0, 208.0, 236.0];
+/// Our own sky's colours: the backdrop from the top of the screen to the horizon, and what the clouds' white becomes.
+struct SkyColours {
+    zenith: [u8; 3],
+    haze: [u8; 3],
+    clouds: [u8; 3],
+}
+
+fn colours(landscape: Landscape) -> SkyColours {
+    let (zenith, haze, clouds) = match landscape {
+        Landscape::Meadow => ([58, 112, 196], [176, 208, 236], [255, 255, 255]),
+        Landscape::Jungle => ([62, 128, 158], [186, 214, 198], [236, 246, 232]),
+        Landscape::Desert => ([72, 130, 190], [240, 214, 170], [255, 240, 214]),
+        Landscape::Snow => ([112, 146, 184], [220, 230, 240], [240, 246, 255]),
+        Landscape::Highland => ([84, 98, 120], [172, 180, 188], [196, 202, 212]),
+        Landscape::Lava => ([34, 18, 26], [176, 66, 28], [120, 78, 74]),
+    };
+    SkyColours {
+        zenith,
+        haze,
+        clouds,
+    }
+}
+
 /// Our cloud layers (`tools/generate_clouds.py`).
 const NEAR_CLOUDS: &[u8] = include_bytes!("../../../assets/sky/clouds_near.png");
 const FAR_CLOUDS: &[u8] = include_bytes!("../../../assets/sky/clouds_far.png");
@@ -169,23 +190,40 @@ fn no_clouds() -> Image {
     picture(1, 1, vec![0; 4], ImageAddressMode::Repeat)
 }
 
-/// Our own backdrop, blue to a pale haze at the horizon.
-fn own_backdrop() -> Image {
+/// Our own backdrop, from the zenith's colour to the haze at the horizon.
+fn own_backdrop(sky: &SkyColours) -> Image {
     const ROWS: u32 = 128;
     let rgba = (0..ROWS)
         .flat_map(|row| {
             let t = (row as f32 / (ROWS - 1) as f32).powf(1.4);
-            let c = |k: usize| (ZENITH[k] + (HAZE[k] - ZENITH[k]) * t).round() as u8;
+            let (from, to) = (sky.zenith.map(f32::from), sky.haze.map(f32::from));
+            let c = |k: usize| (from[k] + (to[k] - from[k]) * t).round() as u8;
             [c(0), c(1), c(2), 255]
         })
         .collect();
     picture(1, ROWS, rgba, ImageAddressMode::ClampToEdge)
 }
 
-fn own_pictures() -> Pictures {
-    let clouds = |png| decoded(png, ImageAddressMode::Repeat).unwrap_or_else(no_clouds);
+/// RGBA pixels with their white turned to `white`, their transparency kept.
+fn tint(rgba: &mut [u8], white: [u8; 3]) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        for (c, w) in pixel.iter_mut().zip(white) {
+            *c = (*c as u16 * w as u16 / 255) as u8;
+        }
+    }
+}
+
+fn own_pictures(landscape: Landscape) -> Pictures {
+    let sky = colours(landscape);
+    let clouds = |png| {
+        let mut image = decoded(png, ImageAddressMode::Repeat).unwrap_or_else(no_clouds);
+        if let Some(data) = &mut image.data {
+            tint(data, sky.clouds);
+        }
+        image
+    };
     Pictures {
-        backdrop: own_backdrop(),
+        backdrop: own_backdrop(&sky),
         near: clouds(NEAR_CLOUDS),
         far: clouds(FAR_CLOUDS),
         single: false,
@@ -210,7 +248,7 @@ fn original_pictures(levels: &LevelList, theme: u8) -> Option<Pictures> {
         .map_err(|e| warn!("sky {theme}: {e}"))
         .ok()?;
     Some(Pictures {
-        backdrop: own_backdrop(),
+        backdrop: own_backdrop(&colours(Landscape::default())),
         near: picture(
             sky.width as u32,
             sky.height as u32,
@@ -238,9 +276,9 @@ fn respawn_sky(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<SkyMaterial>>,
-    mut drawn: Local<Option<(Option<u8>, bool)>>,
+    mut drawn: Local<Option<(Option<u8>, Landscape, bool)>>,
 ) {
-    let key = (map.0.theme, levels.original);
+    let key = (map.0.theme, map.0.landscape, levels.original);
     if *drawn == Some(key) {
         return;
     }
@@ -253,7 +291,7 @@ fn respawn_sky(
         .theme
         .filter(|_| levels.original)
         .and_then(|t| original_pictures(&levels, t))
-        .unwrap_or_else(own_pictures);
+        .unwrap_or_else(|| own_pictures(map.0.landscape));
     // One triangle over the whole view, already where it shows.
     let screen = Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -462,6 +500,13 @@ mod tests {
                 assert!(step(n - 1, down) <= inside, "a seam, down: {down}");
             }
         }
+    }
+
+    #[test]
+    fn a_tint_colours_the_clouds_and_keeps_their_edges() {
+        let mut px = vec![255, 255, 255, 40, 100, 100, 100, 255];
+        tint(&mut px, [255, 128, 0]);
+        assert_eq!(px, vec![255, 128, 0, 40, 100, 50, 0, 255]);
     }
 
     #[test]

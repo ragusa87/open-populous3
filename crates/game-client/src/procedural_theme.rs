@@ -2,6 +2,7 @@
 //! (palette + bigfade + disp + water noise), so the texture bake is identical with or
 //! without the original game data.
 
+use game_core::landscape::Landscape;
 use pop3_format::theme::{
     BIGFADE_LAND_ROW, BIGFADE_ROWS, BIGFADE_WIDTH, CLIFF_ROWS, CLIFF_WIDTH, DISP_SIZE, FADE_ROWS,
     FADE_WIDTH, Theme,
@@ -29,11 +30,74 @@ const LEVELS: usize = 32;
 /// now, so a land cell that dips there reads as a plausible wet shore, not committed ocean.
 const BAND_STARTS: [usize; 8] = [0, 32, 100, 170, 260, 620, 860, 990];
 
-/// Base colour per band, same order as `BAND_STARTS`. The last (highest) band is deliberately not a fixed
-/// "snow white": real themes diverge a lot at the row ceiling (terrain-textures.md "Themes seen" — only one of
-/// the sampled themes clearly goes near-white there, others lean pale blue or don't peak at all, docs/todo/terrain.md
-/// "Terrain"), so a generated world picks one of a few plausible extreme-ground tones per seed instead of
-/// guaranteeing snow every time, same spirit as the rest of this generator being "a theme", not "the theme".
+/// Base colour per band, same order as `BAND_STARTS`, all ours: open sea (drawn as its own ramp, `sea_ramp`), shallow
+/// water, shore, low ground, the bulk of ordinary land, higher ground, rock, and the highest ground.
+fn band_colours(seed: u32, landscape: Landscape) -> [[u8; 3]; 8] {
+    let shallows = mix(sea(landscape).0, sea(landscape).1, 0.35);
+    let land = match landscape {
+        Landscape::Meadow => [
+            [206, 186, 128],
+            [138, 160, 72],
+            [84, 128, 52],
+            [60, 92, 40],
+            [118, 104, 88],
+            high_ground(seed),
+        ],
+        Landscape::Jungle => [
+            [150, 132, 84],
+            [84, 122, 48],
+            [40, 98, 44],
+            [26, 72, 42],
+            [78, 88, 66],
+            [146, 160, 124],
+        ],
+        Landscape::Desert => [
+            [234, 212, 156],
+            [222, 188, 122],
+            [210, 162, 92],
+            [188, 124, 68],
+            [158, 88, 54],
+            [226, 178, 130],
+        ],
+        Landscape::Snow => [
+            [176, 180, 180],
+            [212, 222, 230],
+            [232, 238, 246],
+            [204, 218, 234],
+            [130, 142, 160],
+            [250, 252, 255],
+        ],
+        Landscape::Highland => [
+            [160, 152, 134],
+            [128, 130, 92],
+            [112, 116, 92],
+            [106, 104, 98],
+            [92, 90, 92],
+            [176, 176, 180],
+        ],
+        Landscape::Lava => [
+            [92, 62, 50],
+            [82, 68, 64],
+            [70, 60, 60],
+            [58, 50, 54],
+            [96, 58, 46],
+            [158, 142, 134],
+        ],
+    };
+    let [shore, low, main, upper, rock, top] = land;
+    [
+        sea(landscape).0,
+        shallows,
+        shore,
+        low,
+        main,
+        upper,
+        rock,
+        top,
+    ]
+}
+
+/// The meadow's highest ground: a few plausible tones, one per seed, not always snow.
 const HIGH_GROUND: [[u8; 3]; 4] = [
     [236, 236, 240], // pale snow
     [190, 200, 210], // pale blue-grey rock
@@ -41,47 +105,52 @@ const HIGH_GROUND: [[u8; 3]; 4] = [
     [140, 130, 122], // plain weathered rock, barely lighter than the band below
 ];
 
-fn band_colours(seed: u32) -> [[u8; 3]; 8] {
-    let high = HIGH_GROUND
-        [(hash01(0xC0FFEE, 0, seed) * HIGH_GROUND.len() as f32) as usize % HIGH_GROUND.len()];
-    [
-        [18, 52, 88],
-        [36, 92, 118],
-        [206, 186, 128],
-        [138, 160, 72],
-        [84, 128, 52],
-        [60, 92, 40],
-        [118, 104, 88],
-        high,
-    ]
+fn high_ground(seed: u32) -> [u8; 3] {
+    HIGH_GROUND[(hash01(0xC0FFEE, 0, seed) * HIGH_GROUND.len() as f32) as usize % HIGH_GROUND.len()]
 }
 
-/// The open sea's two ends: what `ground.wesl`'s `water_colour` blends between, by how much a ripple faces its
-/// light, are band 0's brightness columns 60 (crests) and 200 (troughs). Band 0's other shades only differed by
-/// brightness, two close dark blues, so the moving ripples barely showed: band 0 is instead a ramp from a light
-/// blue crest (level 0) to a near-black trough (the last level), ours. Only band 0, which only the sea reads
-/// (bigfade rows 0..31); with the original files the theme's own colours are used.
-const SEA_CREST: [u8; 3] = [72, 134, 186];
-const SEA_TROUGH: [u8; 3] = [4, 12, 30];
-
-/// Band 0's shade at `level`, linear from `SEA_CREST` to `SEA_TROUGH`.
-fn sea_ramp(level: usize) -> [u8; 3] {
-    let t = level as f32 / (LEVELS - 1) as f32;
-    [0, 1, 2].map(|i| {
-        (SEA_CREST[i] as f32 + (SEA_TROUGH[i] as f32 - SEA_CREST[i] as f32) * t).round() as u8
-    })
+/// The open sea's two ends, crest and trough: what `ground.wesl`'s `water_colour` blends between, by how much a ripple
+/// faces its light, are band 0's brightness columns 60 (crests) and 200 (troughs). Far apart, so the ripples show. Only
+/// the sea reads band 0 (bigfade rows 0..31); with the original files the theme's own colours are used.
+fn sea(landscape: Landscape) -> ([u8; 3], [u8; 3]) {
+    match landscape {
+        Landscape::Meadow => ([72, 134, 186], [4, 12, 30]),
+        Landscape::Jungle => ([64, 146, 134], [4, 22, 26]),
+        Landscape::Desert => ([70, 168, 190], [6, 34, 58]),
+        Landscape::Snow => ([134, 176, 206], [16, 38, 66]),
+        Landscape::Highland => ([98, 122, 142], [10, 18, 28]),
+        Landscape::Lava => ([255, 122, 16], [84, 6, 2]),
+    }
 }
 
-pub fn generate(seed: u32) -> Theme {
-    let colours = band_colours(seed);
+/// How much of its light the ground loses on its darkest slopes: snow stays bright, or it looks like grey rock.
+fn darkening(landscape: Landscape) -> f32 {
+    match landscape {
+        Landscape::Snow => 0.5,
+        _ => 0.85,
+    }
+}
+
+fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+    [0, 1, 2].map(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
+}
+
+/// Band 0's shade at `level`, linear from the crest to the trough.
+fn sea_ramp(level: usize, landscape: Landscape) -> [u8; 3] {
+    let (crest, trough) = sea(landscape);
+    mix(crest, trough, level as f32 / (LEVELS - 1) as f32)
+}
+
+pub fn generate(seed: u32, landscape: Landscape) -> Theme {
+    let colours = band_colours(seed, landscape);
     let mut palette = Vec::with_capacity(256);
     for (band, rgb) in colours.iter().enumerate() {
         for level in 0..LEVELS {
             if band == 0 {
-                palette.push(sea_ramp(level));
+                palette.push(sea_ramp(level, landscape));
                 continue;
             }
-            let light = 1.0 - level as f32 / (LEVELS - 1) as f32 * 0.85;
+            let light = 1.0 - level as f32 / (LEVELS - 1) as f32 * darkening(landscape);
             let tint = 0.94 + 0.06 * hash01(band as u32, level as u32, seed);
             palette.push(rgb.map(|c| (c as f32 * light * tint).min(255.0) as u8));
         }
@@ -309,16 +378,16 @@ mod tests {
 
     #[test]
     fn has_original_shape_and_is_deterministic() {
-        let t = generate(1);
+        let t = generate(1, Landscape::Meadow);
         assert_eq!(t.palette.len(), 256);
         assert_eq!(t.bigfade.len(), BIGFADE_WIDTH * BIGFADE_ROWS);
         assert_eq!(t.disp.len(), DISP_SIZE * DISP_SIZE);
-        assert_eq!(t.bigfade, generate(1).bigfade);
+        assert_eq!(t.bigfade, generate(1, Landscape::Meadow).bigfade);
     }
 
     #[test]
     fn water_rows_are_blue_and_land_is_not() {
-        let t = generate(3);
+        let t = generate(3, Landscape::Meadow);
         let [r, _, b] = t.shade(10, 0);
         assert!(b > r, "water is blue");
         let [r, _, b] = t.shade(BIGFADE_LAND_ROW + 2, 0);
@@ -330,8 +399,9 @@ mod tests {
         // Not every seed should land on the one pure-white `HIGH_GROUND` entry (terrain-textures.md "Themes
         // seen": only one sampled theme clearly does this in the real game) - a handful of seeds should land on
         // every other entry too.
-        let distinct: std::collections::HashSet<_> =
-            (0..40).map(|seed| band_colours(seed)[7]).collect();
+        let distinct: std::collections::HashSet<_> = (0..40)
+            .map(|seed| band_colours(seed, Landscape::Meadow)[7])
+            .collect();
         assert!(
             distinct.len() > 1,
             "varies across seeds instead of being hardcoded"
@@ -340,12 +410,12 @@ mod tests {
 
     #[test]
     fn the_high_ground_band_still_reads_lighter_than_rock_below_it() {
-        for seed in 0..10 {
-            let t = generate(seed);
+        for (seed, l) in (0..10).flat_map(|s| Landscape::ALL.map(|l| (s, l))) {
+            let t = generate(seed, l);
             let sum = |c: [u8; 3]| c.iter().map(|&v| v as u32).sum::<u32>();
             assert!(
                 sum(t.shade(BIGFADE_ROWS - 1, 0)) > sum(t.shade(860, 0)),
-                "seed {seed}: the top band should still read lighter than rock, whichever tone it picked"
+                "{l:?}, seed {seed}: the top band should still read lighter than rock, whichever tone it picked"
             );
         }
     }
@@ -378,8 +448,29 @@ mod tests {
     }
 
     #[test]
+    fn each_landscape_has_its_own_ground_and_only_lava_has_no_blue_sea() {
+        let ground = Landscape::ALL.map(|l| generate(1, l).shade(450, 0));
+        for (i, a) in ground.iter().enumerate() {
+            for b in &ground[..i] {
+                let apart: u32 = (0..3).map(|k| a[k].abs_diff(b[k]) as u32).sum();
+                assert!(apart > 30, "{a:?} and {b:?} look alike");
+            }
+        }
+        for l in Landscape::ALL {
+            let [r, _, b] = generate(1, l).shade(0, 60);
+            assert_eq!(r > b, l == Landscape::Lava, "{l:?}");
+        }
+    }
+
+    #[test]
+    fn snow_still_looks_white_in_ordinary_light() {
+        let [r, g, b] = generate(1, Landscape::Snow).shade(450, 128);
+        assert!(r.min(g).min(b) > 150, "{r} {g} {b}");
+    }
+
+    #[test]
     fn brightness_columns_darken() {
-        let t = generate(5);
+        let t = generate(5, Landscape::Meadow);
         let sum = |c: [u8; 3]| c.iter().map(|&v| v as u32).sum::<u32>();
         assert!(sum(t.shade(400, 0)) > sum(t.shade(400, 255)));
     }
@@ -405,7 +496,7 @@ mod tests {
     }
 
     fn sea(seed: u32) -> Vec<u8> {
-        generate(seed).water
+        generate(seed, Landscape::Meadow).water
     }
 
     #[test]
@@ -485,22 +576,20 @@ mod tests {
 
     #[test]
     fn the_open_sea_s_crests_and_troughs_stand_apart() {
-        let t = generate(1);
-        let lum = |c: [u8; 3]| 0.3 * c[0] as f32 + 0.59 * c[1] as f32 + 0.11 * c[2] as f32;
-        let (crest, trough) = (t.shade(0, 60), t.shade(0, 200));
-        assert!(
-            lum(crest) - lum(trough) > 50.0,
-            "crest {crest:?} trough {trough:?}"
-        );
-        assert!(
-            crest[2] > crest[0] && trough[2] > trough[0],
-            "both still blue"
-        );
+        for l in Landscape::ALL {
+            let t = generate(1, l);
+            let lum = |c: [u8; 3]| 0.3 * c[0] as f32 + 0.59 * c[1] as f32 + 0.11 * c[2] as f32;
+            let (crest, trough) = (t.shade(0, 60), t.shade(0, 200));
+            assert!(
+                lum(crest) - lum(trough) > 50.0,
+                "{l:?}: crest {crest:?} trough {trough:?}"
+            );
+        }
     }
 
     #[test]
     fn disp_tiles_seamlessly() {
-        let t = generate(7);
+        let t = generate(7, Landscape::Meadow);
         let d = |x, y| t.disp(x, y) as i8 as i32;
         assert!((d(255, 10) - d(0, 10)).abs() < 40, "wraps without a seam");
     }

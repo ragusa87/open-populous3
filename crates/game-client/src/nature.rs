@@ -16,6 +16,7 @@ use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
+use game_core::landscape::Landscape;
 use game_core::tree::{MAX_SIZE, VARIANTS};
 use game_core::tribes::TribeId;
 use pop3_format::catalog::tree_object_in_bank;
@@ -34,6 +35,17 @@ const MODELS: [&str; 10] = [
     "Pine_4",
     "Pine_5",
 ];
+/// The conifers among `MODELS`.
+const PINES: std::ops::Range<usize> = 5..10;
+
+/// The open-source model of a tree's variant: only conifers stand in the cold landscapes.
+fn model_index(variant: u8, landscape: Landscape) -> usize {
+    match landscape {
+        Landscape::Snow | Landscape::Highland => PINES.start + variant as usize % PINES.len(),
+        _ => variant as usize % MODELS.len(),
+    }
+}
+
 /// Theme whose atlas textures the original trees on maps without one (generated, sandboxes).
 const DEFAULT_THEME: u8 = 0;
 /// The models are about this many units tall; a full-size tree stands `FULL_HEIGHT` cells.
@@ -314,7 +326,7 @@ fn respawn_trees(
                 view.with_child((
                     model,
                     WorldAssetRoot(
-                        models.load(&assets)[tree.variant as usize % MODELS.len()].clone(),
+                        models.load(&assets)[model_index(tree.variant, map.0.landscape)].clone(),
                     ),
                     Transform::from_scale(Vec3::splat(tree_scale(tree.visual_size()))),
                 ));
@@ -400,6 +412,15 @@ fn hover_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_conifers_stand_in_the_snow() {
+        for v in 0..VARIANTS {
+            assert!(MODELS[model_index(v, Landscape::Snow)].starts_with("Pine"));
+        }
+        let meadow: Vec<_> = (0..10).map(|v| model_index(v, Landscape::Meadow)).collect();
+        assert_eq!(meadow, (0..10).collect::<Vec<_>>());
+    }
 
     #[test]
     fn cursor_on_a_tree_picks_the_nearest_one() {

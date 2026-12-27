@@ -49,10 +49,8 @@ directories come from `Options::use_original` and are not concerned.
   --open-graphics`, then a level with vehicles, one with totems and stone heads, one with a vault, and the
   tutorial. Look for: anything missing or drawn twice, a panic where code expects both art and files, original
   messages in our tiles, the camera and pointer clear of our bottom bar.
-- [ ] 4. Terrain by theme. Ours is seeded by the level's place in the list (`procedural_theme::generate`), so every level
-  gets nearly the same green land, whatever its landscape (0-35, `GameMap::theme`). Decide on renders whether that is
-  enough; if not, a backlog item: a few families of ours (grass, sand, snow, dark rock...) and a table from the
-  original's number to one of them, written by us, no colour taken from the original palettes.
+- [ ] 4. Terrain by theme. Our landscapes exist (terrain-textures.md "Our landscapes"), but an original level always gets
+  the meadow. Add a table from the original's number (0-35, `GameMap::theme`) to one of them, written by us.
 - [ ] 5. File what step 3 shows missing in `docs/todo/art.md`, most visible first. Known before starting: our maps have
   no plants, and vehicles, totems and stone heads are placeholders.
 - [ ] 6. Docs: `--open-graphics` in AGENTS.md "Commands" and `main.rs`'s usage line; the two flags in architecture.md;

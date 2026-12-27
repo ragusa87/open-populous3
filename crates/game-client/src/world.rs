@@ -7,6 +7,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParam;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use game_core::landscape::Landscape;
 use game_core::map::GameMap;
 use game_core::terrain::DirtyRect;
 use pop3_format::Theme;
@@ -139,6 +140,9 @@ impl LevelList {
     /// session lost real time to exactly this - a bare filename arg not found fell back to a generated map
     /// with no indication at all).
     pub fn load_current(&self) -> GameMap {
+        let seed = game_seed();
+        let generated =
+            || GameMap::generate(self.index as u32 + 1).in_landscape(Landscape::drawn(seed));
         let map = match self.files.get(self.index) {
             Some(p) => match GameMap::load_original(p) {
                 Ok(map) => {
@@ -147,7 +151,7 @@ impl LevelList {
                 }
                 Err(e) => {
                     warn!("{}: {e} - falling back to a generated map", p.display());
-                    GameMap::generate(self.index as u32 + 1)
+                    generated()
                 }
             },
             None => {
@@ -156,10 +160,10 @@ impl LevelList {
                     self.index,
                     self.files.len()
                 );
-                GameMap::generate(self.index as u32 + 1)
+                generated()
             }
         };
-        new_game(map)
+        new_game_from(map, seed)
     }
 }
 
@@ -225,19 +229,40 @@ impl MapInstall<'_> {
     }
 }
 
-/// `map` as a new game, with its own seed: `GAME_SEED` if set (to replay a game), else drawn from the clock; `FOG=1`
-/// turns fog of war on (`fog::forced`).
-pub fn new_game(map: GameMap) -> GameMap {
-    let seed = std::env::var("GAME_SEED")
+/// A new game's seed: `GAME_SEED` if set (to replay a game), else drawn from the clock.
+fn game_seed() -> u32 {
+    std::env::var("GAME_SEED")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or_else(clock_seed);
+        .unwrap_or_else(clock_seed)
+}
+
+/// `map` as a new game, with its own seed (`game_seed`).
+pub fn new_game(map: GameMap) -> GameMap {
+    new_game_from(map, game_seed())
+}
+
+/// `FOG=1` turns fog of war on (`fog::forced`), `LANDSCAPE=<name>` picks the look of a map of ours.
+fn new_game_from(map: GameMap, seed: u32) -> GameMap {
     let mut map = map.seeded(seed);
+    if let Some(landscape) = forced_landscape() {
+        map.landscape = landscape;
+    }
     if map.fog.is_none() && crate::fog::forced() {
         map.enable_fog();
     }
     map.computer_off = computer_off();
     map
+}
+
+fn forced_landscape() -> Option<Landscape> {
+    let name = std::env::var("LANDSCAPE").ok()?;
+    let found = Landscape::named(&name);
+    if found.is_none() {
+        let known = Landscape::ALL.map(Landscape::name).join(", ");
+        warn!("LANDSCAPE={name}: not one of {known}");
+    }
+    found
 }
 
 /// `AI_OFF=1`: no computer tribe acts (the original debug menu's "Computer Player off").
@@ -497,8 +522,9 @@ fn rebuild_terrain(
                     .map_err(|e| warn!("theme {t}: {e}"))
                     .ok()
             });
-            let theme = original
-                .unwrap_or_else(|| crate::procedural_theme::generate(levels.index as u32 + 1));
+            let theme = original.unwrap_or_else(|| {
+                crate::procedural_theme::generate(levels.index as u32 + 1, map.0.landscape)
+            });
             *walkable_cache = crate::terrain_texture::walkable_cells(&map.0.terrain);
             let cells = crate::terrain_texture::bake_cells(
                 &map.0.terrain,

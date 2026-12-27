@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn sea_land_and_hidden_cells() {
-        let theme = crate::procedural_theme::generate(1);
+        let theme = crate::procedural_theme::generate(1, Default::default());
         let mut terrain = Heightmap::new(4);
         terrain.set(1, 0, 300);
         let shading = CellShading::new(4, Default::default());

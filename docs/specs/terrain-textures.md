@@ -93,7 +93,7 @@ vertical gradient. Theme `m` (level 5) is a night sky: `pal[112]` is black there
 three pictures of `d3d/` (`theme::SkyPictures`), a backdrop and two cloud layers, drawn and moved as rev/terrain.md "Sky
 (D3D)" says (`sky.rs`, `sky.wesl`: the formula per pixel, not at 31 points). It fades to space when zooming out to the
 planet (`camera::space_fade`) and dims with the fog of war (`fog::SkyDim`). Without an install: a blue gradient of ours and two layers of
-flat-shaded clouds, `assets/sky/` (`tools/generate_clouds.py`).
+flat-shaded clouds, `assets/sky/` (`tools/generate_clouds.py`), both coloured by the landscape ("Our landscapes").
 
 Ours: the pixels are reckoned from the view's
 centre at 480 lines, so a wide window sees more of the same sky; the row the sky ends on follows the line through two
@@ -520,13 +520,13 @@ the guard was dropped: the red sea it was meant for (level 38) was a misclassifi
 function. Revisit only with a concrete bad row 0. Check deep-water motion over several seconds, not under two: a
 short window under-samples a given spot's swirl.
 
-Fallback (no data, or `--no-original`): `procedural_theme::generate(seed)` builds a palette
+Fallback (no data, or `--no-original`): `procedural_theme::generate(seed, landscape)` builds a palette
 (8 bands x 32 brightness), a jittered bigfade and tileable value-noise disp with the same
 shapes as the original files, plus a synthetic `cliff`/identity `fade` (`synthetic_cliff`/`identity_fade`), so
 the same bake is used in both modes. Its band rows (`BAND_STARTS`: 0/32/100/170/260/620/860/990) were recalibrated
 for the real `height + 75 + (75 if blend != 0)` row (`blend` alone adds about 150 to almost any non-flat cell, which
 the old boundaries, chosen for the dropped `POP3_ROW_SCALE`, pushed into dark grass/rock), so ordinary terrain reads
-as grass. The top band is no longer a fixed white snow: `band_colours(seed)` picks one of 4 extreme-ground tones (pale
+as grass. The top band is no longer a fixed white snow: the meadow (`high_ground(seed)`) picks one of 4 extreme-ground tones (pale
 snow, pale blue-grey rock, sun-bleached sandy rock, weathered rock), real themes diverging a lot at the ceiling
 ("Themes seen"). "Sand" starts at row 100, below `BIGFADE_LAND_ROW`, so flat low land dipped by `row_jitter` reads as
 a wet shore rather than water (found on `sandbox_spells`' site: height 64, blend 0, altitude 139). The vein pattern
@@ -547,9 +547,20 @@ renderer's two opposite-scrolled reads of a smooth field mostly cancel). A refer
 it was written from are in `assets/sea/` (never read by the game). The sea's colours: `water_colour` blends between the
 theme's bigfade row 0 at brightness columns 60 (crests) and 200 (troughs); our band 0 used to be one dark blue at
 two brightnesses, so the ripples barely showed (frames 1.5 s apart differed by about 1.4 grey levels in 255). Band 0
-is now its own ramp, `SEA_CREST` (72, 134, 186) to `SEA_TROUGH` (4, 12, 30) (`sea_ramp`, ours): about 4.4 levels
+is now its own ramp, for the meadow (72, 134, 186) to (4, 12, 30) (`sea_ramp`, `sea(landscape)`, ours): about 4.4 levels
 between the same frames. With the original files the theme's own row 0 is used, unchanged. `ground.wesl`'s shared formula stays exe-faithful: no clamp there. `synthetic_cliff`'s shape
 (the `blend` axis) never got a pass.
+
+## Our landscapes
+[ours] A map without an original theme has a `Landscape` (`game_core::landscape`, `GameMap::landscape`): meadow, jungle,
+desert, snow, highland or lava. It is looks only, no rule reads it. The colours are ours, none taken from the original's
+palettes.
+- A generated map's is drawn from the game's seed (`Landscape::drawn`), so every peer draws the same, and it is saved with
+  the game. Sandboxes are meadows. `LANDSCAPE=<name>` forces one on any map of ours.
+- Ground, sea and minimap: `procedural_theme::band_colours`, `sea`; snow loses less light on its dark sides (`darkening`),
+  or it looks like grey rock. Sky: `sky.rs` `colours`, the backdrop's two colours and a tint over the same cloud pictures.
+- Trees: only conifers on snow and highland (`nature::model_index`, without an install).
+- Lava's sea is a sea like any other: people drown in it and boats float on it.
 
 ## Next
 Open follow-ups: [todo/terrain.md](../todo/terrain.md) (removing the ash darken and `LavaView` once visually checked,
