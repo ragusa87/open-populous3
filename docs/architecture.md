@@ -145,8 +145,8 @@ Two clocks (`sim_time.rs`):
   a client that resyncs, rejoins or replays draws the same picture from the simulation state alone. No visual
   state goes over the network.
 - **Real time** (`Res<Time>`) for UI, camera and mouse feedback, and debug: blinking (population, tooltip bars),
-  tooltip timing, the virtual cursor, camera flights and movement, a hovered tree's reaction, the debug logs. They
-  work while paused. `SimClock::steps_due` also reads it: it is what runs the simulation.
+  tooltip timing, the virtual cursor, camera flights and movement, a hovered tree's reaction, the debug logs; and the
+  clouds' drift, as the original's. They work while paused. `SimClock::steps_due` also reads it: it is what runs the simulation.
 
 Rules for a world visual:
 - **Computed, never accumulated.** A pose is a pure function of when it started and the drawn moment

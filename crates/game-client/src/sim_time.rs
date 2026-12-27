@@ -7,7 +7,8 @@
 //!   simulation time, `SimNow`: it stops while paused, runs faster with the game speed, jumps with the
 //!   ticks when several run in one frame, and is the same on every client and on a replay.
 //! - UI, camera and mouse feedback (blinking, tooltips, the cursor, camera flights, a hovered tree's
-//!   reaction) and debug logs stay on Bevy's real clock (`Res<Time>`), so they work while paused.
+//!   reaction), the clouds' drift (as the original's) and debug logs stay on Bevy's real clock
+//!   (`Res<Time>`), so they work while paused.
 //!
 //! A world pose is computed from the drawn moment and when it started, never accumulated per frame
 //! (`x += v * dt` drifts on pause and cannot be rebuilt after a jump): pose = f(start tick, now). Ages

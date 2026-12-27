@@ -1,7 +1,7 @@
 # Light as the original, and a sky of our own
 
-**Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Part B: steps 1 and 2 done. Next:
-the user picks our clouds (step 3: three candidates made by code were rendered), then step 4.
+**Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Part B: steps 1 to 3 done, with
+the drift on real time and the hovered model flat grey, both as the original (the user's choices). Next: step 4.
 
 ## Context
 - 3D objects are lit by a Bevy sun plus a weak ambient (`camera.rs`, a `DirectionalLight` and `GlobalAmbientLight`): the
@@ -48,7 +48,7 @@ layer, with an install only. It already hides the sky in the planet view and dim
   whole map), the drift. The drift follows `SimNow` like every world visual: still when the game is paused.
 - [x] 2. (over the whole view, not on a dome) The layers on the dome, moved by step 1, with the traced dimming from top to bottom. With an install, the theme's
   own three pictures (`DSky0-X...`, a reader in `pop3-format`), today's `sky0-X.dat` when they are missing.
-- [ ] 3. Without an install, our own pictures in the same layers: a blue gradient made in code as the backdrop, and one or
+- [x] 3. (flat-shaded clouds made by code, picked by the user) Without an install, our own pictures in the same layers: a blue gradient made in code as the backdrop, and one or
   two cloud pictures with a transparent background, `assets/sky/<name>.png`. From, in order of preference:
   - a free one from the internet, retouched: under a licence AGENTS.md "Licence and original data" accepts, read on the
     picture's own page and not assumed, its source, author and our changes in `assets/CREDITS.md`;

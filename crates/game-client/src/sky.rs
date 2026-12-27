@@ -3,7 +3,6 @@
 //! when zooming out to the planet, and dims over unexplored land (`fog::SkyDim`).
 
 use crate::camera::{CameraRig, GROUND_VIEW, torus_delta};
-use crate::sim_time::SimNow;
 use crate::units::SimClock;
 use crate::world::{CurrentMap, LevelList};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
@@ -23,8 +22,6 @@ use pop3_format::theme::{Sky, SkyPictures};
 const MAP: f32 = pop3_format::MAP_SIZE as f32;
 /// The clouds' drift along the map's x and z, repeats a second: 2.125 and 1.125 map units a millisecond.
 const DRIFT: Vec2 = Vec2::new(2125.0 / 65_536.0, 1125.0 / 65_536.0);
-/// The most drift caught up with in one frame: a jump of the clock (a load, a skip) moves nothing.
-const LONGEST_FRAME: f32 = 1.0;
 /// The row (of 480) the sky ends on, for a view as low as the original's nearest and as its default one.
 const ROWS_LOW: (f32, f32) = (10.5 * std::f32::consts::PI / 180.0, 343.0);
 const ROWS_DEFAULT: (f32, f32) = (GROUND_VIEW.0, 195.0);
@@ -283,20 +280,19 @@ fn respawn_sky(
     ));
 }
 
-/// The camera and moment of the last frame.
+/// The camera of the last frame.
 #[derive(Clone, Copy)]
 struct Before {
     focus: Vec2,
     axes: (Vec2, Vec2),
-    now: SimNow,
     game: u32,
 }
 
 /// Adds up the camera's moves, as the original does: where the clouds are depends on the way taken, not only on where the
-/// camera is. The drift follows the game's clock and stops with it.
+/// camera is. The drift follows the real clock, also as the original: it goes on while paused.
 fn move_clouds(
     rig: Res<CameraRig>,
-    now: Res<SimNow>,
+    time: Res<Time>,
     clock: Res<SimClock>,
     mut clouds: ResMut<CloudMotion>,
     mut before: Local<Option<Before>>,
@@ -305,26 +301,16 @@ fn move_clouds(
     let this = Before {
         focus: rig.focus,
         axes,
-        now: *now,
         game: clock.game,
     };
     let Some(was) = before.replace(this).filter(|b| b.game == clock.game) else {
         return;
     };
-    let secs = now.secs_since(was.now.tick) - was.now.secs_since(was.now.tick);
     let moved = Moved {
         over: torus_delta(was.focus, rig.focus),
         turned: turned_right(was.axes, axes.1),
     };
-    let next = clouds.after(
-        moved,
-        was.axes,
-        if secs > LONGEST_FRAME {
-            0.0
-        } else {
-            secs.max(0.0)
-        },
-    );
+    let next = clouds.after(moved, was.axes, time.delta_secs());
     clouds.set_if_neq(next);
 }
 
@@ -437,9 +423,12 @@ mod tests {
     }
 
     #[test]
-    fn they_drift_with_the_game_s_clock_only() {
+    fn they_drift_with_a_still_camera() {
         let start = CloudMotion::default();
-        assert_eq!(start.after(STILL, NORTH, 0.0), start, "paused");
+        close(
+            start.after(STILL, NORTH, 1.0).slide,
+            Vec2::new(DRIFT.x, -DRIFT.y),
+        );
         let along_x = start.after(STILL, NORTH, 65_536.0 / 2125.0).slide.x;
         close(Vec2::new(along_x, 0.0), Vec2::ZERO);
     }
