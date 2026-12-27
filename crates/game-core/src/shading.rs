@@ -34,6 +34,29 @@ impl Default for SunParams {
     }
 }
 
+/// The level's light on 3D objects (rev/camera.md "Object face shading"): the shade of a face turned from the sun, and
+/// what one facing it straight gets more, in 32nds of its full colour. Only drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FaceLight {
+    pub start: u8,
+    pub range: u8,
+}
+
+impl Default for FaceLight {
+    fn default() -> Self {
+        pop3_format::level::Sunlight::EXE_DEFAULT.into()
+    }
+}
+
+impl From<pop3_format::level::Sunlight> for FaceLight {
+    fn from(s: pop3_format::level::Sunlight) -> Self {
+        FaceLight {
+            start: s.shade_start,
+            range: s.shade_range,
+        }
+    }
+}
+
 /// For the cell and its 8 neighbours, compass order N, E, S, W, NE, SE, SW, NW (rev/fire.md "Volcano
 /// lava flow": "the engine's standard +-2-unit 3x3 walk"). `-z` is north, matching `map::OUR_MAPS_CAMERA`'s own
 /// "looking north (towards -z)".

@@ -76,6 +76,7 @@ mod menu;
 mod messages;
 mod movie;
 mod nature;
+mod object_light;
 mod object_scale;
 mod open_url;
 mod original_models;
@@ -244,6 +245,7 @@ fn main() {
             ),
             (
                 object_scale::ObjectScalePlugin,
+                object_light::ObjectLightPlugin,
                 angel_of_death::AngelOfDeathPlugin,
                 angel_meteor::AngelMeteorPlugin,
             ),

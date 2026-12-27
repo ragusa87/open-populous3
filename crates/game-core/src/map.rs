@@ -164,6 +164,9 @@ pub struct GameMap {
     /// `recompute_shading` (`shading.rs`); the client's terrain texture bake reads it, nothing in the
     /// simulation does.
     pub shading: CellShading,
+    /// The light on its 3D objects.
+    #[serde(default)]
+    pub face_light: crate::shading::FaceLight,
     /// The match's result, once declared (`outcome.rs`): never unset, never relabelled.
     pub outcome: Option<Outcome>,
     /// Fights won, by tribe (combat.md "Melee", "Fight" [exe] `stats[tribe][0]`).
@@ -323,6 +326,7 @@ impl GameMap {
         let tribes = Tribes::from_sites(&sites);
         let shading = CellShading::new(terrain.size(), SunParams::default());
         GameMap {
+            face_light: Default::default(),
             name: name.into(),
             theme: None,
             terrain,
@@ -480,6 +484,7 @@ impl GameMap {
             ashes: Default::default(),
             plants: crate::plant::plants_from_level(level),
             shading: CellShading::new(MAP_SIZE, SunParams::default()),
+            face_light: level.sunlight.into(),
             outcome: None,
             melee_wins: [0; TRIBES],
             melee_deaths: [0; TRIBES],

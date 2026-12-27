@@ -405,19 +405,6 @@ pub(crate) fn spawn_camera(mut commands: Commands) {
         },
     ));
     commands.insert_resource(ClearColor(SKY));
-    commands.insert_resource(GlobalAmbientLight {
-        brightness: 60.0,
-        ..default()
-    });
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 9000.0,
-            ..default()
-        },
-        // The sun of the baked terrain shading (`terrain_texture::SUN`), in the game's frame.
-        Transform::from_translation(GamePos(Vec3::new(40.0, 22.0, 15.0)).into())
-            .looking_at(Vec3::ZERO, Vec3::Y),
-    ));
 }
 
 pub fn frame_new_map(

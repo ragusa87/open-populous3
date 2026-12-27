@@ -10,6 +10,7 @@ use crate::buildings::{BuildingView, RespawnBuildings};
 use crate::flame::Flame;
 use crate::game_frame::GamePos;
 use crate::grounded::{Grounded, Tilted};
+use crate::object_light::ObjectMaterial;
 use crate::original_models::{MeshData, to_mesh};
 use crate::sim_time::SimNow;
 use crate::units::SimClock;
@@ -269,7 +270,8 @@ fn start_explosions(
         Option<&crate::object_scale::Scaled>,
     )>,
     children: Query<&Children>,
-    parts: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>), Without<Flame>>,
+    parts: Query<(&Mesh3d, &MeshMaterial3d<ObjectMaterial>), Without<Flame>>,
+    shaded: Res<Assets<ObjectMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -292,12 +294,14 @@ fn start_explosions(
             if shards.is_empty() {
                 continue;
             }
-            let both_sides = mats.get(&mat.0).cloned().map(|m| StandardMaterial {
+            let Some(base) = shaded.get(&mat.0).map(|m| m.base.clone()) else {
+                continue;
+            };
+            let mat = mats.add(StandardMaterial {
                 cull_mode: None,
                 double_sided: true,
-                ..m
+                ..base
             });
-            let mat = both_sides.map_or(mat.0.clone(), |m| mats.add(m));
             let mesh = meshes.add(to_mesh(blown(&shards, e.building.raw(), 0.0)));
             // The part with the most pieces stands for all of them.
             if shards.len() > whole.len() {

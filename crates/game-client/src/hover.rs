@@ -9,6 +9,7 @@ use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{ground_hit, on_disc};
 use crate::hud::PanelArea;
 use crate::nature::{HoveredTree, TreeView};
+use crate::object_light::ObjectMaterial;
 use crate::ui_button::Interaction;
 use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_in_sprite};
 use crate::units::sprite_material::UnitSpriteMaterial;
@@ -585,8 +586,19 @@ fn draw_halo(
     children: Query<&Children>,
     vehicles: Query<(Entity, &crate::views::ViewOf), With<crate::vehicles::VehicleView>>,
     shapes: Query<
-        (&Mesh3d, &MeshMaterial3d<StandardMaterial>, &GlobalTransform),
-        (Without<OutlinePart>, Without<NoOutline>),
+        (
+            &Mesh3d,
+            Option<&MeshMaterial3d<StandardMaterial>>,
+            &GlobalTransform,
+        ),
+        (
+            Or<(
+                With<MeshMaterial3d<StandardMaterial>>,
+                With<MeshMaterial3d<ObjectMaterial>>,
+            )>,
+            Without<OutlinePart>,
+            Without<NoOutline>,
+        ),
     >,
     unit_shapes: Query<(&Mesh3d, &MeshMaterial3d<UnitSpriteMaterial>), Without<OutlinePart>>,
     mut parts: Query<
@@ -646,7 +658,7 @@ fn draw_halo(
             wanted.push((e, m, Halo::Unit(s)));
         }
     } else if let Some(e) = sprite
-        && let Ok((mesh, mat, _)) = shapes.get(e)
+        && let Ok((mesh, Some(mat), _)) = shapes.get(e)
     {
         let made = cache.sprites.get(&mesh.0.id()).cloned().or_else(|| {
             let texture = mats.get(&mat.0)?.base_color_texture.clone()?;
