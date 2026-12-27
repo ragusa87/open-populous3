@@ -1,7 +1,8 @@
 # Light as the original, and a sky of our own
 
 **Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Part B: steps 1 to 3 done, with
-the drift on real time and the hovered model flat grey, both as the original (the user's choices). Next: step 4.
+the drift on real time and the hovered model flat grey, both as the original (the user's choices). Step 4 rendered
+(`TURN=30 just video`). Left: the user's look at both parts, with an install too; then delete this plan.
 
 ## Context
 - 3D objects are lit by a Bevy sun plus a weak ambient (`camera.rs`, a `DirectionalLight` and `GlobalAmbientLight`): the
@@ -59,7 +60,7 @@ layer, with an install only. It already hides the sky in the planet view and dim
   offered are panoramas (a whole horizon, 2:1), which do not tile this way: look for a cloud texture. No sun in it, as it
   would repeat. Show the user two or three candidates on renders before choosing. A test checks that the edges match.
   `--open-graphics` uses them too, once it exists (open-graphics.md).
-- [ ] 4. Renders at the default view and low to the horizon, and a `just video` turning the camera, shown to the user.
+- [x] 4. Renders at the default view and low to the horizon, and a `just video` turning the camera, shown to the user.
 
 Later, a suggestion: a few skies (clear, sunset, stormy, night) picked by the level's theme, as each original theme has
 its own. The same table from theme to family would serve our terrain (open-graphics.md step 4), and let a custom level

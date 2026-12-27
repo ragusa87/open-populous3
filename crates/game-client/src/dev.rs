@@ -1172,6 +1172,11 @@ pub fn globe_tour(frame: u32) -> Option<TourStep> {
     }
 }
 
+/// `TURN=degrees` (for `just video`): how far (radians) the camera turns in a frame, at that many degrees a second.
+fn turned(degrees: f32) -> f32 {
+    degrees.to_radians() / crate::video::FPS as f32
+}
+
 #[allow(clippy::too_many_arguments)]
 fn screenshot(
     mut commands: Commands,
@@ -1509,6 +1514,11 @@ fn screenshot(
     }
     if *frame < shot {
         ShotCamera::parse(|k| std::env::var(k).ok()).apply(&mut rig);
+    }
+    if *frame > shot
+        && let Some(degrees) = std::env::var("TURN").ok().and_then(|v| v.parse().ok())
+    {
+        rig.yaw += turned(degrees);
     }
     if let Some(step) = std::env::var("GLOBE_TOUR")
         .is_ok()
@@ -2087,6 +2097,12 @@ mod tests {
         );
         assert_eq!(Capture::from_env(env(&[("VIDEO", "soon")])), None);
         assert_eq!(Capture::from_env(env(&[])), None);
+    }
+
+    #[test]
+    fn a_turning_camera_covers_its_degrees_in_a_second() {
+        let second = turned(90.0) * crate::video::FPS as f32;
+        assert!((second - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
     }
 
     #[test]
