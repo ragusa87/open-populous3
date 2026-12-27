@@ -19,4 +19,4 @@ undone.
   dust, wood, tooltip icons, cursor) and the map's own start work (terrain bake, tree meshes) could become boot jobs.
 - [ ] Measure the windowed release build (`cargo run --release`): every number so far is the dev build under
   tracing. Re-measure the change-only transform writes too (never measured).
-- [ ] A long half-cell search (`path::searched_halves`) takes about 18 ms once on level 18 (turn 1472, to confirm it is this).
+- [ ] Four long half-cell searches (`path::searched_halves`, 4.7 ms each) fall in one turn of level 18 (1472): 18 ms.
