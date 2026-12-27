@@ -42,7 +42,7 @@ fn colours(landscape: Landscape) -> SkyColours {
         Landscape::Desert => ([72, 130, 190], [240, 214, 170], [255, 240, 214]),
         Landscape::Snow => ([112, 146, 184], [220, 230, 240], [240, 246, 255]),
         Landscape::Highland => ([84, 98, 120], [172, 180, 188], [196, 202, 212]),
-        Landscape::Lava => ([34, 18, 26], [176, 66, 28], [120, 78, 74]),
+        Landscape::Lava => ([150, 58, 18], [244, 140, 48], [66, 46, 44]),
     };
     SkyColours {
         zenith,
