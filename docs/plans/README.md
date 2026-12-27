@@ -15,6 +15,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 | [Our own campaign](campaign.md), levels made with AI | ready | custom levels first, then its "Order of work" |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
 | [Light as the original, a sky of our own](light-and-sky.md) | ready | step 1 of either part |
+| Community map packs | idea | custom levels, then a talk with the user |
 
 ## Notes
 What is settled for those without a file yet.
@@ -31,3 +32,17 @@ What is settled for those without a file yet.
   their "won" variant, the bottom strip's file (`plspanel.spr`), the Esc menu, where the cursor lands after a level.
   Not known: which files the scene uses, where the sun and planets are, how they move and are lit, the camera, what is
   told of the chosen planet, the sounds. Custom levels are not on it: they need another way in.
+- **Community map packs**: play the packs made for the original, mostly multiplayer maps. Format [community], from the
+  [Populous: Reincarnated forum](https://www.popre.net/forum/map-making-and-ai-scripting-f25/read-this-if-you-re-planning-on-submitting-a-map-p-t8026.html):
+  a zip with each map's `.dat` and `.hdr` and a `mappack.txt`: `PACKNAME`, `PACKVERSION`, `PACKCREATOR`; per map `LEVEL` (its
+  place, hexadecimal from 0), `NAME`, `DAT`, `HDR`, `CREATOR`; then pairs of `EXTRASRC` (a file of the pack, a sky for example)
+  and `EXTRADST` (where it goes in the original's folder). Their matchmaker reads it, installs the pack and starts the game.
+  - No licence is stated and the maps belong to their authors: the project does not distribute them. Never committed, shipped
+    or put on a server of ours, and the game downloads nothing from a website.
+  - Decided with the user: (1) a player downloads a pack themselves and drops it in a folder of ours; its maps appear in the
+    level list. (2) In the lobby, the host's game sends the pack straight to a player who lacks it, once that player
+    agrees ([multiplayer.md](../todo/multiplayer.md) "Send a missing level").
+  - Untrusted files: known file types only, sizes capped, `EXTRADST` never used as a path, nothing written in the install.
+  - Packs reuse the campaign's file names (`levl2001.dat`): a map is known by its pack, as custom levels by their folder.
+  - Open: what a map without scripts is worth alone; whether our multiplayer needs a matchmaker of its own (theirs starts
+    the original game, which ours cannot play with).

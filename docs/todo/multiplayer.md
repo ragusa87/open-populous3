@@ -35,6 +35,8 @@ Open work on multiplayer. Facts: [multiplayer.md](../specs/multiplayer.md). Prio
   the level's name, size and who offers it. Yes: `.dat`, `.hdr` and `.ver` (about 193 KB) come in chunks, progress in
   its lobby row, hash checked before it can be ready. No: "no level", Start stays blocked.
   - Never send a level of the original game (known hashes): the peer needs its own install.
+  - A map of a community pack: the whole pack is offered (its name, creator, size), with the same rules
+    (docs/plans/README.md "Community map packs"); its extra files (skies) are left out at first.
   - Untrusted data: size cap, only those three files, file names made from the hash, a damaged level refused
     without a crash. Saved in our data folder, never in the game's install.
 - [ ] Lobby options (rev/multiplayer.md "Lobby options"): fog of war, guest spell (off, Teleport, Armageddon, Bloodlust,
