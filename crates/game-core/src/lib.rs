@@ -75,6 +75,7 @@ pub mod idle;
 pub mod kind_stats;
 pub mod kneel;
 pub mod land_bridge;
+pub mod landscape;
 pub mod lava;
 pub mod lightning;
 pub mod mana;

@@ -58,6 +58,8 @@ pub struct GameMap {
     pub name: String,
     /// Original landscape theme index (`pop3_format::theme_char`), None for generated maps.
     pub theme: Option<u8>,
+    /// How a map without an original theme looks.
+    pub landscape: crate::landscape::Landscape,
     pub terrain: Heightmap,
     /// One per tribe, sorted by owner.
     pub sites: Vec<ReincarnationSite>,
@@ -329,6 +331,7 @@ impl GameMap {
             face_light: Default::default(),
             name: name.into(),
             theme: None,
+            landscape: Default::default(),
             terrain,
             sites,
             tribes,
@@ -428,6 +431,7 @@ impl GameMap {
         GameMap {
             name: name.into(),
             theme,
+            landscape: Default::default(),
             terrain,
             sites,
             tribes: Tribes::from_level(level),
@@ -3145,6 +3149,10 @@ impl GameMap {
             rng: Lcg(seed),
             ..self
         }
+    }
+
+    pub fn in_landscape(self, landscape: crate::landscape::Landscape) -> Self {
+        GameMap { landscape, ..self }
     }
 
     /// A fresh id, never given before on this map.
