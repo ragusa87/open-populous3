@@ -286,9 +286,48 @@ impl Sky {
     }
 }
 
+/// A theme's three sky pictures (rev/terrain.md "Sky (D3D)"), PNG files as they are in `d3d/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkyPictures {
+    /// `DSky0-Xb`: fixed on screen, opaque.
+    pub backdrop: Vec<u8>,
+    /// `DSky0-X1`, then `DSky0-X2` over it: clouds.
+    pub near: Vec<u8>,
+    pub far: Vec<u8>,
+}
+
+impl SkyPictures {
+    /// None when any of the three is missing.
+    pub fn load(data_dir: &Path, index: u8) -> Option<Self> {
+        let read = |part: char| {
+            let name = format!("DSky0-{}{part}.png", theme_char(index));
+            std::fs::read(crate::find_file(&data_dir.join("d3d"), &name)?).ok()
+        };
+        Some(SkyPictures {
+            backdrop: read('b')?,
+            near: read('1')?,
+            far: read('2')?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_theme_s_sky_needs_its_three_pictures() {
+        let dir = std::env::temp_dir().join(format!("pop3-sky-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("d3d")).unwrap();
+        let put = |name: &str| std::fs::write(dir.join("d3d").join(name), name).unwrap();
+        put("DSky0-1b.PNG");
+        put("DSkY0-11.png");
+        assert_eq!(SkyPictures::load(&dir, 1), None);
+        put("DSky0-12.PNG");
+        let sky = SkyPictures::load(&dir, 1).unwrap();
+        assert_eq!(sky.near, b"DSkY0-11.png");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn nearest_entry_takes_the_closest_colour_the_first_on_a_tie() {

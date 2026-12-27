@@ -1,60 +1,224 @@
-//! The theme's sky (`sky0-X.dat`, a tiling cloud layer) on a dome around the eye, fading out to
-//! space when zooming out to the planet. The layer is projected like a flat ceiling of clouds
-//! (`dome_uv`): no pinch overhead, denser towards the horizon. Maps without an original theme keep
-//! the plain sky colour.
+//! The sky (rev/terrain.md "Sky (D3D)"), drawn over the whole view behind everything by `sky.wesl`: a backdrop fixed on
+//! screen and two cloud layers that turn at half the camera's rate, slide as it moves and drift. It fades out to space
+//! when zooming out to the planet, and dims over unexplored land (`fog::SkyDim`).
 
-use crate::camera::{CameraRig, GameCamera, space_fade};
+use crate::camera::{CameraRig, GROUND_VIEW, torus_delta};
+use crate::sim_time::SimNow;
+use crate::units::SimClock;
 use crate::world::{CurrentMap, LevelList};
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::image::{
+    CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler,
+    ImageSamplerDescriptor, ImageType,
+};
 use bevy::light::NotShadowCaster;
+use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
+use bevy::shader::ShaderRef;
 use pop3_format::Theme;
-use pop3_format::theme::Sky;
+use pop3_format::theme::{Sky, SkyPictures};
 
-/// Dome radius (render units): past the drawn terrain, inside the camera's far plane.
-const RADIUS: f32 = 600.0;
-/// Cloud layer tiles per unit of ceiling, and how far below the eye the ceiling's horizon sits
-/// (keeps the tiles finite at the horizon).
-const TILES: f32 = 0.8;
-const HORIZON: f32 = 0.2;
+const MAP: f32 = pop3_format::MAP_SIZE as f32;
+/// The clouds' drift along the map's x and z, repeats a second: 2.125 and 1.125 map units a millisecond.
+const DRIFT: Vec2 = Vec2::new(2125.0 / 65_536.0, 1125.0 / 65_536.0);
+/// The most drift caught up with in one frame: a jump of the clock (a load, a skip) moves nothing.
+const LONGEST_FRAME: f32 = 1.0;
+/// The row (of 480) the sky ends on, for a view as low as the original's nearest and as its default one.
+const ROWS_LOW: (f32, f32) = (10.5 * std::f32::consts::PI / 180.0, 343.0);
+const ROWS_DEFAULT: (f32, f32) = (GROUND_VIEW.0, 195.0);
+/// Ours: a steeper view keeps this much, still seen at the sides of a wide window [the original's has none].
+const FEWEST_ROWS: f32 = 120.0;
+/// Our backdrop's colours, from the top of the screen to the horizon.
+const ZENITH: [f32; 3] = [58.0, 112.0, 196.0];
+const HAZE: [f32; 3] = [176.0, 208.0, 236.0];
+
+/// Where the clouds are: their turn (radians, positive with the camera turning right) and slide (texture repeats).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct CloudMotion {
+    turn: f32,
+    slide: Vec2,
+}
+
+/// How the camera went from one frame to the next: over the map (cells), and right (radians).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Moved {
+    over: Vec2,
+    turned: f32,
+}
+
+impl CloudMotion {
+    /// The clouds after a frame of `secs`, for a camera whose ground-plane right and forward were `right`, `forward`. One
+    /// repeat goes by over the whole map.
+    fn after(self, moved: Moved, (right, forward): (Vec2, Vec2), secs: f32) -> Self {
+        let past = DRIFT * secs - moved.over / MAP;
+        let (u, v) = (past.dot(right), past.dot(forward));
+        let (sin, cos) = self.turn.sin_cos();
+        CloudMotion {
+            turn: (self.turn + moved.turned / 2.0).rem_euclid(std::f32::consts::TAU),
+            slide: (self.slide + Vec2::new(u * cos + v * sin, v * cos - u * sin))
+                .rem_euclid(Vec2::ONE),
+        }
+    }
+}
+
+/// How far right (radians) a camera turned between two of its ground-plane directions.
+fn turned_right(from: (Vec2, Vec2), forward: Vec2) -> f32 {
+    forward.dot(from.0).atan2(forward.dot(from.1))
+}
+
+/// The row the sky ends on at `pitch`: the original's two traced presets, and the line through them.
+fn sky_rows(pitch: f32) -> f32 {
+    let slope = (ROWS_DEFAULT.1 - ROWS_LOW.1) / (ROWS_DEFAULT.0 - ROWS_LOW.0);
+    (ROWS_LOW.1 + (pitch - ROWS_LOW.0) * slope).clamp(FEWEST_ROWS, ROWS_LOW.1)
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+struct SkyMaterial {
+    #[uniform(0)]
+    motion: Vec4,
+    #[uniform(1)]
+    look: Vec4,
+    #[uniform(2)]
+    space: Vec4,
+    #[texture(3)]
+    #[sampler(4)]
+    backdrop: Handle<Image>,
+    #[texture(5)]
+    near: Handle<Image>,
+    #[texture(6)]
+    #[sampler(7)]
+    far: Handle<Image>,
+}
+
+impl Material for SkyMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://game_client/sky.wesl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "embedded://game_client/sky.wesl".into()
+    }
+}
 
 #[derive(Component)]
-struct SkyDome;
+struct SkyView;
 
 pub struct SkyPlugin;
 
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, respawn_dome)
-            .add_systems(PostUpdate, follow_eye.before(TransformSystems::Propagate));
+        embedded_asset!(app, "sky.wesl");
+        app.add_plugins(MaterialPlugin::<SkyMaterial>::default())
+            .init_resource::<CloudMotion>()
+            .add_systems(Update, respawn_sky)
+            .add_systems(PostUpdate, (move_clouds, show_sky).chain());
     }
 }
 
-/// Texture coordinates of the cloud ceiling seen along `dir` (unit vector): straight up is the
-/// origin, tiles shrink towards the horizon; below it the ceiling is mirrored (seen past the
-/// planet's edge), so the layer has no seam.
-pub fn dome_uv(dir: Vec3) -> [f32; 2] {
-    let k = TILES / (dir.y.abs() + HORIZON);
-    [dir.x * k, dir.z * k]
+fn sampler(address: ImageAddressMode) -> ImageSampler {
+    ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: address,
+        address_mode_v: address,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    })
 }
 
-/// A sphere around the eye with the cloud ceiling's coordinates (`dome_uv`).
-fn dome_mesh() -> Mesh {
-    let mut mesh = Sphere::new(RADIUS).mesh().uv(64, 32);
-    let uvs: Option<Vec<[f32; 2]>> = mesh
-        .attribute(Mesh::ATTRIBUTE_POSITION)
-        .and_then(|p| p.as_float3())
-        .map(|p| {
-            p.iter()
-                .map(|&v| dome_uv(Vec3::from(v).normalize_or(Vec3::Y)))
-                .collect()
+/// RGBA pixels as a picture whose colours the shader reads as they are.
+fn picture(width: u32, height: u32, rgba: Vec<u8>, address: ImageAddressMode) -> Image {
+    let mut image = Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        rgba,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = sampler(address);
+    image
+}
+
+fn decoded(png: &[u8], address: ImageAddressMode) -> Option<Image> {
+    Image::from_buffer(
+        png,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        false,
+        sampler(address),
+        RenderAssetUsages::default(),
+    )
+    .map_err(|e| warn!("sky picture: {e}"))
+    .ok()
+}
+
+/// What the sky is drawn from; `single`: the near layer alone, opaque.
+struct Pictures {
+    backdrop: Image,
+    near: Image,
+    far: Image,
+    single: bool,
+}
+
+fn no_clouds() -> Image {
+    picture(1, 1, vec![0; 4], ImageAddressMode::Repeat)
+}
+
+/// Our own backdrop, blue to a pale haze at the horizon.
+fn own_backdrop() -> Image {
+    const ROWS: u32 = 128;
+    let rgba = (0..ROWS)
+        .flat_map(|row| {
+            let t = (row as f32 / (ROWS - 1) as f32).powf(1.4);
+            let c = |k: usize| (ZENITH[k] + (HAZE[k] - ZENITH[k]) * t).round() as u8;
+            [c(0), c(1), c(2), 255]
+        })
+        .collect();
+    picture(1, ROWS, rgba, ImageAddressMode::ClampToEdge)
+}
+
+fn own_pictures() -> Pictures {
+    Pictures {
+        backdrop: own_backdrop(),
+        near: no_clouds(),
+        far: no_clouds(),
+        single: false,
+    }
+}
+
+/// The install's three pictures for `theme`, else its older single layer.
+fn original_pictures(levels: &LevelList, theme: u8) -> Option<Pictures> {
+    if let Some(files) = SkyPictures::load(&levels.data_dir, theme) {
+        return Some(Pictures {
+            backdrop: decoded(&files.backdrop, ImageAddressMode::ClampToEdge)?,
+            near: decoded(&files.near, ImageAddressMode::Repeat)?,
+            far: decoded(&files.far, ImageAddressMode::Repeat)?,
+            single: false,
         });
-    if let Some(uvs) = uvs {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     }
-    mesh
+    let palette = Theme::load(&levels.data_dir, theme)
+        .map_err(|e| warn!("sky theme {theme}: {e}"))
+        .ok()?
+        .palette;
+    let sky = Sky::load(&levels.data_dir, theme, &palette)
+        .map_err(|e| warn!("sky {theme}: {e}"))
+        .ok()?;
+    Some(Pictures {
+        backdrop: own_backdrop(),
+        near: picture(
+            sky.width as u32,
+            sky.height as u32,
+            sky_pixels(&sky),
+            ImageAddressMode::Repeat,
+        ),
+        far: no_clouds(),
+        single: true,
+    })
 }
 
 /// RGBA8 pixels of a sky, opaque.
@@ -65,107 +229,131 @@ pub fn sky_pixels(sky: &Sky) -> Vec<u8> {
         .collect()
 }
 
-fn load_sky(levels: &LevelList, theme: u8) -> Option<Sky> {
-    let palette = Theme::load(&levels.data_dir, theme)
-        .map_err(|e| warn!("sky theme {theme}: {e}"))
-        .ok()?
-        .palette;
-    Sky::load(&levels.data_dir, theme, &palette)
-        .map_err(|e| warn!("sky {theme}: {e}"))
-        .ok()
-}
-
-fn respawn_dome(
+fn respawn_sky(
     mut commands: Commands,
     map: Res<CurrentMap>,
     levels: Res<LevelList>,
-    existing: Query<Entity, With<SkyDome>>,
+    existing: Query<Entity, With<SkyView>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-    mut theme: Local<Option<Option<u8>>>,
+    mut mats: ResMut<Assets<SkyMaterial>>,
+    mut drawn: Local<Option<(Option<u8>, bool)>>,
 ) {
-    if *theme == Some(map.0.theme) {
+    let key = (map.0.theme, levels.original);
+    if *drawn == Some(key) {
         return;
     }
-    *theme = Some(map.0.theme);
+    *drawn = Some(key);
     for e in &existing {
         commands.entity(e).despawn();
     }
-    let Some(sky) = map
+    let p = map
         .0
         .theme
         .filter(|_| levels.original)
-        .and_then(|t| load_sky(&levels, t))
-    else {
-        return;
-    };
-    let mut image = Image::new(
-        Extent3d {
-            width: sky.width as u32,
-            height: sky.height as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        sky_pixels(&sky),
-        TextureFormat::Rgba8UnormSrgb,
+        .and_then(|t| original_pictures(&levels, t))
+        .unwrap_or_else(own_pictures);
+    // One triangle over the whole view, already where it shows.
+    let screen = Mesh::new(
+        PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]],
     );
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
-        ..default()
-    });
-    let material = StandardMaterial {
-        base_color_texture: Some(images.add(image)),
-        alpha_mode: AlphaMode::Blend,
-        unlit: true,
-        cull_mode: None,
-        double_sided: true,
-        fog_enabled: false,
-        ..default()
-    };
     commands.spawn((
-        SkyDome,
-        Mesh3d(meshes.add(dome_mesh())),
-        MeshMaterial3d(mats.add(material)),
+        SkyView,
+        Mesh3d(meshes.add(screen)),
+        MeshMaterial3d(mats.add(SkyMaterial {
+            motion: Vec4::ZERO,
+            look: Vec4::new(ROWS_DEFAULT.1, 0.0, 1.0, p.single as u8 as f32),
+            space: Vec4::ZERO,
+            backdrop: images.add(p.backdrop),
+            near: images.add(p.near),
+            far: images.add(p.far),
+        })),
+        NoFrustumCulling,
         NotShadowCaster,
         Transform::default(),
     ));
 }
 
-/// Centred on the eye, opaque near the ground and gone when looking at the planet from space, dimmed over unexplored
-/// land (`fog::SkyDim`).
-fn follow_eye(
+/// The camera and moment of the last frame.
+#[derive(Clone, Copy)]
+struct Before {
+    focus: Vec2,
+    axes: (Vec2, Vec2),
+    now: SimNow,
+    game: u32,
+}
+
+/// Adds up the camera's moves, as the original does: where the clouds are depends on the way taken, not only on where the
+/// camera is. The drift follows the game's clock and stops with it.
+fn move_clouds(
     rig: Res<CameraRig>,
-    eye: Query<&Transform, (With<GameCamera>, Without<SkyDome>)>,
-    mut dome: Query<
-        (
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        With<SkyDome>,
-    >,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-    dim: Res<crate::fog::SkyDim>,
+    now: Res<SimNow>,
+    clock: Res<SimClock>,
+    mut clouds: ResMut<CloudMotion>,
+    mut before: Local<Option<Before>>,
 ) {
-    let Ok(eye) = eye.single() else { return };
-    let alpha = 1.0 - space_fade(rig.pitch);
-    let colour = dim.apply(Color::WHITE.with_alpha(alpha));
-    for (mut t, mut vis, material) in &mut dome {
-        t.translation = eye.translation;
-        *vis = if alpha > 0.0 {
+    let axes = (rig.right(), rig.forward());
+    let this = Before {
+        focus: rig.focus,
+        axes,
+        now: *now,
+        game: clock.game,
+    };
+    let Some(was) = before.replace(this).filter(|b| b.game == clock.game) else {
+        return;
+    };
+    let secs = now.secs_since(was.now.tick) - was.now.secs_since(was.now.tick);
+    let moved = Moved {
+        over: torus_delta(was.focus, rig.focus),
+        turned: turned_right(was.axes, axes.1),
+    };
+    let next = clouds.after(
+        moved,
+        was.axes,
+        if secs > LONGEST_FRAME {
+            0.0
+        } else {
+            secs.max(0.0)
+        },
+    );
+    clouds.set_if_neq(next);
+}
+
+fn show_sky(
+    rig: Res<CameraRig>,
+    clouds: Res<CloudMotion>,
+    dim: Res<crate::fog::SkyDim>,
+    clear: Res<ClearColor>,
+    mut views: Query<(&mut Visibility, &MeshMaterial3d<SkyMaterial>), With<SkyView>>,
+    mut mats: ResMut<Assets<SkyMaterial>>,
+) {
+    let left = if rig.in_globe() {
+        0.0
+    } else {
+        1.0 - crate::camera::space_fade(rig.pitch)
+    };
+    let (sin, cos) = clouds.turn.sin_cos();
+    let motion = Vec4::new(cos, sin, clouds.slide.x, clouds.slide.y);
+    for (mut vis, material) in &mut views {
+        vis.set_if_neq(if left > 0.0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
+        });
+        let Some(m) = mats.get(&material.0) else {
+            continue;
         };
-        if let Some(mut m) = mats.get_mut(&material.0)
-            && m.base_color != colour
+        let look = Vec4::new(sky_rows(rig.pitch), left, dim.0 as f32 / 16.0, m.look.w);
+        let space = clear.0.to_srgba().to_vec4();
+        if (m.motion, m.look, m.space) != (motion, look, space)
+            && let Some(mut m) = mats.get_mut(&material.0)
         {
-            m.base_color = colour;
+            (m.motion, m.look, m.space) = (motion, look, space);
         }
     }
 }
@@ -173,19 +361,90 @@ fn follow_eye(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::{FRAC_PI_2, PI};
+
+    const NORTH: (Vec2, Vec2) = (Vec2::X, Vec2::NEG_Y);
+    const STILL: Moved = Moved {
+        over: Vec2::ZERO,
+        turned: 0.0,
+    };
+
+    fn close(a: Vec2, b: Vec2) {
+        let d = (a - b + Vec2::splat(0.5)).rem_euclid(Vec2::ONE) - Vec2::splat(0.5);
+        assert!(d.length() < 1e-4, "{a} is not {b}");
+    }
 
     #[test]
-    fn ceiling_is_flat_overhead_and_seamless() {
-        assert_eq!(dome_uv(Vec3::Y), [0.0, 0.0], "overhead");
-        let near = dome_uv(Vec3::new(0.3, 0.95, 0.0).normalize());
-        let low = dome_uv(Vec3::new(0.95, 0.3, 0.0).normalize());
-        assert!(low[0] > near[0] * 3.0, "denser towards the horizon");
-        let (above, below) = (
-            dome_uv(Vec3::new(1.0, 0.01, 0.0).normalize()),
-            dome_uv(Vec3::new(1.0, -0.01, 0.0).normalize()),
+    fn they_turn_half_as_much_as_the_camera() {
+        let turned = Moved {
+            turned: FRAC_PI_2,
+            ..STILL
+        };
+        let clouds = CloudMotion::default().after(turned, NORTH, 0.0);
+        assert!((clouds.turn - FRAC_PI_2 / 2.0).abs() < 1e-6);
+        assert!(
+            (turned_right(NORTH, Vec2::X) - FRAC_PI_2).abs() < 1e-6,
+            "right"
         );
-        assert!((above[0] - below[0]).abs() < 1e-4, "no seam at the horizon");
-        assert!(dome_uv(Vec3::X)[0].is_finite());
+        assert!(
+            (turned_right(NORTH, Vec2::NEG_X) + FRAC_PI_2).abs() < 1e-6,
+            "left"
+        );
+    }
+
+    #[test]
+    fn one_repeat_goes_by_over_the_whole_map() {
+        let quarter = Moved {
+            over: NORTH.1 * MAP / 4.0,
+            ..STILL
+        };
+        let clouds = CloudMotion::default().after(quarter, NORTH, 0.0);
+        close(clouds.slide, Vec2::new(0.0, -0.25));
+        close(
+            (0..3)
+                .fold(clouds, |c, _| c.after(quarter, NORTH, 0.0))
+                .slide,
+            Vec2::ZERO,
+        );
+    }
+
+    /// `u` grows to the left of the screen: what is over the camera's right comes closer to it going right.
+    #[test]
+    fn going_right_slides_them_left() {
+        let right = Moved {
+            over: NORTH.0 * MAP / 8.0,
+            ..STILL
+        };
+        let clouds = CloudMotion::default().after(right, NORTH, 0.0);
+        close(clouds.slide, Vec2::new(-0.125, 0.0));
+    }
+
+    #[test]
+    fn a_turned_sky_slides_along_its_own_axes() {
+        let half = CloudMotion {
+            turn: PI,
+            slide: Vec2::ZERO,
+        };
+        let ahead = Moved {
+            over: NORTH.1 * MAP / 8.0,
+            ..STILL
+        };
+        close(half.after(ahead, NORTH, 0.0).slide, Vec2::new(0.0, 0.125));
+    }
+
+    #[test]
+    fn they_drift_with_the_game_s_clock_only() {
+        let start = CloudMotion::default();
+        assert_eq!(start.after(STILL, NORTH, 0.0), start, "paused");
+        let along_x = start.after(STILL, NORTH, 65_536.0 / 2125.0).slide.x;
+        close(Vec2::new(along_x, 0.0), Vec2::ZERO);
+    }
+
+    #[test]
+    fn the_sky_ends_where_the_original_s_does() {
+        assert!((sky_rows(GROUND_VIEW.0) - 195.0).abs() < 0.01);
+        assert!((sky_rows(ROWS_LOW.0) - 343.0).abs() < 0.01);
+        assert_eq!(sky_rows(1.5), FEWEST_ROWS);
     }
 
     #[test]

@@ -89,10 +89,15 @@ go pale up there.
 theme `c`). Theme `c` is a light blue-grey cloud layer, flat across rows: a tiling cloud texture, not a
 vertical gradient. Theme `m` (level 5) is a night sky: `pal[112]` is black there, not magenta.
 
-`pop3_format::theme::Sky` decodes it (theme 0: 640 x 480 raw indices). The client (`sky.rs`) draws it on a
-dome around the eye, projected like a flat ceiling of clouds (`dome_uv`: tiles shrink towards the horizon,
-mirrored below it), faded out with the plain sky colour when zooming out to the planet (`camera::space_fade`).
-How the original maps it (scrolling backdrop?) is not checked. Generated maps keep the plain colour.
+`pop3_format::theme::Sky` decodes it (theme 0: 640 x 480 raw indices). It is only the fallback: the sky is the theme's
+three pictures of `d3d/` (`theme::SkyPictures`), a backdrop and two cloud layers, drawn and moved as rev/terrain.md "Sky
+(D3D)" says (`sky.rs`, `sky.wesl`: the formula per pixel, not at 31 points). It fades to space when zooming out to the
+planet (`camera::space_fade`) and dims with the fog of war (`fog::SkyDim`). Without an install: a blue gradient of ours.
+
+Ours: the drift stops with the game when it is paused (the original's goes on); the pixels are reckoned from the view's
+centre at 480 lines, so a wide window sees more of the same sky; the row the sky ends on follows the line through two
+traced presets (195 by default, 343 nearest) and never goes under 120, as our steeper views still show some sky at the
+sides; a single-layer sky's edge past that row, and the clouds beyond the plane's horizon, are clamped.
 
 ## bigfade
 - Columns: brightness, 0 bright -> 255 dark (theme 1, row 600: luminance 186 -> 40).

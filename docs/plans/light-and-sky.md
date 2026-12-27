@@ -1,6 +1,7 @@
 # Light as the original, and a sky of our own
 
-**Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Next: Part B, step 1.
+**Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Part B: steps 1 and 2 done. Next:
+the user picks our clouds (step 3: three candidates made by code were rendered), then step 4.
 
 ## Context
 - 3D objects are lit by a Bevy sun plus a weak ambient (`camera.rs`, a `DirectionalLight` and `GlobalAmbientLight`): the
@@ -43,9 +44,9 @@ The rules: rev/terrain.md "Terrain shading, footprints, sky and water scroll", "
 layers, turning at half the camera's rate, sliding as the camera moves and drifting slowly. Today `sky.rs` draws one still
 layer, with an install only. It already hides the sky in the planet view and dims it with the fog of war: keep both.
 
-- [ ] 1. The movement as pure functions with tests: the sky's angle from the camera's turns, the slide (one repeat over the
+- [x] 1. The movement as pure functions with tests: the sky's angle from the camera's turns, the slide (one repeat over the
   whole map), the drift. The drift follows `SimNow` like every world visual: still when the game is paused.
-- [ ] 2. The layers on the dome, moved by step 1, with the traced dimming from top to bottom. With an install, the theme's
+- [x] 2. (over the whole view, not on a dome) The layers on the dome, moved by step 1, with the traced dimming from top to bottom. With an install, the theme's
   own three pictures (`DSky0-X...`, a reader in `pop3-format`), today's `sky0-X.dat` when they are missing.
 - [ ] 3. Without an install, our own pictures in the same layers: a blue gradient made in code as the backdrop, and one or
   two cloud pictures with a transparent background, `assets/sky/<name>.png`. From, in order of preference:

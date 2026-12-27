@@ -25,10 +25,6 @@ commit that does it; add what you leave undone.
 - [ ] `procedural_theme::synthetic_cliff`'s own shape (the `blend` axis) never got its pass; only the row/band half was
   recalibrated (terrain-textures.md, "Fallback" paragraph at the end).
 
-- [ ] Sky (same section): D3D sky = backdrop `DSky0-Xb` plus two cloud layers `X1`/`X2` through `skylens.dat` (a
-  flat cloud plane in perspective), turning at half the camera's yaw rate, scrolled by camera pan (one repeat per
-  map) plus a slow drift, drawn down to a per-preset screen row with an RGB/alpha gradient. Measured: mode 2 and
-  "Sky On" in the default game.
 - [ ] [spec] Sky, the numbers missing for it (same section): the last screen row of the sky for each camera preset; whether
   both cloud layers slide, turn and drift alike; how they are blended over the backdrop; the `DSky0-X` files' layout
   (probably plain PNG in `data/d3d/`, as `DSky0-21.png` in community map packs [community]: check on an install).
