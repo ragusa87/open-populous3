@@ -27,9 +27,7 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   with `just shot`/`just video` at varied `YAW`/`PITCH`/`AERIAL` over each (needs an install).
 
 ## Texts
-- [ ] Level names in a game (the save list and the dev line show the header's "Level N"; the level page has them,
-  `levels::name_text`), the multiplayer maps' (rev/levels.md "Level header tribes, level 54 and level names"); then
-  pick the language (a setting, English by default; `language/` is found next to `data/`, lang00 loaded).
+- [ ] Pick the language (a setting, English by default; `language/` is found next to `data/`, lang00 loaded).
 - [ ] Our own texts in Fluent (`assets/lang/<lang>.ftl`, named keys), a key -> original text number table, lookup from
   `langNN.dat` with the original files and our `.ftl` otherwise (language.md "Our texts and the fallback"); due when
   the game first shows translatable text of its own.

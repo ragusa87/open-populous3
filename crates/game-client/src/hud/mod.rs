@@ -99,6 +99,7 @@ fn update_info(
     levels: Res<LevelList>,
     editor: Res<EditorState>,
     dev: Res<DevMode>,
+    book: Res<crate::messages::MessageBook>,
     mut q: Query<(&mut Text, &mut Visibility), With<InfoText>>,
 ) {
     let shown = if dev.0 {
@@ -122,9 +123,10 @@ fn update_info(
         };
         format!("EDITOR  {brush}")
     });
+    let name = crate::levels::game_name(&levels, &map.0.name, |t| book.label(t, ""));
     let name = match level {
-        Some(level) => format!("{} ({level})", map.0.name),
-        None => map.0.name.clone(),
+        Some(level) => format!("{name} ({level})"),
+        None => name,
     };
     let s = format!("{name}\n{}", mode.unwrap_or_default());
     for (mut t, mut v) in &mut q {

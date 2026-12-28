@@ -291,13 +291,56 @@ impl LevelEntry {
     }
 }
 
-/// The language text naming campaign level `number` (same section).
+/// The language text naming level `number`: a campaign level, one of the three extra ones, or a multiplayer map (same
+/// section).
 pub fn name_text(number: u8) -> Option<u32> {
-    const TEXTS: [u32; 25] = [
+    const CAMPAIGN: [u32; 25] = [
         610, 640, 647, 653, 660, 663, 667, 671, 674, 678, 683, 685, 687, 689, 691, 693, 696, 698,
         700, 706, 708, 712, 714, 716, 718,
     ];
-    TEXTS.get((number as usize).checked_sub(1)?).copied()
+    const OTHERS: [(u8, u32); 19] = [
+        (28, 1240),
+        (29, 1241),
+        (30, 1242),
+        (80, 720),
+        (82, 721),
+        (83, 722),
+        (84, 723),
+        (94, 724),
+        (100, 725),
+        (109, 726),
+        (110, 728),
+        (111, 727),
+        (112, 729),
+        (120, 730),
+        (127, 732),
+        (128, 733),
+        (131, 731),
+        (133, 734),
+        (134, 1243),
+    ];
+    let campaign = || CAMPAIGN.get((number as usize).checked_sub(1)?).copied();
+    let other = || OTHERS.iter().find(|(n, _)| *n == number).map(|o| o.1);
+    campaign().or_else(other)
+}
+
+/// What a game on the level at `levels.index` is called, to the player: an original level by `name`, what the player's
+/// language file has for a text number, after its number in the campaign; anything else, or without a name there, as the
+/// map says (`map_name`: its header's, a sandbox's, a generated island's).
+pub fn game_name(levels: &LevelList, map_name: &str, name: impl Fn(u32) -> String) -> String {
+    let file = levels
+        .originals()
+        .get(levels.index)
+        .filter(|_| !map_name.starts_with(game_core::map::SANDBOX_PREFIX));
+    let named = file.and_then(|f| {
+        let number = u8::try_from(file_number(f)?.checked_sub(2000)?).ok()?;
+        let name = Some(name(name_text(number)?)).filter(|n| !n.is_empty())?;
+        Some(match kind(f) {
+            LevelKind::Campaign(_) => format!("{number:02} : {name}"),
+            _ => name,
+        })
+    });
+    named.unwrap_or_else(|| map_name.to_string())
 }
 
 /// Whether the level of ours in `folder` is open: any but one of our campaign (`order`) past a level not won, itself
@@ -712,6 +755,27 @@ mod tests {
         );
         let shown: Vec<&LevelEntry> = e.iter().collect();
         assert_eq!(entry_focus(&shown), 1, "the level after the last won");
+    }
+
+    #[test]
+    fn a_game_goes_by_its_level_s_name_in_the_player_s_language() {
+        let mut l = with_ours();
+        l.files = files(&["levl2002.dat", "levl2094.dat", "levl2099.dat", "x.dat"]);
+        l.custom.truncate(1);
+        let mut at = |index, map_name: &str| {
+            l.index = index;
+            game_name(&l, map_name, |t| format!("text {t}"))
+        };
+        assert_eq!(at(0, "Level 2"), "02 : text 640");
+        assert_eq!(at(1, "Level 94"), "text 724", "a multiplayer map");
+        assert_eq!(at(2, "Level 99"), "Level 99", "no text for it");
+        assert_eq!(at(3, "valley"), "valley", "one of ours");
+        assert_eq!(at(9, "Generated"), "Generated");
+        let sandbox = format!("{}walk", game_core::map::SANDBOX_PREFIX);
+        assert_eq!(at(0, &sandbox), sandbox);
+        l.index = 0;
+        let nothing = |_| String::new();
+        assert_eq!(game_name(&l, "Level 2", nothing), "Level 2", "no texts");
     }
 
     /// The campaign's first two levels, then ours: "valley", then "Bay".

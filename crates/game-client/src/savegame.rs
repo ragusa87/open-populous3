@@ -330,6 +330,7 @@ struct Game<'w> {
     message: ResMut<'w, Message>,
     time: Res<'w, Time>,
     progress: ResMut<'w, crate::levels::Progress>,
+    book: Res<'w, crate::messages::MessageBook>,
 }
 
 impl Game<'_> {
@@ -346,7 +347,9 @@ impl Game<'_> {
             .map_or(0, |d| d.as_secs());
         SaveFile {
             header: Header {
-                level: map.name.clone(),
+                level: crate::levels::game_name(&self.levels, &map.name, |t| {
+                    self.book.label(t, "")
+                }),
                 level_file,
                 tick: map.now.to_wire(),
                 saved_at_secs,
