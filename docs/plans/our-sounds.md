@@ -12,7 +12,7 @@ Decided with the user:
 - Written steps, and a skill, tell a session how to add a sound.
 - With an install the original sounds play, as today: no switch between the two sets.
 - Only what our code asks for is to be made: an original sound our code never uses is not ported.
-- What the original plays and our code does not is a gap in our code, closed by [sound-gaps.md](sound-gaps.md).
+- What the original plays and our code does not is a gap in our code, closed since (2026-12-28; sound.md "Playback in the client").
 - Voices (selection answers, order answers, spell shouts) wait: `needed` = `no` at first.
 - Sounds first. Sprites, animations and models are a later plan with the same idea (docs/plans/README.md).
 
@@ -46,8 +46,8 @@ Whether a role is done is never written: it is done when it has a file, or when 
 | yes | not used | 21, 2 of them without a sample | **gap in our code**: a list of its own, always shown |
 | no | not used | 39 | unused, hidden unless asked for |
 
-The gaps are closed by a plan of their own, [sound-gaps.md](sound-gaps.md). Neither plan waits for the other: a gap closed
-later adds a cue, the check below asks for its row, and the page lists it as missing.
+The gaps were closed on 2026-12-28 but four (`GAPS` in `audio_load.rs`), so the counts above have moved. A gap closed later
+adds a cue, the check below asks for its row, and the page lists it as missing.
 
 **Volume and priority** come from the id's record (`audio_ids.rs`), as for the original's sounds: files are all made at
 the same loudness, and the record makes a faint one faint.

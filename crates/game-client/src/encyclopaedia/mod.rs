@@ -159,6 +159,7 @@ fn open(
     mut query: ResMut<QueryMode>,
     mut cursor: ResMut<VirtualCursor>,
     mut state: ResMut<NextState<AppState>>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     let asked = asked.read().last().copied();
     let key = keys.just_pressed(Shortcut::Encyclopaedia);
@@ -185,6 +186,7 @@ fn open(
     query.0 = false;
     cursor.request = Some(false);
     state.set(AppState::Reading);
+    sounds.write(PlaySound::flat(SoundCue::PageTurn));
 }
 
 /// Topic `n`, or the page saying it is not discovered yet.
@@ -265,5 +267,6 @@ fn clicks(
     if turned {
         pages.set_changed();
         sounds.write(PlaySound::flat(SoundCue::Click));
+        sounds.write(PlaySound::flat(SoundCue::PageTurn));
     }
 }

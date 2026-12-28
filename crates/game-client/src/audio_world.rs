@@ -20,7 +20,7 @@ use game_core::melee::Stance;
 use game_core::spell_book::SpellKind;
 use game_core::time::Tick;
 use game_core::tribes::Owner;
-use game_core::unit::{Action, Unit, UnitId, UnitKind};
+use game_core::unit::{Action, Unit, UnitId, UnitKind, WorshipAt};
 use game_core::vehicle::{State as VehicleState, Vehicle, VehicleId, VehicleKind};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -260,17 +260,23 @@ pub const WORK_EVERY: u32 = 8;
 pub const MUTTER_ODDS: u64 = 256;
 
 /// The sound a person makes this turn while it works or burns, its own (one at a time per owner: a per-turn sound
-/// carries on rather than stacking). `draw` picks between the two eat/drink ids and rolls the mutter.
+/// carries on rather than stacking): an angel's roar and a prayer too. `draw` picks between the two eat/drink ids and rolls the mutter.
 pub fn turn_cue(unit: &Unit, now: Tick, draw: u64) -> Option<SoundCue> {
+    if unit.angel.is_some_and(|a| a.roar > 0) {
+        return Some(SoundCue::AngelRoar);
+    }
     let beat = (now.to_wire().wrapping_add(unit.id.raw())).is_multiple_of(WORK_EVERY);
     match unit.action {
-        Action::OnFire { .. } => Some(SoundCue::OnFire),
+        Action::OnFire { .. } | Action::Panicking { .. } => Some(SoundCue::OnFire),
         Action::Grazing { drink, .. } => Some(match (drink, draw.is_multiple_of(2)) {
             (false, true) => SoundCue::Eat,
             (false, false) => SoundCue::WildEat,
             (true, true) => SoundCue::Drink,
             (true, false) => SoundCue::WildDrink,
         }),
+        Action::Worshipping {
+            at: WorshipAt::Totem { .. },
+        } if unit.kind != UnitKind::Shaman => Some(SoundCue::PrayerChant),
         Action::Idle if unit.kind == UnitKind::Wildman => {
             draw.is_multiple_of(MUTTER_ODDS).then_some(SoundCue::Mutter)
         }

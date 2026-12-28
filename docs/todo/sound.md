@@ -7,18 +7,31 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 ## Assets
 - [ ] CC0 (or our own) sounds for `--no-original`: none sourced yet; with `--no-original` the game is silent
   (assets.md "Audio").
-- [ ] The battle cries: the attack yells `0x2D`-`0x30` (fight bank, loaded) as an attack group closes on its target
-  and in Armageddon's fight (sound.md "Sound id table").
 
-## Triggers not wired (no client-side state for them yet)
-- [ ] The Angel of Death's roar and wing flaps (`0xDC`, `0xDB`),
-  the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`), discoveries,
-  `noentry`.
-- [ ] The panel's clicks left: page turn.
+## Moments not wired
+Sounds we have, at moments the original also plays them (sound.md "Sound id table"), found by reading its "Use" column
+against our code on 2026-12-28:
+- [ ] `0x22`: Armageddon's start sweeping the wildmen and angels off the map.
+- [ ] `0x2C`, besides drowning and whirlwinds: a volcano's fireball and lava going into the sea.
+- [ ] `0x6A`: a move order given, a building switched on or off, a queued order's target (only the shaman's cast, menus, messages
+  and the Encyclopaedia click today).
+- [ ] `0x71`, `0x72`: the sparkle swirl of a discovery that is neither a spell nor a building, once it is drawn; `0x70` for
+  those too (only spells and buildings leave a `Discovery` behind).
+- [ ] `0x9F`: a building or a burnt-out ground fire sinking, every 32 turns.
+- [ ] `0xA2`: a tribe eliminated, twice, flat.
+- [ ] `0xAF`, `0xB0`: Armageddon starting, its arena taking shape.
+- [ ] `0xB2`: a firewarrior's bolt hitting; an Angel of Death appearing, and leaving (flat).
+- [ ] `0xC5`: a gone-out tribe's reincarnation pillars sinking.
+- [ ] `0xE1`: its advisor message (text 603) with it.
+- [ ] The angel's roar puffs smoke from its mouth each turn (`Angel::roar`, `angel_of_death::Mouth`; rev/angel-of-death.md
+  "Visuals").
+- [ ] Human check with an install: the sounds wired on 2026-12-28 (sound.md "Playback in the client": battle cries, crowds,
+  chant, wood, discovery, refused move, site, pages, planet view, the angel's roar and wings).
 
-## Questions (docs/plans/sound-gaps.md)
+## Questions
 - [ ] [spec] Battle cries `0x2D`-`0x30`: what makes an attack group, whose groups are heard, how often one can cry again.
-  Guess: the units given one attack order together, any tribe's, once per order.
+  Guess: a tribe's people attacking the same target, any tribe's, once until it has been far again. Also the odds of a
+  tribe's yell while Armageddon is fought (guess: 1 turn in 16), and which phase its `0x30` cheer is in.
 - [ ] [spec] Page turn `0x6D`: on which pages ("game mode 2" is not explained). Guess: the encyclopaedia's pages and the
   message dialog.
 - [ ] [spec] Site preparation `0x9E`: once at the start, or on each turn of it. Guess: once, as the levelling starts.

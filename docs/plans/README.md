@@ -8,7 +8,6 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 | [Original levels with our graphics](open-graphics.md) | in progress | the user's look at it with an install (step 3) |
 | [Saves that keep loading](savegame-compat.md) | ready | built just before v1 |
 | [Custom levels with their own texts](custom-levels.md) | in progress | the user playing Two shores from start to end (step 7) |
-| [Sounds the original plays and ours does not](sound-gaps.md) | ready | step 1 |
 | [Our own sounds, and their catalogue](our-sounds.md) | ready | step 1 |
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
 | [Our own campaign](campaign.md), levels made with AI | ready | custom levels first, then its "Order of work" |

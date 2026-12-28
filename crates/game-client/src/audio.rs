@@ -50,6 +50,10 @@ pub enum SoundCue {
     FightAlarm,
     /// A message's icon bounces (`infodrp`).
     MessageBounce,
+    /// A page or the message dialog opens (`Pageturn`).
+    PageTurn,
+    /// A discovery claimed (`discosky`).
+    DiscoveryClaimed,
     /// A discovered spell starts flying to the panel (`discopop`).
     DiscoverySpell,
     /// A discovered building starts flying to the panel (`disco_bldg_pop`, `disco_bldg_path`, `disco_bldg_circ`), and
@@ -68,6 +72,11 @@ pub enum SoundCue {
     SpyOk(u8),
     PreacherOk(u8),
     ShamanYes,
+    /// The player's people find no way to where they are sent; the shaman's own line.
+    NoEntry,
+    ShamanNoEntry,
+    /// An attack group closing in, by its size; a cheer at 4 (fight bank).
+    BattleCry(u8),
     // People.
     /// A death cry (not a shaman's).
     Death,
@@ -124,6 +133,8 @@ pub enum SoundCue {
     Chop,
     /// A brave picking up wood.
     ChopPickUp,
+    /// Wood put down, one a piece.
+    WoodDropped,
     /// A brave hammering at a building.
     Hammer,
     /// A brave levelling a foundation.
@@ -142,8 +153,10 @@ pub enum SoundCue {
     /// The player killed another tribe's shaman; the player's own died.
     SoulSwirl,
     BadSwirl,
-    /// An Angel of Death appears.
+    /// An Angel of Death appears, its wings beat (once a loop), it roars.
     AngelVoice,
+    AngelFlap,
+    AngelRoar,
     // Spells and their effects.
     /// A shot launched: Blast's fireball, a firewarrior's bolt.
     Whoosh,
@@ -209,8 +222,12 @@ pub enum SoundCue {
     // Scenery and rituals.
     /// A reincarnation site's stone rising out of the ground.
     StoneRise,
+    /// The reincarnation site's ground being levelled (`sitespel`).
+    SitePrepared,
     /// A stone head talking.
     StoneHeadNod,
+    /// Someone praying at a totem or a stone head.
+    PrayerChant,
     // Ambience.
     /// The battle crowd, a repeat loop over many fights.
     BattleCrowd,
@@ -222,6 +239,8 @@ pub enum SoundCue {
     Bed(crate::audio_ambience::Layer),
     /// Seagulls over the open sea.
     Gulls,
+    /// A call from space, in the planet view.
+    SpaceCall,
     /// Wildlife where trees are, by the level's theme.
     Wildlife(crate::audio_ambience::Wilds),
 }
@@ -249,6 +268,17 @@ impl SoundCue {
             SoundCue::MessageNew => 0xE3,
             SoundCue::FightAlarm => 0x23,
             SoundCue::MessageBounce => 0xE4,
+            SoundCue::PageTurn => 0x6D,
+            SoundCue::DiscoveryClaimed => 0x70,
+            SoundCue::NoEntry => 0xE1,
+            SoundCue::ShamanNoEntry => 0xE2,
+            SoundCue::BattleCry(n) => crowd(n, [0x2D, 0x2E, 0x2F, 0x30]),
+            SoundCue::WoodDropped => 0x0B,
+            SoundCue::AngelFlap => 0xDB,
+            SoundCue::AngelRoar => 0xDC,
+            SoundCue::SitePrepared => 0x9E,
+            SoundCue::PrayerChant => 0x52,
+            SoundCue::SpaceCall => 0x54,
             SoundCue::DiscoverySpell => 0x71,
             SoundCue::DiscoveryBuildingPop => 0xCC,
             SoundCue::DiscoveryBuildingPath => 0xCB,

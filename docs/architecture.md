@@ -194,9 +194,10 @@ Sound is client-only: the simulation never knows about it, so lockstep is untouc
   sound is a `Voice` (an effect, the track or a drum loop); every frame `apply_voices` sets its gains, fades
   out what was stopped (`Fading`), fades out what left the reach (a loop restarts once back in reach), and
   holds effects while the game is not running. `audio_drums.rs` picks each next drum loop.
-- `audio_cues.rs` and `audio_world.rs`: what asks for sounds. The first, interface moments (selection, orders,
+- `audio_cues.rs`, `audio_world.rs` and `audio_moments.rs`: what asks for sounds. The first, interface moments (selection, orders,
   flyby, site stones); the second, the map's events, each system comparing what it sees with last frame's (a
   person's phase, effects and buildings appearing or gone, vehicles under way, fights and shields in reach).
+  The third the rest: wood dropped, discoveries, refused moves, battle cries, crowds, the message dialog.
   `audio_ambience.rs`: the ambience bed and its random calls, from the ground around the camera.
   `audio_load.rs` fills the library, each cue from its sound id's entries (`audio_ids.rs`, the id table).
 - `savegame.rs`: quick save and load (docs/specs/savegame.md), the map's `game_core::save::Snapshot` plus the camera,

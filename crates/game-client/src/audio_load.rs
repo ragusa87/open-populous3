@@ -35,6 +35,16 @@ pub fn cues() -> Vec<SoundCue> {
         MessageNew,
         FightAlarm,
         MessageBounce,
+        PageTurn,
+        DiscoveryClaimed,
+        NoEntry,
+        ShamanNoEntry,
+        WoodDropped,
+        AngelFlap,
+        AngelRoar,
+        SitePrepared,
+        PrayerChant,
+        SpaceCall,
         DiscoverySpell,
         DiscoveryBuildingPop,
         DiscoveryBuildingPath,
@@ -131,6 +141,7 @@ pub fn cues() -> Vec<SoundCue> {
             PreacherBow(n),
             SpyOk(n),
             PreacherOk(n),
+            BattleCry(n),
         ]);
     }
     cues.extend(
@@ -145,12 +156,12 @@ pub fn cues() -> Vec<SoundCue> {
 }
 
 /// A cue's settings from its id's record; the info-window click plays while paused (sound.md "Sound id table":
-/// a flag of the play call, not of the record).
+/// a flag of the play call, not of the record), and so does the page turn [ours].
 pub fn cue_info(cue: SoundCue, record: &SoundIdRecord) -> CueInfo {
     CueInfo {
         volume: record.volume,
         priority: record.priority,
-        while_paused: cue == SoundCue::Click,
+        while_paused: matches!(cue, SoundCue::Click | SoundCue::PageTurn),
     }
 }
 
@@ -420,6 +431,32 @@ mod tests {
             "{silent:?}"
         );
         assert_eq!(silent.len(), 6);
+    }
+
+    /// The ids the original plays with a sample and we never ask for, each with why. A new one is a gap to close or
+    /// to explain here (sound.md "Playback in the client").
+    const GAPS: &[(u8, &str)] = &[
+        (
+            0x72,
+            "the swirl of a mana discovery and of the shaman's soul, which ours does not draw",
+        ),
+        (0x75, "burn's shout: burn cannot be cast"),
+        (0x8B, "burn's shout, another tribe's"),
+        (0xE0, "a player joins the lobby: no lobby yet"),
+    ];
+
+    #[test]
+    fn every_sound_the_original_plays_is_asked_for_or_a_known_gap() {
+        let table = include_str!("../../../docs/specs/sound-ids.tsv");
+        let played = table.lines().skip(1).filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            let id = u8::from_str_radix(f[0].trim_start_matches("0x"), 16).ok()?;
+            let samples: u16 = f[4].parse().ok()?;
+            (f[8] == "yes" && samples > 0).then_some(id)
+        });
+        let asked: std::collections::BTreeSet<u8> = cues().iter().map(|c| c.id()).collect();
+        let missing: Vec<u8> = played.filter(|id| !asked.contains(id)).collect();
+        assert_eq!(missing, GAPS.iter().map(|g| g.0).collect::<Vec<_>>());
     }
 
     #[test]

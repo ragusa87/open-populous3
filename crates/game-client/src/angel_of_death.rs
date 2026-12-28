@@ -11,6 +11,7 @@
 //! loop runs at 12 frames a second of game time (`[ours]`: the original's draw rate is not measured). With
 //! `--no-original`, a stand-in: a body and two wings flapping with the same loop, swept back while gliding.
 
+use crate::audio::{PlaySound, SoundCue};
 use crate::camera::CurveParamsRes;
 use crate::game_frame::GameYaw;
 use crate::grounded::Grounded;
@@ -29,6 +30,7 @@ use game_core::tribes::{Owner, TribeId};
 use game_core::unit::{Action, Unit, UnitId, UnitKind, torus_delta};
 use pop3_format::morph::{MorphFrame, morph_points};
 use pop3_format::{Atlas, Morph, Morphs, Object, ObjectBank, Theme, WORLD_UNITS_PER_CELL, catalog};
+use std::collections::BTreeMap;
 
 /// Turns of the original a second, and its loop frames a second (`[ours]`: one a drawn frame in the original, its
 /// draw rate not measured): one clock for both.
@@ -101,7 +103,12 @@ pub struct Wings {
     cycle_start: f32,
     current: usize,
     one_shot: Option<OneShot>,
+    /// Loops begun so far: each beat of the wings is heard (`flap_sounds`).
+    flaps: u32,
 }
+
+/// Frames of either pose's loop, a turn each on our clock.
+const LOOP_FRAMES: i64 = CLOCK_RATE as i64;
 
 impl Wings {
     /// Gliding, set at once.
@@ -113,6 +120,7 @@ impl Wings {
             cycle_start: clock.floor(),
             current: catalog::WINGED_DEATH_GLIDING + 1,
             one_shot: None,
+            flaps: 0,
         }
     }
 
@@ -123,6 +131,8 @@ impl Wings {
             if self.drawn != request || self.one_shot.is_some() {
                 (self.drawn, self.cycle_start, self.one_shot) = (request, clock, None);
             }
+            let turns = (clock - self.cycle_start).round() as i64;
+            self.flaps += turns.rem_euclid(LOOP_FRAMES).eq(&0) as u32;
             return;
         }
         self.counter = if end > self.counter {
@@ -610,13 +620,32 @@ impl WorldView for AngelOfDeathView {
     }
 }
 
+/// Its wings heard as each loop begins, in either pose (sound.md "Sound id table", 0xDB).
+fn flap_sounds(
+    angels: Query<(Entity, &Wings, &Grounded)>,
+    mut before: Local<BTreeMap<Entity, u32>>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let mut now = BTreeMap::new();
+    for (e, wings, g) in &angels {
+        if before.get(&e).is_some_and(|&f| f != wings.flaps) {
+            sounds.write(PlaySound::at(SoundCue::AngelFlap, g.at));
+        }
+        now.insert(e, wings.flaps);
+    }
+    *before = now;
+}
+
 pub struct AngelOfDeathPlugin;
 
 impl Plugin for AngelOfDeathPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AngelLook>().add_systems(
             Update,
-            sync_views::<AngelOfDeathView>.after(crate::units::run_ticks),
+            (
+                sync_views::<AngelOfDeathView>.after(crate::units::run_ticks),
+                flap_sounds.in_set(crate::menu::Gameplay),
+            ),
         );
     }
 }
@@ -654,6 +683,19 @@ mod tests {
             keys: (101..=106).collect(),
             steps: vec![1; 6],
         }
+    }
+
+    #[test]
+    fn each_loop_of_the_wings_counts_a_flap_and_a_transition_none() {
+        let mut w = Wings::new(0.0);
+        (1..12).for_each(|t| w.step(Pose::Gliding, t as f32));
+        assert_eq!(w.flaps, 0);
+        w.step(Pose::Gliding, 12.0);
+        assert_eq!(w.flaps, 1);
+        (13..18).for_each(|t| w.step(Pose::Beating, t as f32));
+        assert_eq!(w.flaps, 1, "snapping through the transition");
+        w.step(Pose::Beating, 18.0);
+        assert_eq!(w.flaps, 2, "its new loop begins");
     }
 
     #[test]

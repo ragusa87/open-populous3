@@ -21,10 +21,12 @@ pub enum Layer {
     HellShore,
     HellHighLand,
     HellSea,
+    /// The planet view's, whatever the theme.
+    Space,
 }
 
 impl Layer {
-    pub const ALL: [Layer; 9] = [
+    pub const ALL: [Layer; 10] = [
         Layer::LowLand,
         Layer::Shore,
         Layer::HighLand,
@@ -34,6 +36,7 @@ impl Layer {
         Layer::HellShore,
         Layer::HellHighLand,
         Layer::HellSea,
+        Layer::Space,
     ];
 
     pub fn id(self) -> u8 {
@@ -47,6 +50,7 @@ impl Layer {
             Layer::HellShore => 0xC8,
             Layer::HellHighLand => 0xC9,
             Layer::HellSea => 0xCA,
+            Layer::Space => 0x21,
         }
     }
 }
@@ -179,7 +183,14 @@ fn key(layer: Layer) -> LoopKey {
     LoopKey(7 << 32 | layer.id() as u64)
 }
 
+/// The whole bed in the planet view: space alone, at full weight, taking the ground's place [guess: that the
+/// original's "special view" is this one].
+const SPACE_BED: [(Layer, u32); 1] = [(Layer::Space, 255)];
+/// Odds of a call from space there, 1 in this many original frames.
+pub const SPACE_ODDS: u64 = 128;
+
 fn ambience(
+    rig: Res<crate::camera::CameraRig>,
     map: Res<CurrentMap>,
     listener: Res<crate::audio::ListenerState>,
     time: Res<Time>,
@@ -192,7 +203,13 @@ fn ambience(
     let map = &map.0;
     let focus = listener.0.focus;
     let g = ground(&map.terrain, focus);
-    let loops: Vec<PlayLoop> = bed(weights(g, map.theme))
+    let space = rig.globe.as_ref().is_some_and(|g| g.shown());
+    let layers = if space {
+        SPACE_BED.to_vec()
+    } else {
+        bed(weights(g, map.theme))
+    };
+    let loops: Vec<PlayLoop> = layers
         .into_iter()
         .map(|(layer, w)| {
             looping(
@@ -210,6 +227,12 @@ fn ambience(
         *draws += 1;
         roll(*draws, 0xA3B1)
     };
+    if space {
+        if rolled(SPACE_ODDS, secs, draw()) {
+            sounds.write(PlaySound::flat(SoundCue::SpaceCall));
+        }
+        return;
+    }
     if g.water == g.near() && map.theme != Some(HELL) && rolled(GULL_ODDS, secs, draw()) {
         sounds.write(PlaySound::flat(SoundCue::Gulls));
     }

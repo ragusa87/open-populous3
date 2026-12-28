@@ -150,6 +150,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   variant each time one ends, and when stopped lets the current one finish.
 - While the game is paused only sounds flagged for it start or go on; behind a menu only flat sounds; music always.
 - Stopped sounds fade out: effects in 0.1 s, music in 1.5 s (lengths ours, the original's not traced).
+- Every id the original plays with a sample has a cue but four, each with its reason in a test (`audio_load.rs`, `GAPS`):
+  the swirl's arrival `0x72` (ours draws no swirl for mana discoveries nor for a shaman's soul), burn's two shouts and the
+  lobby's. Moments an id is still not played at: docs/todo/sound.md.
 - Music: a Menu track behind the menus, a Game track in a game picked at random among its variants; each time a
   Game track starts a random drum bank is drawn (none behind the menus: the Menu track plays alone) and its loops chained by the fight intensity (`SetIntensity`, rules in
   "Music and drums"; which melee loop counts as every 4th is our reading). A new drum loop starts the frame
@@ -169,8 +172,12 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - Fights (`audio_world::move_end_cues`, rev/combat.md "Fight", "Pre-fight"): as a challenge's shove ends, a
   punch (`0x0D`); as a melee move ends (`Stance::Striking`, which names the one struck): a knocking or clean blow
   punches (`0x0D`), a trading blow too (`0x0E`) unless a warrior deals it: then swords clash on a warrior (`0x27`),
-  else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). The attack yells (`0x2D`-`0x30`) are loaded,
-  not played yet.
+  else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). Battle cries (`audio_moments::battle_cries`): the
+  people of one tribe attacking the same person or building are a group [guess], any tribe's; it cries by its size
+  (`0x2D`-`0x30`) as its nearest one comes under `0x600` of the target, having been past `0xA00`.
+- Crowds (`audio_moments::crowds`): the player's win cheers `0x30`, flat, half the turns; so does Armageddon's gathering,
+  at its centre [guess: that its waiting phase is the original's sub-state 2]; while it is fought each tribe yells by the
+  fighters it has left (under 6, under 18, more), 1 turn in 16 [guess: the odds are not traced].
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
   `hud/minimap.rs`), a camera point kept (`0xDD`) and gone back to (`0xDE`), a spell (`0x73`) or a building (`0x60`)
@@ -184,7 +191,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - Game events (`audio_world.rs`), each system comparing the map with what it saw last frame (nothing sounds for
   what is there when a map loads), by the triggers of the id table:
   - People: the death cry, the shaman's own by tribe, a ghost's poof (the Angel of Death none: its roar `0xDC`
-    and wing flaps are not wired, its voice `0xD8` as it appears is); a new brave of the player's (`0x28`); flat, the
+    is below, its voice `0xD8` plays as it appears); a new brave of the player's (`0x28`); flat, the
     player's shaman back (`0x6B`) or dead (`0xD1`), another tribe's killed by the player (`0xD0`); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
     others only rising faster than 90) or sucked into a whirlwind; a grunt for a throw ending standing after
     falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe (ours: as her
@@ -197,7 +204,20 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     256 turns idle). Work, every `WORK_EVERY` (8) turns of it, ours for the original's one per animation cycle on
     its sync frame: chopping and hacking at a building (`0x01`), picking up wood (`0x0A`), hammering inside a
     vehicle hut (`0x14`), levelling a foundation (`0x02`). A brave building a site plays `0x14` once per swing of
-    its own rhythm instead (units.md "Building").
+    its own rhythm instead (units.md "Building"). Anyone but a shaman praying at a totem or a stone head chants
+    (`0x52`). An Angel of Death roars (`0xDC`) while `Angel::roar` runs: 4 turns as it turns about after a kill, and
+    [ours: 4 turns too] on a 1 in 64 roll while it eyes a victim and when its victim is gone before it gets there;
+    its wings beat (`0xDB`) as each loop of either pose begins, every 12 turns (`angel_of_death::flap_sounds`; the loop's
+    rate is ours).
+  - `audio_moments.rs`: a piece of wood put down (`0x0B`), told from wood used by the new piece at the carrier's feet;
+    a discovery claimed (`0x70`, flat, the player's spells and buildings, as granted); a move refused (`0xE1`, the
+    shaman's `0xE2`): one of the player's people stranded within 2 turns of the order being carried out, each line once
+    an order, without the original's advisor message; the reincarnation site's ground prepared (`0x9E`), once as the
+    ritual's levelling starts [guess].
+  - Pages (`0x6D`): the Encyclopaedia opening or turning to another page, after its click, and the message dialog
+    opening [guess: which pages]. It plays while paused [ours].
+  - In the planet view (while the globe is what is drawn) the bed is space alone (`0x21` at full weight), with a call
+    (`0x54`) 1 in 128 original frames, no gulls nor wildlife [guess: that this is the "special view"].
   - A statue's angel (`statue_sounds`): rock going under (`0xC5`) every 4 turns, a blast (`0xB2`) as it rises.
   - Effects appearing: a splash, an explosion or a panicking blast (`0xB2`), a simple blast (`0xA1`), lightning,
     ghost army, land bridge (two ids), the angel's cast and meteor launch, its shockwave (`0xDA`), flatten,

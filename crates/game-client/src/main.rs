@@ -19,6 +19,7 @@ mod audio_drums;
 mod audio_ids;
 mod audio_load;
 mod audio_mix;
+mod audio_moments;
 mod audio_source;
 mod audio_space;
 mod audio_world;
@@ -175,6 +176,7 @@ fn main() {
             user_settings::UserSettingsPlugin,
             audio_cues::AudioCuesPlugin,
             audio_world::AudioWorldPlugin,
+            audio_moments::AudioMomentsPlugin,
             audio_ambience::AudioAmbiencePlugin,
             movie::MoviePlugin {
                 fmv_dir: opts
