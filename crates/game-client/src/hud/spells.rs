@@ -1,6 +1,7 @@
 //! Spells tab: a grid of tiles mirroring the player's `SpellBook`.
-//! Tile states: empty (hidden), "?" (discoverable), gray with uses left (provided), the spell's own
-//! colour with charge pips + recharge bar (known), marked "free" (unlimited, sandbox). Click selects (not a "?"),
+//! Tile states: empty (hidden), "?" (discoverable), amber with a gift mark and its uses left (provided), blue
+//! with charge pips + recharge bar (known), marked "free" (unlimited, sandbox). The colour says what kind of
+//! spell it is; dimmed, that it has no charge to cast. Click selects (not a "?"),
 //! right click pauses / resumes a known spell's recharge (it then takes no mana).
 //! Spells cast on a spot (`ground_spell`, Teleport) are aimed with the mouse: the cursor shows the
 //! spell, grayed where it cannot apply; left click casts and puts the spell away (back to the arrow
@@ -36,9 +37,9 @@ pub enum TileStyle {
     Empty,
     /// To discover: "?".
     Unknown,
-    /// A gift (uses found on the map, no recharge): grey.
+    /// A gift (uses found on the map, no recharge): amber, with a gift mark.
     Gift,
-    /// The tribe's own spell, recharging with mana or free: in the spell's colour (`colour`).
+    /// The tribe's own spell, recharging with mana or free: blue.
     Learnt,
 }
 
@@ -47,7 +48,7 @@ pub enum TileStyle {
 pub enum Dot {
     /// A charge ready to cast: blue.
     Loaded,
-    /// A gifted use: red.
+    /// A gifted use: amber.
     Gift,
     /// Room for a charge, empty: a hollow.
     Empty,
@@ -78,6 +79,13 @@ fn dots(gifted: u8, charges: u8, room: u8) -> Vec<Dot> {
             _ => Dot::Loaded,
         })
         .collect()
+}
+
+impl TileView {
+    /// Known, but without a charge to cast.
+    pub fn dimmed(&self) -> bool {
+        self.style == TileStyle::Learnt && !self.ready
+    }
 }
 
 pub fn tile_view(slot: &SpellSlot) -> TileView {
@@ -239,23 +247,6 @@ pub const ROWS: [&[SpellKind]; 6] = {
 /// A hidden spell that takes another's place on the panel when the level gives it: Bloodlust, Ghost Army's.
 pub const STAND_INS: [(SpellKind, SpellKind); 1] = [(SpellKind::Bloodlust, SpellKind::GhostArmy)];
 
-/// A spell's colour behind its icon on our bar.
-fn colour(kind: SpellKind) -> Color {
-    use SpellKind::*;
-    match kind {
-        Blast | Firestorm | Volcano => Color::srgb(0.66, 0.24, 0.12),
-        Bloodlust | Armageddon => Color::srgb(0.52, 0.11, 0.13),
-        Swarm => Color::srgb(0.62, 0.46, 0.10),
-        Erosion | Earthquake | Flatten => Color::srgb(0.50, 0.33, 0.18),
-        Swamp => Color::srgb(0.27, 0.42, 0.18),
-        LandBridge => Color::srgb(0.12, 0.45, 0.43),
-        Lightning | Whirlwind => Color::srgb(0.18, 0.33, 0.62),
-        MagicalShield | Invisibility | Teleport => Color::srgb(0.12, 0.44, 0.62),
-        Convert | Hypnotism => Color::srgb(0.45, 0.25, 0.60),
-        AngelOfDeath | GhostArmy => Color::srgb(0.32, 0.30, 0.46),
-    }
-}
-
 /// The panel's icon of a spell (`hfx0-0.dat` 1057-1074, drawn in the panel's dark ink): Armageddon's scales at 1057,
 /// models 2-17 in order from 1058 (Blast; Angel of Death, 13, is 1069), Teleport at 1074. None for the spells without
 /// one (Magical Shield, Bloodlust): their name stands in.
@@ -308,6 +299,9 @@ pub fn generated_glyph_asset(kind: SpellKind) -> String {
     format!("icons/spells/{name}.png")
 }
 
+/// The mark of a gift, under `assets/`.
+const GIFT_MARK_ASSET: &str = "icons/marks/gift.png";
+
 /// Our tiles' width at most, and their icon's height, pixels.
 const TILE_WIDTH: f32 = 82.0;
 const ICON: f32 = 30.0;
@@ -330,6 +324,9 @@ struct TileLabel(usize);
 struct TileIcon(usize);
 #[derive(Component)]
 struct TileBadge(usize);
+/// The mark of a gift, in the badge's place.
+#[derive(Component)]
+struct GiftMark(usize);
 #[derive(Component)]
 struct DotView(usize, u8);
 /// The bar of slot `i`'s tile (`progress_bar`).
@@ -448,10 +445,13 @@ fn spawn_tab(
     mut commands: Commands,
     tabs: Query<(Entity, &TabContent)>,
     look: Res<super::PanelLook>,
+    assets: Res<AssetServer>,
 ) {
     if let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == 0) {
         commands.entity(entity).with_children(|c| match *look {
-            super::PanelLook::Ours => spawn_spells(c, &SpellBook::new().slots),
+            super::PanelLook::Ours => {
+                spawn_spells(c, &SpellBook::new().slots, &assets.load(GIFT_MARK_ASSET))
+            }
             super::PanelLook::Original => super::original_spells::spawn(c, &SpellBook::new().slots),
         });
     }
@@ -466,7 +466,7 @@ pub(super) struct GivenOnly(pub Vec<usize>);
 #[derive(Component)]
 pub(super) struct UnlessGiven(pub usize);
 
-fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
+fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot], gift: &Handle<Image>) {
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
         width: percent(100),
@@ -486,7 +486,7 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
                     let Some(i) = slot_of(slots, kind) else {
                         continue;
                     };
-                    spawn_tile(r, i);
+                    spawn_tile(r, i, gift);
                 }
             });
         }
@@ -496,7 +496,11 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
 
 /// The tile of slot `i`: its charge dots and badge on top, its icon, its name, and its charge bar at the bottom
 /// (`progress_bar`, as a training unit's).
-fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize) -> EntityCommands<'a> {
+fn spawn_tile<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    i: usize,
+    gift: &Handle<Image>,
+) -> EntityCommands<'a> {
     let mut tile = parent.spawn((
         Tile(i),
         crate::ui_button::button(),
@@ -516,6 +520,7 @@ fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize) -> EntityComma
         },
         BackgroundGradient::default(),
         BorderColor::all(Color::NONE),
+        BoxShadow::default(),
     ));
     tile.with_children(|tile| {
         tile.spawn(Node {
@@ -547,6 +552,17 @@ fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize) -> EntityComma
                 TextLayout::default().with_no_wrap(),
                 Node {
                     margin: UiRect::left(auto()),
+                    ..default()
+                },
+            ));
+            row.spawn((
+                GiftMark(i),
+                ImageNode::new(gift.clone()).with_color(CREAM),
+                Node {
+                    display: Display::None,
+                    width: px(MARK),
+                    height: px(MARK),
+                    flex_shrink: 0.0,
                     ..default()
                 },
             ));
@@ -611,9 +627,23 @@ const UNKNOWN: f32 = 22.0;
 
 /// A charge dot's size, pixels, and its colours: loaded, gifted, and a hollow's (a dark pit).
 const DOT: f32 = 8.0;
-const LOADED: Color = Color::srgb(0.35, 0.68, 1.0);
-const GIFTED: Color = Color::srgb(0.95, 0.25, 0.18);
+const LOADED: Color = Color::srgb(0.45, 0.76, 1.0);
+const GIFTED: Color = Color::srgb(1.0, 0.76, 0.25);
 const HOLLOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
+
+/// The gift mark's size, pixels.
+const MARK: f32 = 11.0;
+
+/// The fill of a learnt spell's tile, and of a gift's.
+const LEARNT_FILL: Color = Color::srgb(0.20, 0.36, 0.56);
+const GIFT_FILL: Color = Color::srgb(0.66, 0.42, 0.10);
+
+/// The selected tile's border, and the glow round it.
+const SELECTED: Color = Color::srgb(0.97, 0.99, 1.0);
+
+/// How far a dimmed tile's fill goes to the dark, and how opaque its icon and name stay.
+const DIMMED_FILL: f32 = 0.62;
+const DIMMED_INK: f32 = 0.40;
 
 /// A dot's fill and rim.
 fn dot_colors(dot: Dot) -> (Color, Color) {
@@ -625,26 +655,40 @@ fn dot_colors(dot: Dot) -> (Color, Color) {
 }
 
 /// A tile's fill, and its edge while neither hovered nor selected.
-fn tile_colors(style: TileStyle, kind: SpellKind, hovered: bool) -> (BackgroundGradient, Color) {
-    let lit = |c: Color| if hovered { c.lighter(0.08) } else { c };
+fn tile_colors(style: TileStyle, dimmed: bool, hovered: bool) -> (BackgroundGradient, Color) {
+    let filled = |c: Color, edge: Color| {
+        let c = if dimmed { c.mix(&EDGE, DIMMED_FILL) } else { c };
+        let c = if hovered { c.lighter(0.08) } else { c };
+        let edge = if dimmed {
+            edge.mix(&EDGE, DIMMED_FILL)
+        } else {
+            edge
+        };
+        (shade(c, c.mix(&EDGE, 0.45)), edge)
+    };
     match style {
         TileStyle::Empty => {
             let hollow = Color::BLACK.with_alpha(0.18);
             (shade(hollow, hollow), Color::NONE)
         }
         TileStyle::Unknown => (shade(SLATE_DARK, EDGE), EDGE),
-        TileStyle::Gift => {
-            let grey = lit(Color::srgb(0.50, 0.53, 0.56));
-            (
-                shade(grey, grey.mix(&EDGE, 0.45)),
-                Color::srgb(0.75, 0.78, 0.80),
-            )
-        }
-        TileStyle::Learnt => {
-            let c = lit(colour(kind));
-            (shade(c, c.mix(&EDGE, 0.45)), EDGE_LIGHT)
-        }
+        TileStyle::Gift => filled(GIFT_FILL, GIFTED.mix(&GIFT_FILL, 0.4)),
+        TileStyle::Learnt => filled(LEARNT_FILL, EDGE_LIGHT),
     }
+}
+
+/// The glow round the selected tile (`Outline` is `script_flash`'s).
+fn selected_glow(selected: bool) -> BoxShadow {
+    if selected {
+        BoxShadow::new(SELECTED, px(0), px(0), px(1), px(4))
+    } else {
+        BoxShadow::default()
+    }
+}
+
+/// The colour of a tile's icon and name.
+fn ink(dimmed: bool) -> Color {
+    CREAM.with_alpha(if dimmed { DIMMED_INK } else { 1.0 })
 }
 
 fn tile_clicks(
@@ -803,11 +847,12 @@ fn update_tiles(
             &Interaction,
             &mut BackgroundGradient,
             &mut BorderColor,
+            &mut BoxShadow,
         ),
         (Without<DotView>, Without<super::original_panel::Framed>),
     >,
     mut labels: Query<
-        (&TileLabel, &mut Text, &mut TextFont),
+        (&TileLabel, &mut Text, &mut TextFont, &mut TextColor),
         (Without<TileBadge>, Without<TileIcon>, Without<DotView>),
     >,
     mut badges: Query<(&TileBadge, &mut Text), Without<TileLabel>>,
@@ -815,6 +860,7 @@ fn update_tiles(
         (&TileIcon, &mut ImageNode, &mut Node),
         (Without<TileLabel>, Without<DotView>),
     >,
+    mut marks: Query<(&GiftMark, &mut Node), (Without<TileIcon>, Without<DotView>)>,
     generated: Res<GeneratedSpellIcons>,
     mut dot_views: Query<
         (&DotView, &mut BackgroundColor, &mut BorderColor, &mut Node),
@@ -828,21 +874,22 @@ fn update_tiles(
 ) {
     let book = player_book(&map.0);
     let views: Vec<TileView> = book.slots.iter().map(tile_view).collect();
-    for (tile, interaction, mut bg, mut border) in &mut tiles {
+    for (tile, interaction, mut bg, mut border, mut glow) in &mut tiles {
         let v = &views[tile.0];
         let hovered = *interaction != Interaction::None;
-        let (fill, edge) = tile_colors(v.style, book.slots[tile.0].kind, hovered);
+        let (fill, edge) = tile_colors(v.style, v.dimmed(), hovered);
         bg.set_if_neq(fill);
         let is_selected =
             selected.0 == Some(book.slots[tile.0].kind) && v.style != TileStyle::Empty;
         border.set_if_neq(BorderColor::all(
             match (is_selected, interaction, v.style) {
-                (true, _, _) => GOLD,
+                (true, _, _) => SELECTED,
                 (_, _, TileStyle::Empty) => Color::NONE,
                 (_, Interaction::Hovered, _) => CREAM,
                 _ => edge,
             },
         ));
+        glow.set_if_neq(selected_glow(is_selected));
     }
     for (icon, mut image, mut node) in &mut glyphs {
         let shown = match views[icon.0].style {
@@ -860,9 +907,24 @@ fn update_tiles(
         if let Some(h) = shown.filter(|h| image.image != **h) {
             image.image = h.clone();
         }
+        let tint = ink(views[icon.0].dimmed());
+        if image.color != tint {
+            image.color = tint;
+        }
     }
-    for (l, mut text, mut font) in &mut labels {
+    for (mark, mut node) in &mut marks {
+        let display = if views[mark.0].style == TileStyle::Gift {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (l, mut text, mut font, mut color) in &mut labels {
         let v = &views[l.0];
+        color.set_if_neq(TextColor(ink(v.dimmed())));
         if text.0 != v.label {
             text.0 = v.label.to_string();
             font.font_size = FontSize::Px(if v.style == TileStyle::Unknown {
@@ -955,12 +1017,12 @@ mod tests {
         assert_eq!(
             (gift.style, gift.progress),
             (TileStyle::Gift, None),
-            "light grey, no recharge"
+            "no recharge"
         );
         assert_eq!(
             gift.dots,
             [Dot::Gift, Dot::Gift, Dot::Empty, Dot::Empty],
-            "red gifted uses in the blast's room of 4"
+            "gifted uses in the blast's room of 4"
         );
         let volcano = tile_view(&slot(
             SpellKind::Volcano,
@@ -985,7 +1047,9 @@ mod tests {
     #[test]
     fn known_shows_its_charges_and_the_one_on_its_way() {
         let mut s = slot(SpellKind::Blast, Availability::Known);
-        assert_eq!(tile_view(&s).dots, [Dot::Empty; 4], "4 hollows: no charge");
+        let empty = tile_view(&s);
+        assert_eq!(empty.dots, [Dot::Empty; 4], "4 hollows: no charge");
+        assert!(empty.dimmed());
         s.charges = 2;
         s.recharge = 20;
         let v = tile_view(&s);
@@ -1007,6 +1071,39 @@ mod tests {
         for a in [Availability::Provided { shots: 1 }, Availability::Unlimited] {
             assert!(tile_view(&slot(SpellKind::Blast, a)).ready, "{a:?}");
         }
+    }
+
+    #[test]
+    fn only_a_known_spell_without_a_charge_is_dimmed() {
+        for a in [
+            Availability::Hidden,
+            Availability::Discoverable,
+            Availability::Provided { shots: 1 },
+            Availability::Unlimited,
+        ] {
+            assert!(!tile_view(&slot(SpellKind::Blast, a)).dimmed(), "{a:?}");
+        }
+    }
+
+    #[test]
+    fn learnt_gift_and_dimmed_tiles_differ_in_lightness_or_mark() {
+        let grey = |style, dimmed| {
+            let (fill, _) = tile_colors(style, dimmed, false);
+            let Gradient::Linear(g) = &fill.0[0] else {
+                panic!("a linear gradient")
+            };
+            g.stops[0].color.luminance()
+        };
+        let learnt = grey(TileStyle::Learnt, false);
+        assert!(learnt > 2.0 * grey(TileStyle::Learnt, true));
+        assert_ne!(learnt, grey(TileStyle::Gift, false));
+        assert_ne!(ink(true), ink(false));
+    }
+
+    #[test]
+    fn the_gift_mark_is_there() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        assert!(assets.join(GIFT_MARK_ASSET).is_file());
     }
 
     #[test]

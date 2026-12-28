@@ -181,20 +181,22 @@ in two rows of ten (`OUR_ROWS`), about from the first learnt to the mightiest: B
 Magical Shield, Land Bridge, Lightning, Hypnotism, Whirlwind, Ghost Army; Swamp, Flatten, Erosion, Earthquake,
 Firestorm, Angel of Death, Volcano, Bloodlust, Armageddon, Teleport. Every spell has its own place, so nothing moves when
 a level gives a rare one (on the original's panel, `ROWS`, Bloodlust takes Ghost Army's: `STAND_INS`).
-A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), blue loaded, red gifted, a
-hollow (a dark pit) for room left, and the badge; our own icon ("Our icons" below; "?" for a spell to discover) with the
+A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), amber gifted (first: used first), blue loaded, a
+hollow (a dark pit) for room left, and the badge or the gift mark; our own icon ("Our icons" below; "?" for a spell to discover) with the
 spell's short name under it; at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
-the mana given over the cost; blue, the finer layer). Pure view model `tile_view(slot) -> TileView` (unit-tested):
+the mana given over the cost; blue, the finer layer). The fill's colour says what kind of spell it is, learnt or a gift
+(not its theme: the icon and the name say which spell), and dimming says "not now"; a gift also has a mark, so that
+the two differ without colour. A dimmed tile is still clicked and hovered, and its bar stays bright. Pure view model `tile_view(slot) -> TileView` (unit-tested):
 
 | Availability | Tile |
 |---|---|
 | Hidden | empty faint slot (keeps the grid stable) |
 | Discoverable | dark tile with "?", cannot be selected for casting until discovered |
-| Provided { shots } | grey tile (a gift found on the map), a red dot per use left, no recharge, no pause; an empty slot once used up, never back to "?" |
-| Known | the spell's own colour (`colour`), a blue dot per charge, hollows for the rest, the bar while a charge is on its way |
-| Unlimited | the spell's own colour, every dot blue, badge `free` |
+| Provided { shots } | amber tile with the gift mark (a gift found on the map), an amber dot per use left, no recharge, no pause; an empty slot once used up, never back to "?" |
+| Known | blue tile, a dot per charge, hollows for the rest, the bar while a charge is on its way; without a charge: dimmed, its icon and name too |
+| Unlimited | blue tile, every dot blue, badge `free` |
 
-Hover shows the tile's description, click selects (gold border). Right click on a known spell pauses its recharge
+Hover shows the tile's description, click selects (near-white border and a glow; hovered: cream). Right click on a known spell pauses its recharge
 (`Command::PauseSpell`, like the original's "toggle on/off"): it takes no mana, keeps its charges and can still
 be cast; badge "paused", its bar blinking, frozen. Right click again resumes. Spells cast on a spot (`ground_spell`: Teleport,
 Blast, Land Bridge, Flatten) are aimed with the mouse while selected: over the map the cursor becomes the animated gold arrow with the spell's icon on its right, the icon grayed out
@@ -210,7 +212,7 @@ cast goes through a command; the engine uses the charge and recharges the spells
 "Mana"), shown in its own bar ("Mana" above).
 Next: casting on the terrain, mana from followers, tooltips
 
-**Our icons** (without the original files only): flat one-colour shapes, `assets/icons/{spells,buildings}/<name>.svg`
+**Our icons** (without the original files only): flat one-colour shapes, `assets/icons/{spells,buildings,marks}/<name>.svg`
 (black on transparent) and the PNG the game loads (`spells::generated_glyph_asset`, `build::generated_picture_asset`),
 baked white so that it is tinted: cream on the panel (`style::CREAM`), light yellow over the world
 (`ICON_OVER_WORLD`: a vault's reward, a discovery's flight). Source and baking: `assets/icons/README.md`.
