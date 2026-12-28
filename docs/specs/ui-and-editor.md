@@ -712,24 +712,30 @@ The hovered unit also shows its health bar (units.md). A building rested on for 
 ## World editor (`editor.rs`)
 Tab toggles edit mode. Brushes follow the mouse (`grounded::pick_ground`, the same curved-surface ray pick
 `blueprint.rs` uses for buildings/campfires), falling back to the camera focus when the cursor is off the
-terrain or over the panel, so a keyboard-only brush still works: R raise, F lower (Erode), T flatten, M mark
+terrain or over the panel, so a keyboard-only brush still works: R raise, F lower, T flatten, Y smooth, M mark
 + B land bridge from mark. A gold ring on the ground shows the brush's footprint (size `EditorState.brush_radius`,
-default 4, matching the old hardcoded values); `[`/`]` shrink/grow it (1..=12), and the info line also shows the
-current radius. R/F/T call `Heightmap::raise`/`flatten` directly with that radius instead of going through
-`Spell::cast`'s own hardcoded one (`Spell::Flatten`/`Erode` still exist and are used, unchanged, for real spell
-casting via `flatten::effect`/`erode::effect`; only the editor's own instant brush stopped going through
-`Spell::cast` for them - `Spell::Raise`, which existed only for that instant brush, is no longer constructed
-anywhere but the wire codec's own decode arm, kept for schema completeness). M/B still build a `Spell::LandBridge`
-and call `.cast()` as before (with the spell's own hardcoded radius, 32, not the brush's: [../todo/ui.md](../todo/ui.md)).
+default 4); `[`/`]` shrink/grow it (1..=12), and the info line also shows the current radius. Each key is a `Brush`
+applied to the `Heightmap` directly, at that radius, not a spell:
+- R/F alone make a hill or a hollow, 64 up and 120 down at its middle; with Shift they level (`Heightmap::level_step`, the ALACN
+  tool's raise and lower, "Reference" below): while the ground is uneven only what is under its highest point rises, up to it (or
+  goes down to its lowest), then all of it moves.
+- Y (`Heightmap::smooth`): each height point moves by at most 32 towards the mean of itself and its 8 neighbours; points at 7 or
+  under count as sea, neither moved nor counted.
+- B: the bridge is twice the brush's radius wide (`Heightmap::wide_bridge`), at height 32 at least.
+
+Ctrl+S saves the level (`editor_save.rs`, `game_core::level_edit::edited`): the file it was played from, with the ground's heights
+and the living trees as they stand now (so what play did to them too), everything else as the file had it. Things stay packed
+from slot 0 and the triggers' targets follow them. Never over the file played: one of our levels goes to
+`<data dir>/open-populous/levels/<folder>-edited/` with its texts and scripts (`POP3_EDITED_DIR` instead of
+`<data dir>/open-populous`), is listed after ours as "(edited)" from the next start and saves in place from there; an original's
+goes, with its `.hdr` and `.ver`, to `original-levels/` beside it, which nothing lists (`--no-original` must not read it): copy
+it into a levels folder to play it. A generated map or a sandbox has no file and is not saved. The info line tells where it went.
 
 Object placement: O toggles planting a tree under the mouse (left click plants one via `Command::PlaceTree` -
 `GameMap::place_tree`, which skips a cell already holding a living tree; right click or Esc cancels). Scoped to
 trees for v1, since `GameMap::trees` is the only registry-backed scenery kind with no owner to decide; a second
 kind (e.g. camp fires, already a `Command`) is a follow-up, not built here. `EDITOR_BRUSH=x,z:radius` (dev var,
 mirroring `BLUEPRINT`) pins the ring for a headless `just shot`.
-
-Still open ([../todo/ui.md](../todo/ui.md) "World editor"): saving back to `.dat` (inverse of `pop3-format`; what to write is in
-level-format.md), and a smooth/levelling brush step (see "Reference" below).
 
 ### Reference: the ALACN world editor (PopRe), tools worth copying
 Behaviour of the community editor (no licence, behaviour only, not checked against the game):

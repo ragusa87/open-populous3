@@ -180,8 +180,11 @@ impl LevelList {
 
     /// With our own levels in `dir` (`custom_levels`) after the original's. `arg` picks one of them by its file or its
     /// folder's name; otherwise the level picked stays, a generated map without an install.
-    pub fn with_custom(mut self, dir: &Path, arg: Option<&str>) -> Self {
-        let custom = custom_levels(dir);
+    /// Then the ones the editor saved (`editor_save`), from `edited`.
+    pub fn with_custom(mut self, dir: &Path, edited: Option<&Path>, arg: Option<&str>) -> Self {
+        let mut custom = custom_levels(dir);
+        let shipped = custom.len();
+        custom.extend(edited.map(custom_levels).unwrap_or_default());
         let originals = self.files.len();
         let picked = arg.and_then(|a| custom_index(&custom, a));
         self.index = match picked {
@@ -190,6 +193,9 @@ impl LevelList {
             None => self.index,
         };
         self.custom = custom.iter().map(|f| CustomLevel::read(f)).collect();
+        for level in &mut self.custom[shipped..] {
+            level.name.push_str(" (edited)");
+        }
         self.order =
             campaign_order(&std::fs::read_to_string(dir.join(CAMPAIGN)).unwrap_or_default());
         self.files.extend(custom);
@@ -496,7 +502,11 @@ impl Plugin for WorldPlugin {
             }
             LevelList::generated_only()
         }
-        .with_custom(&custom_dir, arg)
+        .with_custom(
+            &custom_dir,
+            crate::editor_save::levels_dir().as_deref(),
+            arg,
+        )
         .drawn_with(self.open_graphics);
         let whose = |original| if original { "the original's" } else { "ours" };
         info!(
@@ -904,7 +914,7 @@ mod tests {
             original_files: true,
             ..LevelList::default()
         };
-        let l = install.clone().with_custom(&dir, None);
+        let l = install.clone().with_custom(&dir, None, None);
         assert_eq!((l.files.len(), l.custom.len(), l.index), (4, 2, 1));
         assert_eq!(l.originals(), &install.files[..]);
         let kinds: Vec<_> = (0..5).map(|i| l.kind(i)).collect();
@@ -918,13 +928,30 @@ mod tests {
                 None
             ]
         );
-        assert_eq!(install.with_custom(&dir, Some("valley")).index, 3);
+        assert_eq!(install.with_custom(&dir, None, Some("valley")).index, 3);
+    }
+
+    #[test]
+    fn levels_saved_by_the_editor_follow_ours() {
+        let ours = custom_dir("ours", &["valley/levl2001.dat"]);
+        let edited = custom_dir("edited", &["valley-edited/levl2001.dat"]);
+        let list = |arg| LevelList::generated_only().with_custom(&ours, Some(&edited), arg);
+        let l = list(Some("valley-edited"));
+        let names: Vec<_> = l.custom.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(
+            (names, l.index),
+            (vec!["valley", "valley-edited (edited)"], 1)
+        );
     }
 
     #[test]
     fn without_an_install_a_level_of_ours_is_played_if_named_else_a_generated_map() {
         let dir = custom_dir("alone", &["valley/levl2001.dat", "bay/levl2001.dat"]);
-        let index = |arg: Option<&str>| LevelList::generated_only().with_custom(&dir, arg).index;
+        let index = |arg: Option<&str>| {
+            LevelList::generated_only()
+                .with_custom(&dir, None, arg)
+                .index
+        };
         assert_eq!(index(None), 2, "past ours: generated");
         assert_eq!(index(Some("/elsewhere/levl2001.dat")), 2, "refused");
         assert_eq!(index(Some("valley")), 1);

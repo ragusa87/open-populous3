@@ -514,7 +514,7 @@ pub fn playing_custom(levels: &LevelList, start: Option<crate::menu::Start>) -> 
 }
 
 /// Not a sandbox.
-fn plays_a_level(start: Option<crate::menu::Start>) -> bool {
+pub fn plays_a_level(start: Option<crate::menu::Start>) -> bool {
     use crate::menu::Start;
     matches!(start, Some(Start::NewGame | Start::Saved))
 }

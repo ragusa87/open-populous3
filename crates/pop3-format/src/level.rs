@@ -117,7 +117,7 @@ pub struct Discovery {
 }
 
 /// General model 6: activates its targets when its condition is met (semantics not implemented).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Trigger {
     /// 0 proximity, 1 timed, 2 player death, 3 shaman proximity, 4 library, 5 shaman + angel of death.
     pub trigger_type: u8,

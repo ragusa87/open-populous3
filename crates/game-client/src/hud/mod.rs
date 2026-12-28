@@ -112,8 +112,12 @@ fn update_info(
             "O: click to plant a tree (right click/Esc cancels)".to_string()
         } else {
             format!(
-                "R raise  F lower  T flatten  M mark  B bridge  [ ] radius ({})  O tree",
-                editor.brush_radius
+                "R raise  F lower (Shift: level)  T flatten  Y smooth  M mark  B bridge  [ ] radius ({})  O tree  Ctrl+S save{}",
+                editor.brush_radius,
+                editor
+                    .saved
+                    .as_ref()
+                    .map_or(String::new(), |s| format!("\n{s}")),
             )
         };
         format!("EDITOR  {brush}")

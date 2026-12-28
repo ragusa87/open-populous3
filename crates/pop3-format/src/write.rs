@@ -94,13 +94,18 @@ impl Thing {
             t.occurrences as u8,
         ]);
         raw[11..13].copy_from_slice(&t.count.to_le_bytes());
-        for (k, target) in t.targets.iter().enumerate() {
-            raw[13 + 2 * k..15 + 2 * k].copy_from_slice(&target.to_le_bytes());
-        }
         raw[33..35].copy_from_slice(&t.pray_time.to_le_bytes());
         raw[35..37].copy_from_slice(&[t.start_inactive, t.create_player_owned]);
         raw[37..39].copy_from_slice(&t.inactive_time.to_le_bytes());
+        out.set_targets(t.targets);
         out
+    }
+
+    /// A trigger's targets (1-based slots, 0 for none), the rest of its record as it is.
+    pub fn set_targets(&mut self, targets: [u16; 10]) {
+        for (k, target) in targets.iter().enumerate() {
+            self.raw[13 + 2 * k..15 + 2 * k].copy_from_slice(&target.to_le_bytes());
+        }
     }
 
     /// The record as written: the bytes kept from reading, under the fields.

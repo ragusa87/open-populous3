@@ -15,7 +15,7 @@ use game_core::unit::UnitId;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-const APP_DIR: &str = "open-populous";
+pub const APP_DIR: &str = "open-populous";
 pub const EXTENSION: &str = "opsave";
 const QUICK: &str = "quick";
 /// The longest typed save name.

@@ -2,6 +2,8 @@
 
 pub const SEA_LEVEL: u16 = 0;
 pub const MAX_HEIGHT: u16 = 1024;
+/// Height points this high or lower count as sea for the editor's smooth brush (the ALACN editor's number).
+const SMOOTH_SEA: u16 = 7;
 
 /// Wrapping square heightmap. Integer-only so lockstep peers stay in sync.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -389,9 +391,74 @@ impl Heightmap {
         }
     }
 
+    /// The circular brush's height points around `center` with their heights.
+    fn disc(&self, center: (i32, i32), radius: i32) -> Vec<((i32, i32), u16)> {
+        (-radius..=radius)
+            .flat_map(|dz| (-radius..=radius).map(move |dx| (dx, dz)))
+            .filter(|(dx, dz)| dx * dx + dz * dz <= radius * radius)
+            .map(|(dx, dz)| (center.0 + dx, center.1 + dz))
+            .map(|(x, z)| ((x, z), self.get(x, z)))
+            .collect()
+    }
+
+    /// The editor's levelling step: while the disc is uneven, its height points under the highest rise by `step` up to
+    /// it (`step` negative: those over the lowest go down to it); once flat, all of it moves.
+    pub fn level_step(&mut self, center: (i32, i32), radius: i32, step: i32) -> DirtyRect {
+        let heights = self.disc(center, radius).into_iter().map(|(_, h)| h as i32);
+        let (low, high) = heights.fold((i32::MAX, 0), |(l, h), v| (l.min(v), h.max(v)));
+        let (floor, top) = match (low == high, step > 0) {
+            (true, _) => (0, MAX_HEIGHT as i32),
+            (false, true) => (0, high),
+            (false, false) => (low, MAX_HEIGHT as i32),
+        };
+        self.apply_brush(center, radius, |h, _| {
+            (h as i32 + step).clamp(floor, top) as u16
+        })
+    }
+
+    /// The editor's smooth step: each height point of the disc moves by at most `step` towards the mean of itself and
+    /// its 8 neighbours, those at `SMOOTH_SEA` or under left out, so the sea does not drag the coasts down. The sea
+    /// itself stays.
+    pub fn smooth(&mut self, center: (i32, i32), radius: i32, step: i32) -> DirtyRect {
+        let moved: Vec<((i32, i32), u16)> = self
+            .disc(center, radius)
+            .into_iter()
+            .filter(|&(_, h)| h > SMOOTH_SEA)
+            .map(|((x, z), h)| {
+                let land: Vec<i32> = (-1..=1)
+                    .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
+                    .map(|(dx, dz)| self.get(x + dx, z + dz))
+                    .filter(|&n| n > SMOOTH_SEA)
+                    .map(i32::from)
+                    .collect();
+                let mean = land.iter().sum::<i32>() / land.len() as i32;
+                let h = h as i32;
+                ((x, z), (h + (mean - h).clamp(-step, step)) as u16)
+            })
+            .collect();
+        for ((x, z), h) in moved {
+            self.set(x, z, h);
+        }
+        DirtyRect {
+            min: (center.0 - radius, center.1 - radius),
+            max: (center.0 + radius, center.1 + radius),
+        }
+    }
+
     /// Raise a walkable strip between two cells, interpolating heights (Land Bridge).
     /// Walks the shortest way around the torus.
     pub fn land_bridge(&mut self, a: (i32, i32), b: (i32, i32), min_height: u16) -> DirtyRect {
+        self.wide_bridge(a, b, min_height, 1)
+    }
+
+    /// `land_bridge`, `half` cells to each side.
+    pub fn wide_bridge(
+        &mut self,
+        a: (i32, i32),
+        b: (i32, i32),
+        min_height: u16,
+        half: i32,
+    ) -> DirtyRect {
         let s = self.size as i32;
         let wrap_delta = |d: i32| (d + s / 2).rem_euclid(s) - s / 2;
         let (dx, dz) = (wrap_delta(b.0 - a.0), wrap_delta(b.1 - a.1));
@@ -400,15 +467,17 @@ impl Heightmap {
         for i in 0..=steps {
             let (x, z) = (a.0 + dx * i / steps, a.1 + dz * i / steps);
             let h = (ha + (hb - ha) * i / steps).max(min_height as i32) as u16;
-            for (ox, oz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                if self.get(x + ox, z + oz) < h {
-                    self.set(x + ox, z + oz, h);
+            for oz in 1 - half..=half {
+                for ox in 1 - half..=half {
+                    if self.get(x + ox, z + oz) < h {
+                        self.set(x + ox, z + oz, h);
+                    }
                 }
             }
         }
         DirtyRect {
-            min: (a.0.min(a.0 + dx), a.1.min(a.1 + dz)),
-            max: (a.0.max(a.0 + dx) + 1, a.1.max(a.1 + dz) + 1),
+            min: (a.0.min(a.0 + dx) + 1 - half, a.1.min(a.1 + dz) + 1 - half),
+            max: (a.0.max(a.0 + dx) + half, a.1.max(a.1 + dz) + half),
         }
     }
 }
@@ -416,6 +485,61 @@ impl Heightmap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn level_ground(height: u16) -> Heightmap {
+        Heightmap::from_heights(128, vec![height; 128 * 128])
+    }
+
+    #[test]
+    fn levelling_fills_up_to_the_highest_then_lifts_it_all() {
+        let mut m = level_ground(100);
+        m.set(10, 10, 150);
+        m.level_step((10, 10), 2, 64);
+        assert_eq!(
+            (m.get(10, 10), m.get(11, 10), m.get(12, 12)),
+            (150, 150, 100)
+        );
+        m.level_step((10, 10), 2, 64);
+        assert_eq!(
+            (m.get(10, 10), m.get(11, 10)),
+            (214, 214),
+            "flat: all rises"
+        );
+        m.set(10, 10, 100);
+        m.level_step((10, 10), 2, -64);
+        assert_eq!(
+            (m.get(10, 10), m.get(11, 10)),
+            (100, 150),
+            "down to the lowest"
+        );
+    }
+
+    #[test]
+    fn smoothing_wears_a_peak_and_leaves_the_coast_alone() {
+        let mut m = level_ground(100);
+        m.set(10, 10, 280);
+        m.smooth((10, 10), 1, 16);
+        assert_eq!((m.get(10, 10), m.get(11, 10)), (264, 116));
+        let mut m = level_ground(0);
+        m.set(10, 10, 100);
+        m.smooth((10, 10), 1, 16);
+        assert_eq!(
+            (m.get(10, 10), m.get(11, 10)),
+            (100, 0),
+            "sea is not counted"
+        );
+    }
+
+    #[test]
+    fn a_wide_bridge_is_as_wide_as_asked() {
+        let mut m = level_ground(0);
+        m.wide_bridge((10, 10), (20, 10), 32, 3);
+        let across = (0..30).filter(|&z| m.get(15, z) == 32).count();
+        assert_eq!(across, 6);
+        let mut m = level_ground(0);
+        m.land_bridge((10, 10), (20, 10), 32);
+        assert_eq!((0..30).filter(|&z| m.get(15, z) == 32).count(), 2);
+    }
 
     #[test]
     fn bounding_covers_every_cell_in_one_rect() {

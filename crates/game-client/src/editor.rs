@@ -1,20 +1,22 @@
 //! World editor (dev mode only): Tab toggles edit mode. Brushes follow the mouse
 //! (`grounded::pick_ground`), falling back to the camera focus when the cursor is off the terrain
-//! or over the panel so a keyboard-only brush still works: R raise, F lower, T flatten, M mark, B
-//! land bridge from the last mark. `[`/`]` shrink/grow the brush radius (shown as a ring on the
-//! ground and on the info line); O toggles planting a tree under the mouse (left click plants one,
-//! right click or Esc cancels). See docs/specs/ui-and-editor.md "World editor".
+//! or over the panel so a keyboard-only brush still works: R raise, F lower (Shift: level up or down
+//! first), T flatten, Y smooth, M mark, B land bridge from the last mark, as wide as the brush. `[`/`]`
+//! shrink/grow the brush radius (shown as a ring on the ground and on the info line); O toggles
+//! planting a tree under the mouse (left click plants one, right click or Esc cancels); Ctrl+S saves the
+//! level (`editor_save`). See docs/specs/ui-and-editor.md "World editor".
 
 use crate::blueprint::{MarkMesh, ground_under_mouse, mark_material, put_mark};
+use crate::boot::LoadTarget;
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::ground_point;
 use crate::ui_button::Interaction;
 use crate::units::{GameSchedule, PLAYER, world_units};
-use crate::world::{CurrentMap, TerrainDirty};
+use crate::world::{CurrentMap, LevelList, TerrainDirty};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use game_core::command::Command;
-use game_core::spell::Spell;
+use game_core::terrain::Heightmap;
 use std::f32::consts::TAU;
 
 /// Default brush radius (cells), matching today's `Raise`/`Erode`/`Flatten` values (3/4/4).
@@ -24,6 +26,10 @@ const MAX_RADIUS: i32 = 12;
 /// `Heightmap::raise`'s amount for the raise/lower brushes, as `Spell::cast` used to hardcode them.
 const RAISE_AMOUNT: i32 = 64;
 const ERODE_AMOUNT: i32 = -120;
+/// How far a smoothed height point moves at most, a press.
+const SMOOTH_STEP: i32 = 32;
+/// The least height of the editor's land bridge, the spell's.
+const BRIDGE_HEIGHT: u16 = 32;
 /// Height above the ground (render units) the ring is drawn at, and its colour (pale cyan).
 const RING_LIFT: f32 = 0.02;
 const RING_COLOUR: [f32; 4] = [0.55, 0.92, 1.0, 0.6];
@@ -37,6 +43,8 @@ pub struct EditorState {
     pub mark: Option<(i32, i32)>,
     pub brush_radius: i32,
     pub placing_tree: bool,
+    /// What the last save did, for the info line.
+    pub saved: Option<String>,
 }
 
 impl Default for EditorState {
@@ -46,6 +54,7 @@ impl Default for EditorState {
             mark: None,
             brush_radius: DEFAULT_RADIUS,
             placing_tree: false,
+            saved: None,
         }
     }
 }
@@ -74,16 +83,6 @@ impl Plugin for EditorPlugin {
     }
 }
 
-/// Map pressed key to a spell at `at`: only `B` (land bridge) still goes through `Spell`; the
-/// raise/lower/flatten brushes call `Heightmap` directly with the configurable radius instead
-/// (`editor_input`), since `Spell::Flatten`/`Erode`'s own `.cast()` hardcodes it.
-pub fn spell_for_key(key: KeyCode, at: (i32, i32), mark: Option<(i32, i32)>) -> Option<Spell> {
-    match key {
-        KeyCode::KeyB => mark.map(|from| Spell::LandBridge { from, to: at }),
-        _ => None,
-    }
-}
-
 /// The mark's mesh, made the first time it is drawn (Bevy 0.19 logs "Use-after-free" for one without vertices).
 fn spawn_ring(mut commands: Commands, mut mats: ResMut<Assets<StandardMaterial>>) {
     commands.spawn((
@@ -109,6 +108,7 @@ fn editor_input(
     mut map: ResMut<CurrentMap>,
     mut dirty: ResMut<TerrainDirty>,
     mut schedule: ResMut<GameSchedule>,
+    (levels, target): (Res<LevelList>, Option<Res<LoadTarget>>),
 ) {
     if !shortcuts.dev() && state.active {
         state.active = false;
@@ -149,26 +149,65 @@ fn editor_input(
         return;
     }
 
+    if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+        if keys.just_pressed(KeyCode::KeyS) {
+            let start = match target.as_deref() {
+                Some(LoadTarget::Game { start, .. }) => Some(*start),
+                _ => None,
+            };
+            let said = crate::editor_save::save(&levels, start, &map.0);
+            info!("editor: {said}");
+            state.saved = Some(said);
+        }
+        return;
+    }
     if keys.just_pressed(KeyCode::KeyM) {
         state.mark = Some(at);
     }
-    let radius = state.brush_radius;
-    if keys.just_pressed(KeyCode::KeyR) {
-        map.0.terrain.raise(at, radius, RAISE_AMOUNT);
-        dirty.0 = true;
+    let level = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    for key in keys.get_just_pressed() {
+        if let Some(brush) = brush_for_key(*key, level, state.mark) {
+            brush.apply(&mut map.0.terrain, at, state.brush_radius);
+            dirty.0 = true;
+            state.saved = None;
+        }
     }
-    if keys.just_pressed(KeyCode::KeyF) {
-        map.0.terrain.raise(at, radius, ERODE_AMOUNT);
-        dirty.0 = true;
+}
+
+/// What a key does to the ground under the brush.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Brush {
+    /// A hill or a hollow by so much at its middle.
+    Raise(i32),
+    /// `Heightmap::level_step`.
+    Level(i32),
+    Flatten,
+    Smooth,
+    /// A land bridge from this mark.
+    Bridge((i32, i32)),
+}
+
+pub fn brush_for_key(key: KeyCode, level: bool, mark: Option<(i32, i32)>) -> Option<Brush> {
+    let raise = if level { Brush::Level } else { Brush::Raise };
+    match key {
+        KeyCode::KeyR => Some(raise(RAISE_AMOUNT)),
+        KeyCode::KeyF => Some(raise(ERODE_AMOUNT)),
+        KeyCode::KeyT => Some(Brush::Flatten),
+        KeyCode::KeyY => Some(Brush::Smooth),
+        KeyCode::KeyB => mark.map(Brush::Bridge),
+        _ => None,
     }
-    if keys.just_pressed(KeyCode::KeyT) {
-        map.0.terrain.flatten(at, radius);
-        dirty.0 = true;
-    }
-    if keys.just_pressed(KeyCode::KeyB)
-        && let Some(spell) = spell_for_key(KeyCode::KeyB, at, state.mark)
-    {
-        dirty.0 |= spell.cast(&mut map.0.terrain).is_some();
+}
+
+impl Brush {
+    pub fn apply(self, terrain: &mut Heightmap, at: (i32, i32), radius: i32) {
+        match self {
+            Brush::Raise(amount) => terrain.raise(at, radius, amount),
+            Brush::Level(step) => terrain.level_step(at, radius, step),
+            Brush::Flatten => terrain.flatten(at, radius),
+            Brush::Smooth => terrain.smooth(at, radius, SMOOTH_STEP),
+            Brush::Bridge(from) => terrain.wide_bridge(from, at, BRIDGE_HEIGHT, radius),
+        };
     }
 }
 
@@ -235,12 +274,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bridge_needs_a_mark() {
-        assert_eq!(spell_for_key(KeyCode::KeyB, (1, 1), None), None);
-        assert!(matches!(
-            spell_for_key(KeyCode::KeyB, (1, 1), Some((0, 0))),
-            Some(Spell::LandBridge { .. })
-        ));
+    fn keys_pick_brushes_and_a_bridge_needs_a_mark() {
+        let brush = |key, level| brush_for_key(key, level, None);
+        assert_eq!(brush(KeyCode::KeyB, false), None);
+        assert_eq!(
+            brush_for_key(KeyCode::KeyB, false, Some((1, 2))),
+            Some(Brush::Bridge((1, 2)))
+        );
+        assert_eq!(
+            brush(KeyCode::KeyR, false),
+            Some(Brush::Raise(RAISE_AMOUNT))
+        );
+        assert_eq!(brush(KeyCode::KeyF, true), Some(Brush::Level(ERODE_AMOUNT)));
+        assert_eq!(brush(KeyCode::KeyY, false), Some(Brush::Smooth));
+    }
+
+    #[test]
+    fn the_bridge_is_as_wide_as_the_brush() {
+        let mut ground = Heightmap::new(128);
+        Brush::Bridge((10, 20)).apply(&mut ground, (20, 20), 4);
+        let raised = (0..128).filter(|&z| ground.get(15, z) >= BRIDGE_HEIGHT);
+        assert_eq!(raised.count(), 8);
     }
 
     #[test]

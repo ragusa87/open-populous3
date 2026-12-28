@@ -49,9 +49,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 
 ## World editor
 ui-and-editor.md "World editor".
-- [ ] Save back to the original `.dat`/`.hdr`/`.ver` (level-format.md "Writing levels": things packed from slot 0,
-  1-based trigger links, buildings on corners).
-- [ ] Smooth brush and the raise/lower levelling step (ui-and-editor.md "Reference: the ALACN world editor").
 - [ ] A second placeable object kind (camp fires, already a `Command`), then others.
-- [ ] The editor's land bridge (`M`/`B`, `Spell::LandBridge`) still uses the spell's hardcoded radius (32), not the
-  brush radius.
+- [ ] Saving a generated map (`editor_save.rs`): it has no file to start from, so its header, people and buildings would have to be
+  written from the map.

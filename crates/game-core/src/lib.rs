@@ -77,6 +77,7 @@ pub mod kneel;
 pub mod land_bridge;
 pub mod landscape;
 pub mod lava;
+pub mod level_edit;
 pub mod lightning;
 pub mod mana;
 pub mod map;

@@ -154,9 +154,11 @@ mod tests {
         std::fs::write(level.join("lang/en.ftl"), "message-2 = Ours\n").unwrap();
         let mut app = App::new();
         app.insert_resource(MessageBook::new(Some(language())))
-            .insert_resource(
-                crate::world::LevelList::generated_only().with_custom(&dir, Some("bay")),
-            )
+            .insert_resource(crate::world::LevelList::generated_only().with_custom(
+                &dir,
+                None,
+                Some("bay"),
+            ))
             .add_systems(Update, follow_level);
         app.update();
         let says = |app: &App, n| {

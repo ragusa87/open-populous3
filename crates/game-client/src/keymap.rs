@@ -187,7 +187,7 @@ pub const PANEL_KEYS: (&str, &str) = (
 /// Dev mode only, in the world editor (`editor.rs`).
 pub const EDITOR_KEYS: (&str, &str) = (
     "Editor brushes",
-    "R raise, F lower, T flatten, M mark, B bridge, [ ] radius, O plant a tree (click; right click/Esc cancels)",
+    "R raise, F lower (Shift: level), T flatten, Y smooth, M mark, B bridge, [ ] radius, O plant a tree (click), Ctrl+S save",
 );
 
 /// A key's name as printed on the shortcuts page.
