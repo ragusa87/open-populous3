@@ -8,7 +8,7 @@ use crate::camera::CameraRig;
 use crate::game_speed::GameSpeed;
 use crate::keymap::{Shortcut, Shortcuts};
 use crate::menu::AppState;
-use crate::world::{LevelList, MapInstall};
+use crate::world::{LevelList, MapInstall, custom_name};
 use bevy::prelude::*;
 use game_core::save::{self, SaveError, Snapshot};
 use game_core::unit::UnitId;
@@ -229,9 +229,23 @@ pub fn read(path: &Path) -> Result<SaveFile, String> {
     save::decode(&bytes).map_err(|e: SaveError| format!("Cannot load: {e}"))
 }
 
-/// The saved level's place in the level list, if it is one of them.
-pub fn level_index(files: &[PathBuf], saved: Option<&Path>) -> Option<usize> {
-    saved.and_then(|s| files.iter().position(|f| f == s))
+/// The saved level's place in the level list, if it is one of them: an original level by its path, one of ours by its
+/// folder's name and its file's, the game being perhaps installed elsewhere since.
+pub fn level_index(levels: &LevelList, saved: Option<&Path>) -> Option<usize> {
+    let saved = saved?;
+    let known = |f: &Path| Some((custom_name(f)?, f.file_name()?.to_owned()));
+    levels.files.iter().enumerate().position(|(i, f)| {
+        f == saved
+            || levels.custom_at(i).is_some() && in_a_levels_dir(saved) && known(f) == known(saved)
+    })
+}
+
+/// `.../levels/<name>/levlNNNN.dat`, as our levels are kept.
+fn in_a_levels_dir(file: &Path) -> bool {
+    file.ancestors()
+        .nth(2)
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == "levels")
 }
 
 /// Save the game in progress to this file (the menus).
@@ -325,7 +339,7 @@ impl Game<'_> {
             .levels
             .files
             .get(self.levels.index)
-            .filter(|_| !self.levels.files.is_empty())
+            .filter(|_| !map.name.starts_with(game_core::map::SANDBOX_PREFIX))
             .cloned();
         let saved_at_secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -387,11 +401,12 @@ impl Game<'_> {
 
     fn apply(&mut self, file: SaveFile) {
         let Snapshot { mut map, schedule } = file.game.loaded();
+        let saved = file.header.level_file.as_deref();
+        let index = level_index(&self.levels, saved);
         // Not saved: the level's no-access squares, read back from its own file.
-        if let Some(level) = file
-            .header
-            .level_file
-            .as_deref()
+        if let Some(level) = index
+            .map(|i| self.levels.files[i].as_path())
+            .or(saved)
             .and_then(|p| pop3_format::Level::load(p).ok())
         {
             map.set_no_access(&level.no_access);
@@ -399,9 +414,9 @@ impl Game<'_> {
         self.install.install(map);
         self.install.schedule.0 = schedule;
         self.install.selection.units = file.client.selection;
-        if let Some(i) = level_index(&self.levels.files, file.header.level_file.as_deref()) {
-            self.levels.bypass_change_detection().index = i;
-        }
+        // Not in the list: on none of its levels, so that winning it counts for none.
+        let none = self.levels.files.len();
+        self.levels.bypass_change_detection().index = index.unwrap_or(none);
         let merged = self.progress.merge(file.header.progress);
         if merged != *self.progress {
             *self.progress = merged;
@@ -612,16 +627,32 @@ mod tests {
 
     #[test]
     fn the_saved_level_is_found_again_in_the_list() {
-        let files: Vec<PathBuf> = ["a/levl2001.dat", "a/levl2002.dat"]
-            .iter()
+        let levels = LevelList {
+            files: [
+                "/i/levels/levl2001.dat",
+                "/i/levels/levl2002.dat",
+                "/game/assets/levels/valley/levl2001.dat",
+            ]
             .map(PathBuf::from)
-            .collect();
+            .to_vec(),
+            custom: vec![crate::world::CustomLevel::default()],
+            ..LevelList::default()
+        };
+        let at = |p: &str| level_index(&levels, Some(Path::new(p)));
+        assert_eq!(at("/i/levels/levl2002.dat"), Some(1));
+        assert_eq!(at("/j/levels/levl2002.dat"), None, "another install's");
         assert_eq!(
-            level_index(&files, Some(Path::new("a/levl2002.dat"))),
-            Some(1)
+            at("/moved/assets/levels/valley/levl2001.dat"),
+            Some(2),
+            "ours, by its folder"
         );
-        assert_eq!(level_index(&files, Some(Path::new("b/levl2002.dat"))), None);
-        assert_eq!(level_index(&files, None), None);
+        assert_eq!(at("/moved/assets/levels/bay/levl2001.dat"), None);
+        assert_eq!(
+            at("/valley/levl2001.dat"),
+            None,
+            "not in a levels directory"
+        );
+        assert_eq!(level_index(&levels, None), None);
     }
 
     #[test]

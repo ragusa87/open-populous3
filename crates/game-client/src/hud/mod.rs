@@ -89,7 +89,7 @@ fn spawn_info(mut commands: Commands) {
 fn level_label(name: &str, files: usize, index: usize) -> Option<String> {
     match files {
         _ if name.starts_with(game_core::map::SANDBOX_PREFIX) => None,
-        0 => Some("generated".to_string()),
+        n if index >= n => Some("generated".to_string()),
         n => Some(format!("level {}/{n}", index + 1)),
     }
 }

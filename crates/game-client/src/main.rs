@@ -1,5 +1,6 @@
 //! Populous-like sandbox. Usage:
-//! `game-client [--no-original] [--open-graphics] [--skip-notice] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir]`.
+//! `game-client [--no-original] [--open-graphics] [--skip-notice] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir | custom level]`.
+//! A custom level is one of `assets/levels`, by its folder's name or its file: the only ones `--no-original` plays.
 //! `--no-original` (or `POP3_NO_ORIGINAL=1`) never reads the original game files; the main menu then opens on a notice to
 //! own the game, not with `--skip-notice` nor headless.
 //! `--open-graphics` plays the original levels, texts and sounds with our own graphics (nothing without an install).
@@ -70,6 +71,9 @@ mod hud;
 mod input_lock;
 mod keymap;
 mod lava;
+#[cfg(test)]
+mod level_check;
+mod level_texts;
 mod levelling_ring;
 mod levels;
 mod lightning;

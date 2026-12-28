@@ -2,6 +2,8 @@
 
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::ground_material::GroundMaterial;
+use crate::level_texts::{self, LevelTexts};
+use crate::levels::LevelKind;
 use crate::terrain_mesh;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParam;
@@ -41,8 +43,42 @@ pub struct LevelList {
     pub original_files: bool,
     /// Draw with the original's art (terrain, models, sprites, panel); only ever with `original_files`.
     pub original_art: bool,
+    /// The original's levels, then ours.
     pub files: Vec<PathBuf>,
+    /// Our own levels (`assets/levels/<folder>/`), in the order they have at the end of `files`.
+    pub custom: Vec<CustomLevel>,
+    /// The level played; from `files.len()` on, a generated map.
     pub index: usize,
+}
+
+/// What a level of ours says of itself.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CustomLevel {
+    /// The name of its folder: what it is known by, wherever the game is installed.
+    pub folder: String,
+    /// Its name to show: its texts', else its header's, else its folder's.
+    pub name: String,
+    pub texts: LevelTexts,
+}
+
+impl CustomLevel {
+    fn read(file: &Path) -> Self {
+        let folder = custom_name(file).unwrap_or_default();
+        let texts = file.parent().map_or_else(LevelTexts::default, |f| {
+            LevelTexts::load(f, level_texts::ENGLISH)
+        });
+        let header = || pop3_format::LevelHeader::load(file.with_extension("hdr")).ok();
+        let name = texts
+            .get(level_texts::NAME)
+            .map(str::to_string)
+            .or_else(|| header().map(|h| h.name).filter(|n| !n.is_empty()))
+            .unwrap_or_else(|| folder.clone());
+        CustomLevel {
+            folder,
+            name,
+            texts,
+        }
+    }
 }
 
 /// Set when the heightmap changed and the mesh must be rebuilt.
@@ -81,7 +117,7 @@ struct TerrainMesh;
 pub struct TerrainMaterial(pub Handle<GroundMaterial>);
 
 impl LevelList {
-    /// No original data at all: maps and themes are generated, PgUp/PgDn change the seed.
+    /// No original data at all: our own levels, once added (`with_custom`), and generated maps.
     pub fn generated_only() -> Self {
         LevelList::default()
     }
@@ -135,7 +171,44 @@ impl LevelList {
             original_art: true,
             files,
             index,
+            custom: Vec::new(),
         }
+    }
+
+    /// With our own levels in `dir` (`custom_levels`) after the original's. `arg` picks one of them by its file or its
+    /// folder's name; otherwise the level picked stays, a generated map without an install.
+    pub fn with_custom(mut self, dir: &Path, arg: Option<&str>) -> Self {
+        let custom = custom_levels(dir);
+        let originals = self.files.len();
+        let picked = arg.and_then(|a| custom_index(&custom, a));
+        self.index = match picked {
+            Some(i) => originals + i,
+            None if originals == 0 => custom.len(),
+            None => self.index,
+        };
+        self.custom = custom.iter().map(|f| CustomLevel::read(f)).collect();
+        self.files.extend(custom);
+        self
+    }
+
+    /// The original's levels; their indexes are those in `files`.
+    pub fn originals(&self) -> &[PathBuf] {
+        &self.files[..self.files.len() - self.custom.len()]
+    }
+
+    /// The level at `index`, if it is one of ours.
+    pub fn custom_at(&self, index: usize) -> Option<&CustomLevel> {
+        self.custom.get(index.checked_sub(self.originals().len())?)
+    }
+
+    /// What the level at `index` is; None for a generated map.
+    pub fn kind(&self, index: usize) -> Option<LevelKind> {
+        let file = self.files.get(index)?;
+        Some(if self.custom_at(index).is_some() {
+            LevelKind::Custom
+        } else {
+            crate::levels::kind(file)
+        })
     }
 
     /// With our own art instead of the original's when `open_graphics` (`--open-graphics`), its files still read.
@@ -152,12 +225,29 @@ impl LevelList {
     /// with no indication at all).
     pub fn load_current(&self) -> GameMap {
         let seed = game_seed();
-        let generated =
-            || GameMap::generate(self.index as u32 + 1).in_landscape(Landscape::drawn(seed));
+        let number = self
+            .index
+            .checked_sub(self.files.len())
+            .unwrap_or(self.index) as u32
+            + 1;
+        let generated = || GameMap::generate(number).in_landscape(Landscape::drawn(seed));
+        let custom = self.custom_at(self.index);
         let map = match self.files.get(self.index) {
-            Some(p) => match GameMap::load_original(p) {
-                Ok(map) => {
-                    info!("loaded original level: {}", p.display());
+            Some(p) => match if custom.is_some() {
+                GameMap::load_custom(p)
+            } else {
+                GameMap::load_original(p)
+            } {
+                Ok(mut map) => {
+                    if let Some(level) = custom {
+                        map.name.clone_from(&level.name);
+                    }
+                    let whose = if custom.is_some() {
+                        "custom"
+                    } else {
+                        "original"
+                    };
+                    info!("loaded {whose} level: {}", p.display());
                     map
                 }
                 Err(e) => {
@@ -166,16 +256,43 @@ impl LevelList {
                 }
             },
             None => {
-                warn!(
-                    "no original level at index {} ({} found) - falling back to a generated map",
-                    self.index,
-                    self.files.len()
-                );
+                info!("generated map {number}");
                 generated()
             }
         };
         new_game_from(map, seed)
     }
+}
+
+/// Our own levels: the first level file of each folder of `dir`, by folder name.
+pub fn custom_levels(dir: &Path) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    folders.sort();
+    folders
+        .iter()
+        .filter_map(|f| list_levels(f).into_iter().next())
+        .collect()
+}
+
+/// The name of the folder a level of ours is in: what it is known by, wherever the game is installed.
+pub fn custom_name(file: &Path) -> Option<String> {
+    Some(file.parent()?.file_name()?.to_string_lossy().into_owned())
+}
+
+/// The level of `custom` that `arg` names: its file, its folder, or its folder's name alone.
+fn custom_index(custom: &[PathBuf], arg: &str) -> Option<usize> {
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    let given = real(Path::new(arg));
+    custom.iter().position(|f| {
+        custom_name(f).as_deref() == Some(arg)
+            || given.is_some() && (real(f) == given || f.parent().and_then(real) == given)
+    })
 }
 
 /// `arg` resolved against the current directory first (a level file or levels directory of its own, found
@@ -348,11 +465,18 @@ pub struct WorldPlugin {
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
+        let custom_dir = crate::dev::custom_levels_dir();
+        let arg = self.level_arg.as_deref();
+        let is_custom = arg.is_some_and(|a| custom_index(&custom_levels(&custom_dir), a).is_some());
         let levels = if self.use_original {
-            LevelList::discover(self.level_arg.as_deref())
+            LevelList::discover(arg.filter(|_| !is_custom))
         } else {
+            if let Some(a) = arg.filter(|_| !is_custom) {
+                warn!("{a}: not one of our own levels, not read without the original's files");
+            }
             LevelList::generated_only()
         }
+        .with_custom(&custom_dir, arg)
         .drawn_with(self.open_graphics);
         let whose = |original| if original { "the original's" } else { "ours" };
         info!(
@@ -421,7 +545,8 @@ fn switch_level(
     } else {
         return;
     };
-    levels.index = next_index(levels.index, levels.files.len(), forward);
+    let generated = levels.originals().is_empty();
+    levels.index = next_index(levels.index, levels.files.len(), generated, forward);
     install.install(levels.load_current());
 }
 
@@ -436,13 +561,15 @@ fn toggle_grid(
     }
 }
 
-/// Wraps through original files; with none, walks generated seeds (never below 0).
-pub fn next_index(index: usize, files: usize, forward: bool) -> usize {
-    match (files, forward) {
-        (0, true) => index + 1,
-        (0, false) => index.saturating_sub(1),
-        (n, true) => (index + 1) % n,
-        (n, false) => (index + n - 1) % n,
+/// Wraps through the level files; without the original's, `generated` maps follow ours, one after the other without
+/// end (never below 0).
+pub fn next_index(index: usize, files: usize, generated: bool, forward: bool) -> usize {
+    match (generated, forward) {
+        (true, true) => index + 1,
+        (true, false) => index.saturating_sub(1),
+        (false, _) if files == 0 => index,
+        (false, true) => (index + 1) % files,
+        (false, false) => (index.min(files) + files - 1) % files,
     }
 }
 
@@ -679,10 +806,20 @@ mod tests {
 
     #[test]
     fn level_cycling() {
-        assert_eq!(next_index(2, 3, true), 0);
-        assert_eq!(next_index(0, 3, false), 2);
-        assert_eq!(next_index(4, 0, true), 5, "generated seeds keep going");
-        assert_eq!(next_index(0, 0, false), 0);
+        assert_eq!(next_index(2, 3, false, true), 0);
+        assert_eq!(next_index(0, 3, false, false), 2);
+        assert_eq!(
+            next_index(3, 3, false, false),
+            2,
+            "back from a generated map"
+        );
+        assert_eq!(
+            next_index(4, 2, true, true),
+            5,
+            "generated seeds keep going"
+        );
+        assert_eq!(next_index(2, 2, true, false), 1, "back to our levels");
+        assert_eq!(next_index(0, 0, true, false), 0);
     }
 
     #[test]
@@ -701,6 +838,71 @@ mod tests {
     fn generated_only_lists_nothing() {
         let l = LevelList::generated_only();
         assert!(l.files.is_empty() && !l.original_files && !l.original_art);
+    }
+
+    /// `dir/<name>/<file>` for each, with made-up bytes.
+    fn custom_dir(test: &str, levels: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("pop3-custom-{test}-{}", std::process::id()));
+        for level in levels {
+            let file = dir.join(level);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"made up").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn our_levels_are_listed_by_folder_one_each() {
+        let dir = custom_dir(
+            "list",
+            &["valley/LEVL2001.DAT", "bay/levl0007.dat", "empty/notes.txt"],
+        );
+        std::fs::write(dir.join("levl2002.dat"), b"loose").unwrap();
+        let found = custom_levels(&dir);
+        let names: Vec<_> = found.iter().filter_map(|f| custom_name(f)).collect();
+        assert_eq!(names, ["bay", "valley"]);
+        assert_eq!(custom_levels(&dir.join("nowhere")), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn our_levels_follow_the_original_s_and_are_custom_whatever_their_number() {
+        let dir = custom_dir("after", &["valley/levl2001.dat", "trap/levl2079.dat"]);
+        let install = LevelList {
+            files: vec![
+                "/i/levels/levl2001.dat".into(),
+                "/i/levels/levl2079.dat".into(),
+            ],
+            index: 1,
+            original_files: true,
+            ..LevelList::default()
+        };
+        let l = install.clone().with_custom(&dir, None);
+        assert_eq!((l.files.len(), l.custom.len(), l.index), (4, 2, 1));
+        assert_eq!(l.originals(), &install.files[..]);
+        let kinds: Vec<_> = (0..5).map(|i| l.kind(i)).collect();
+        assert_eq!(
+            kinds,
+            [
+                Some(LevelKind::Campaign(1)),
+                Some(LevelKind::Tutorial(1)),
+                Some(LevelKind::Custom),
+                Some(LevelKind::Custom),
+                None
+            ]
+        );
+        assert_eq!(install.with_custom(&dir, Some("valley")).index, 3);
+    }
+
+    #[test]
+    fn without_an_install_a_level_of_ours_is_played_if_named_else_a_generated_map() {
+        let dir = custom_dir("alone", &["valley/levl2001.dat", "bay/levl2001.dat"]);
+        let index = |arg: Option<&str>| LevelList::generated_only().with_custom(&dir, arg).index;
+        assert_eq!(index(None), 2, "past ours: generated");
+        assert_eq!(index(Some("/elsewhere/levl2001.dat")), 2, "refused");
+        assert_eq!(index(Some("valley")), 1);
+        let file = dir.join("valley/levl2001.dat");
+        assert_eq!(index(file.to_str()), 1);
+        assert_eq!(index(dir.join("bay").to_str()), 0);
     }
 
     #[test]

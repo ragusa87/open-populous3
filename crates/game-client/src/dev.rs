@@ -70,6 +70,11 @@ fn assets_dir() -> String {
     )
 }
 
+/// Our own levels, a folder each (docs/specs/level-format.md "Making a level").
+pub fn custom_levels_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(assets_dir()).join("levels")
+}
+
 fn pick_assets_dir(env: Option<String>, beside_exe: Option<std::path::PathBuf>) -> String {
     env.filter(|v| !v.is_empty())
         .or_else(|| beside_exe.map(|p| p.to_string_lossy().into_owned()))

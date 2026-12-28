@@ -704,6 +704,16 @@ impl GameMap {
 
     /// Load `levlXXXX.dat`, picking the name from the sibling `.hdr` if present.
     pub fn load_original(dat: &Path) -> Result<Self, pop3_format::LevelError> {
+        Self::load_level(dat, is_tutorial_level(dat))
+    }
+
+    /// A level of ours in the original's formats (docs/specs/level-format.md "Making a level"): never the tutorial,
+    /// whatever its file's number.
+    pub fn load_custom(dat: &Path) -> Result<Self, pop3_format::LevelError> {
+        Self::load_level(dat, false)
+    }
+
+    fn load_level(dat: &Path, tutorial: bool) -> Result<Self, pop3_format::LevelError> {
         let header = LevelHeader::load(dat.with_extension("hdr")).ok();
         let in_play = crate::tribes::InPlay::from_header(header.as_ref().map_or(0, |h| h.tribes));
         let level = in_play.level(&Level::load(dat)?);
@@ -780,7 +790,6 @@ impl GameMap {
             .iter()
             .map(|ts| crate::ai::NativeAi::new(ts.owner))
             .collect();
-        let tutorial = is_tutorial_level(dat);
         let no_access = level.no_access.clone();
         let wildmen = map
             .units
@@ -4761,6 +4770,15 @@ mod tests {
             default_cost,
             "no file: our own default"
         );
+    }
+
+    #[test]
+    fn a_custom_level_is_never_the_tutorial_whatever_its_number() {
+        let dir = TempTree::new("custom-2079");
+        let dat = dir.0.join("levl2079.dat");
+        std::fs::write(&dat, blank_level_bytes()).unwrap();
+        assert!(GameMap::load_original(&dat).unwrap().tutorial);
+        assert!(!GameMap::load_custom(&dat).unwrap().tutorial);
     }
 
     #[test]

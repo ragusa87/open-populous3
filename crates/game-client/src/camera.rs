@@ -414,11 +414,7 @@ pub fn frame_new_map(
 ) {
     let (cell, yaw) = start_view(&map.0);
     rig.look_at_cell(cell);
-    let level = levels
-        .files
-        .get(levels.index)
-        .filter(|_| levels.original_files)
-        .map(|f| crate::levels::kind(f));
+    let level = levels.kind(levels.index);
     rig.frame_start(opens_in_world_view(level, map.0.now), yaw);
 }
 

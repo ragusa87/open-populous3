@@ -428,7 +428,7 @@ fn menu_from_env(
     };
     let levels = stack.last() == Some(&Page::Levels);
     let mut fresh = MenuNav::with_stack(stack[..stack.len() - usize::from(levels)].to_vec());
-    (fresh.ctx, fresh.level_focus) = (nav.ctx.clone(), nav.level_focus);
+    fresh.ctx = nav.ctx.clone();
     *nav = fresh;
     if levels {
         nav.open_levels();
@@ -481,6 +481,7 @@ pub(crate) struct MenuOut<'w, 's> {
     to_load: ResMut<'w, SaveToLoad>,
     movie: MessageWriter<'w, crate::movie::PlayMovie>,
     offered: ResMut<'w, crate::levels::TutorialOffered>,
+    filter: ResMut<'w, crate::levels::LevelFilter>,
     settings: MessageWriter<'w, SaveSettings>,
     name: Query<'w, 's, &'static bevy::text::EditableText, With<SaveNameField>>,
 }
@@ -602,6 +603,10 @@ fn apply(
         Some(Outcome::ToggleMuteAll) => {
             game.mixer.mute_all = !game.mixer.mute_all;
         }
+        Some(Outcome::CycleFilter { back }) => {
+            *out.filter = out.filter.step(back);
+            out.settings.write(SaveSettings);
+        }
         Some(Outcome::Leave) => leave_to_menu(game, nav, state),
         Some(Outcome::Quit) => {
             out.exit.write(AppExit::Success);
@@ -642,9 +647,13 @@ pub(crate) fn refresh_context(
     progress: Res<crate::levels::Progress>,
     target: Res<LoadTarget>,
     offered: Res<crate::levels::TutorialOffered>,
+    (custom_won, filter): (
+        Res<crate::levels::CustomWon>,
+        Res<crate::levels::LevelFilter>,
+    ),
     book: Res<crate::messages::MessageBook>,
 ) {
-    let tutorial = crate::levels::tutorial(&levels.files);
+    let tutorial = crate::levels::tutorial(levels.originals());
     let offer = tutorial.is_some() && !offered.0;
     if nav.ctx.offer_tutorial != offer {
         nav.ctx.offer_tutorial = offer;
@@ -660,12 +669,16 @@ pub(crate) fn refresh_context(
         nav.ctx.tutorial = tutorial;
         nav.ctx.pause = pause;
     }
-    let entries = crate::levels::level_entries(&levels.files, &progress, |t| book.label(t, ""));
+    let generated = levels.originals().is_empty().then_some(levels.files.len());
+    if (nav.ctx.filter, nav.ctx.generated) != (*filter, generated) {
+        (nav.ctx.filter, nav.ctx.generated) = (*filter, generated);
+    }
+    let entries =
+        crate::levels::level_entries(&levels, &progress, &custom_won, |t| book.label(t, ""));
     if nav.ctx.levels != entries {
-        let focus = crate::levels::entry_focus(&entries, &progress);
-        nav.level_focus = focus;
         nav.ctx.levels = entries;
         if nav.page() == Page::Levels {
+            let focus = nav.ctx.level_focus();
             nav.set_focus(focus);
         }
     }

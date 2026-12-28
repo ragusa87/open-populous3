@@ -4,13 +4,13 @@
 use super::Start;
 use crate::audio_mix::{Channel, Mixer, Slot};
 use crate::game_speed::GameSpeed;
-use crate::levels::LevelEntry;
+use crate::levels::{LevelEntry, LevelFilter, entry_focus};
 use crate::savegame::Listed;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Page {
     Main,
-    /// The campaign's levels (`Context::levels`), those not reached yet locked.
+    /// The campaign's levels and ours (`Context::levels`), the campaign's not reached yet locked.
     Levels,
     Sandbox,
     /// In a game; its entries follow `Context::pause`.
@@ -75,10 +75,12 @@ pub enum Action {
     Start(Start),
     /// The tutorial prompt first while it is offered (`Context::offer_tutorial`), else `Campaign`.
     NewGame,
-    /// The level page, or the current level straight away when there is no campaign (no original files).
+    /// The level page, or the current level straight away when it has nothing to list.
     Campaign,
     /// The level at this index of `LevelList::files`, as a new game.
     PlayLevel(usize),
+    /// Which levels the level page lists.
+    Filter,
     /// The tutorial level (`Context::tutorial`).
     Tutorial,
     /// The current game again, as it started.
@@ -161,11 +163,47 @@ pub struct Context {
     /// The first save listed, a multiple of `SAVES_SHOWN`.
     pub saves_from: usize,
     pub levels: Vec<LevelEntry>,
+    pub filter: LevelFilter,
+    /// The generated map the level page ends with, without the original's levels: its index past `LevelList::files`.
+    pub generated: Option<usize>,
     /// The tutorial's index in `LevelList::files`: the main menu offers it when there is one.
     pub tutorial: Option<usize>,
     /// New game asks about the tutorial first: there is one and it was never started (`levels::TutorialOffered`).
     pub offer_tutorial: bool,
     pub pause: PauseKind,
+}
+
+impl Context {
+    pub fn has_levels(&self) -> bool {
+        !self.levels.is_empty() || self.generated.is_some()
+    }
+
+    /// Whether both the original's levels and ours are there to choose between.
+    fn filters(&self) -> bool {
+        let ours = |l: &LevelEntry| l.number.is_none();
+        self.levels.iter().any(ours) && !self.levels.iter().all(ours)
+    }
+
+    fn shown_levels(&self) -> Vec<&LevelEntry> {
+        self.levels
+            .iter()
+            .filter(|l| !self.filters() || self.filter.shows(l))
+            .collect()
+    }
+
+    /// The level page's entry to open on.
+    pub fn level_focus(&self) -> usize {
+        usize::from(self.filters()) + entry_focus(&self.shown_levels())
+    }
+
+    /// The briefing of the level `action` plays, if it has one.
+    pub fn briefing(&self, action: Action) -> Option<&str> {
+        let Action::PlayLevel(i) = action else {
+            return None;
+        };
+        let level = self.levels.iter().find(|l| l.index == i)?;
+        Some(level.briefing.as_str()).filter(|b| !b.is_empty())
+    }
 }
 
 /// The credits page's lines: ours, and the free assets' authors and licences (assets/CREDITS.md has them in full).
@@ -275,20 +313,22 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             out
         }
         Page::Levels => {
-            let mut out: Vec<_> = ctx
-                .levels
-                .iter()
-                .map(|l| {
-                    (
-                        l.title(),
-                        if l.available {
-                            Action::PlayLevel(l.index)
-                        } else {
-                            Action::Inert
-                        },
-                    )
-                })
-                .collect();
+            let tagged = ctx.filters();
+            let show = format!("Show: {}", ctx.filter.label());
+            let mut out = Vec::new();
+            out.extend(tagged.then_some((show, Action::Filter)));
+            out.extend(ctx.shown_levels().iter().map(|l| {
+                let action = if l.available {
+                    Action::PlayLevel(l.index)
+                } else {
+                    Action::Inert
+                };
+                (l.title(tagged), action)
+            }));
+            out.extend(
+                ctx.generated
+                    .map(|i| line("Random island", Action::PlayLevel(i))),
+            );
             out.push(back);
             out
         }
@@ -486,6 +526,58 @@ mod tests {
             "Tutorial",
             "only when the install has it"
         );
+    }
+
+    fn level(number: Option<u8>, name: &str, index: usize) -> LevelEntry {
+        LevelEntry {
+            number,
+            name: name.into(),
+            index,
+            available: true,
+            ..LevelEntry::default()
+        }
+    }
+
+    #[test]
+    fn the_level_page_filters_only_when_there_are_both_kinds() {
+        let mut ctx = Context {
+            levels: vec![level(Some(1), "", 0), level(None, "Bay", 4)],
+            ..Context::default()
+        };
+        assert_eq!(
+            names(Page::Levels, &ctx),
+            ["Show: All", "Level 1", "Bay (custom)", "Back"]
+        );
+        assert_eq!(ctx.level_focus(), 1, "past the filter");
+        ctx.filter = LevelFilter::Custom;
+        assert_eq!(
+            names(Page::Levels, &ctx),
+            ["Show: Custom", "Bay (custom)", "Back"]
+        );
+        ctx.levels.pop();
+        assert_eq!(
+            names(Page::Levels, &ctx),
+            ["Level 1", "Back"],
+            "nothing hidden by a filter not shown"
+        );
+    }
+
+    #[test]
+    fn without_the_original_our_levels_then_a_random_island() {
+        let mut ctx = Context {
+            levels: vec![level(None, "Bay", 0)],
+            generated: Some(1),
+            ..Context::default()
+        };
+        ctx.levels[0].briefing = "Cross it".into();
+        assert_eq!(names(Page::Levels, &ctx), ["Bay", "Random island", "Back"]);
+        let e = entries(Page::Levels, &ctx);
+        assert_eq!(e[1].1, Action::PlayLevel(1));
+        assert_eq!(ctx.briefing(e[0].1), Some("Cross it"));
+        assert_eq!((ctx.briefing(e[1].1), ctx.briefing(e[2].1)), (None, None));
+        assert_eq!(ctx.level_focus(), 0);
+        ctx.levels.clear();
+        assert!(ctx.has_levels() && !Context::default().has_levels());
     }
 
     #[test]

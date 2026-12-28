@@ -14,6 +14,8 @@ pub enum LevelKind {
     Tutorial(u8),
     /// Campaign level N (1-based), record slot N-1.
     Campaign(u8),
+    /// One of ours (`assets/levels`), whatever its number: only `LevelList::kind` tells.
+    Custom,
     Other,
 }
 
@@ -251,23 +253,40 @@ pub fn write_original(path: &Path, progress: &Progress) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// A campaign level's line on the level page: its number, its index in `LevelList::files`, whether it can be played.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A level's line on the level page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelEntry {
-    pub number: u8,
-    /// Its name in the player's language file, empty without one.
+    /// The campaign level's number; None for a level of ours.
+    pub number: Option<u8>,
+    /// Its name in the player's language file or in its own texts, empty without one.
     pub name: String,
+    /// In `LevelList::files`.
     pub index: usize,
+    /// Whether it can be played.
     pub available: bool,
+    pub won: bool,
+    /// What the player reads about it before starting, empty without one (an original level's is not shown).
+    pub briefing: String,
 }
 
 impl LevelEntry {
-    /// "03 : name", else "Level 3" (rev/levels.md "Level header tribes, level 54 and level names").
-    pub fn title(&self) -> String {
-        if self.name.is_empty() {
-            format!("Level {}", self.number)
-        } else {
-            format!("{:02} : {}", self.number, self.name)
+    /// "03 : name", else "Level 3" (rev/levels.md "Level header tribes, level 54 and level names"); a level of ours
+    /// says so when `tagged`, and that it was won.
+    pub fn title(&self, tagged: bool) -> String {
+        match self.number {
+            Some(n) if self.name.is_empty() => format!("Level {n}"),
+            Some(n) => format!("{n:02} : {}", self.name),
+            None => {
+                let marks: Vec<&str> = [(tagged, "custom"), (self.won, "won")]
+                    .into_iter()
+                    .filter_map(|(is, mark)| is.then_some(mark))
+                    .collect();
+                if marks.is_empty() {
+                    self.name.clone()
+                } else {
+                    format!("{} ({})", self.name, marks.join(", "))
+                }
+            }
         }
     }
 }
@@ -281,32 +300,99 @@ pub fn name_text(number: u8) -> Option<u32> {
     TEXTS.get((number as usize).checked_sub(1)?).copied()
 }
 
+/// The level page's levels: the campaign in its order, then ours by name, never locked.
 /// `name`: what the player's language file has for a text number.
 pub fn level_entries(
-    files: &[PathBuf],
+    levels: &LevelList,
     progress: &Progress,
+    won: &CustomWon,
     name: impl Fn(u32) -> String,
 ) -> Vec<LevelEntry> {
-    files
+    let campaign = levels.originals().iter().enumerate();
+    let campaign = campaign.filter_map(|(index, f)| match kind(f) {
+        LevelKind::Campaign(number) => Some(LevelEntry {
+            number: Some(number),
+            name: name_text(number).map_or_else(String::new, &name),
+            index,
+            available: progress.available(number),
+            won: progress.won(number),
+            briefing: String::new(),
+        }),
+        _ => None,
+    });
+    let first = levels.originals().len();
+    let mut ours: Vec<LevelEntry> = levels
+        .custom
         .iter()
         .enumerate()
-        .filter_map(|(index, f)| match kind(f) {
-            LevelKind::Campaign(number) => Some(LevelEntry {
-                number,
-                name: name_text(number).map_or_else(String::new, &name),
-                index,
-                available: progress.available(number),
-            }),
-            _ => None,
+        .map(|(i, level)| LevelEntry {
+            number: None,
+            name: level.name.clone(),
+            index: first + i,
+            available: true,
+            won: won.0.contains(&level.folder),
+            briefing: level
+                .texts
+                .get(crate::level_texts::BRIEFING)
+                .unwrap_or_default()
+                .to_string(),
         })
-        .collect()
+        .collect();
+    ours.sort_by_cached_key(|e| (e.name.to_lowercase(), e.index));
+    campaign.chain(ours).collect()
 }
 
-/// The level page's focused line among `entries`.
-pub fn entry_focus(entries: &[LevelEntry], progress: &Progress) -> usize {
-    let numbers: Vec<u8> = entries.iter().map(|e| e.number).collect();
-    progress.focus(&numbers).unwrap_or(0)
+/// The line the level page opens on: the campaign's next one (`Progress::focus`), else the first of ours not won yet,
+/// else its first.
+pub fn entry_focus(entries: &[&LevelEntry]) -> usize {
+    let campaign = |e: &LevelEntry| e.number.is_some() && e.available;
+    let next = |e: &LevelEntry| campaign(e) && !e.won;
+    entries
+        .iter()
+        .position(|e| next(e))
+        .or_else(|| entries.iter().rposition(|e| campaign(e)))
+        .or_else(|| entries.iter().position(|e| !e.won))
+        .unwrap_or(0)
 }
+
+/// Which levels the level page lists, kept in the settings.
+#[derive(Resource, Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LevelFilter {
+    #[default]
+    All,
+    Original,
+    Custom,
+}
+
+impl LevelFilter {
+    const ORDER: [LevelFilter; 3] = [LevelFilter::All, LevelFilter::Original, LevelFilter::Custom];
+
+    pub fn step(self, back: bool) -> Self {
+        let at = Self::ORDER.iter().position(|&f| f == self).unwrap_or(0);
+        Self::ORDER[(at + if back { 2 } else { 1 }) % 3]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LevelFilter::All => "All",
+            LevelFilter::Original => "Original",
+            LevelFilter::Custom => "Custom",
+        }
+    }
+
+    pub fn shows(self, level: &LevelEntry) -> bool {
+        match self {
+            LevelFilter::All => true,
+            LevelFilter::Original => level.number.is_some(),
+            LevelFilter::Custom => level.number.is_none(),
+        }
+    }
+}
+
+/// The levels of ours won, by their folder's name, kept in the settings: never part of the campaign's `Progress`.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct CustomWon(pub std::collections::BTreeSet<String>);
 
 /// The original's `SAVGAM00.HDR` the progress is also written to; None: without original files, no such file, or
 /// a headless run (never written by captures, like the settings).
@@ -333,7 +419,7 @@ fn merge_original(
         return;
     }
     let Some(path) = levels
-        .files
+        .originals()
         .first()
         .and_then(|f| f.parent())
         .and_then(original_file)
@@ -367,7 +453,7 @@ fn store_progress(
 
 /// The install's `levlspc2.dat`, next to its levels.
 pub fn campaign_spec(levels: &LevelList) -> Option<pop3_format::objectives::CampaignSpec> {
-    let dir = levels.files.first()?.parent()?;
+    let dir = levels.originals().first()?.parent()?;
     let data = std::fs::read(pop3_format::find_file(dir, "levlspc2.dat")?).ok()?;
     pop3_format::objectives::CampaignSpec::parse(&data).ok()
 }
@@ -389,7 +475,7 @@ pub fn start_abilities(
     levels: &LevelList,
     progress: &Progress,
 ) -> Option<game_core::campaign::Abilities> {
-    match levels.files.get(levels.index).map(|f| kind(f)) {
+    match levels.kind(levels.index) {
         Some(LevelKind::Campaign(_)) => progress.next_abilities(campaign_spec(levels).as_ref()),
         _ => None,
     }
@@ -397,16 +483,22 @@ pub fn start_abilities(
 
 /// The campaign level a game is on, if it is one: a new game or a save on that level.
 pub fn playing_campaign(levels: &LevelList, start: Option<crate::menu::Start>) -> Option<u8> {
-    if !matches!(
-        start,
-        Some(crate::menu::Start::NewGame | crate::menu::Start::Saved)
-    ) {
-        return None;
-    }
-    match levels.files.get(levels.index).map(|f| kind(f)) {
-        Some(LevelKind::Campaign(n)) => Some(n),
+    match levels.kind(levels.index) {
+        Some(LevelKind::Campaign(n)) if plays_a_level(start) => Some(n),
         _ => None,
     }
+}
+
+/// The level of ours a game is on, if it is one, by the same rule.
+pub fn playing_custom(levels: &LevelList, start: Option<crate::menu::Start>) -> Option<&str> {
+    let level = levels.custom_at(levels.index)?;
+    plays_a_level(start).then_some(level.folder.as_str())
+}
+
+/// Not a sandbox.
+fn plays_a_level(start: Option<crate::menu::Start>) -> bool {
+    use crate::menu::Start;
+    matches!(start, Some(Start::NewGame | Start::Saved))
 }
 
 #[cfg(test)]
@@ -568,15 +660,18 @@ mod tests {
 
     #[test]
     fn level_page_lists_the_campaign_locked_past_progress() {
-        let f = files(&[
-            "levl2001.dat",
-            "levl2002.dat",
-            "levl2079.dat",
-            "levl2003.dat",
-        ]);
+        let f = LevelList {
+            files: files(&[
+                "levl2001.dat",
+                "levl2002.dat",
+                "levl2079.dat",
+                "levl2003.dat",
+            ]),
+            ..LevelList::default()
+        };
         let mut p = Progress::default();
         p.win(1);
-        let e = level_entries(&f, &p, |t| {
+        let e = level_entries(&f, &p, &CustomWon::default(), |t| {
             if t == 640 {
                 "Two".into()
             } else {
@@ -587,17 +682,74 @@ mod tests {
             e.iter()
                 .map(|e| (e.number, e.index, e.available))
                 .collect::<Vec<_>>(),
-            vec![(1, 0, true), (2, 1, true), (3, 3, false)]
+            vec![(Some(1), 0, true), (Some(2), 1, true), (Some(3), 3, false)]
         );
         assert_eq!(
-            (e[0].title(), e[1].title()),
+            (e[0].title(true), e[1].title(true)),
             ("Level 1".into(), "02 : Two".into())
         );
         assert_eq!(
             (name_text(0), name_text(25), name_text(26)),
             (None, Some(718), None)
         );
-        assert_eq!(entry_focus(&e, &p), 1, "the level after the last won");
+        let shown: Vec<&LevelEntry> = e.iter().collect();
+        assert_eq!(entry_focus(&shown), 1, "the level after the last won");
+    }
+
+    /// The campaign's first two levels, then ours: "valley", then "Bay".
+    fn with_ours() -> LevelList {
+        let ours = |folder: &str, name: &str| crate::world::CustomLevel {
+            folder: folder.into(),
+            name: name.into(),
+            ..Default::default()
+        };
+        LevelList {
+            files: files(&["levl2001.dat", "levl2002.dat", "x.dat", "y.dat"]),
+            custom: vec![ours("a", "valley"), ours("b", "Bay")],
+            ..LevelList::default()
+        }
+    }
+
+    #[test]
+    fn ours_come_after_the_campaign_by_name_never_locked() {
+        let won = CustomWon(["b".to_string()].into());
+        let e = level_entries(&with_ours(), &Progress::default(), &won, |_| String::new());
+        let titles: Vec<String> = e.iter().map(|e| e.title(true)).collect();
+        assert_eq!(
+            titles,
+            ["Level 1", "Level 2", "Bay (custom, won)", "valley (custom)"]
+        );
+        assert_eq!(e[2].title(false), "Bay (won)");
+        assert_eq!(e.iter().map(|e| e.index).collect::<Vec<_>>(), [0, 1, 3, 2]);
+        assert!(e[2].available && e[3].available && !e[1].available);
+        let shown = |f: LevelFilter| e.iter().filter(|e| f.shows(e)).collect::<Vec<_>>();
+        assert_eq!(shown(LevelFilter::Original).len(), 2);
+        assert_eq!(entry_focus(&shown(LevelFilter::All)), 0);
+        let custom = shown(LevelFilter::Custom);
+        assert_eq!((custom.len(), entry_focus(&custom)), (2, 1), "Bay is won");
+    }
+
+    #[test]
+    fn the_filter_goes_round_both_ways() {
+        let f = LevelFilter::All;
+        assert_eq!(f.step(false), LevelFilter::Original);
+        assert_eq!(f.step(true), LevelFilter::Custom);
+        assert_eq!(f.step(false).step(false).step(false), f);
+    }
+
+    #[test]
+    fn a_level_of_ours_is_played_from_a_new_game_or_a_save_and_is_no_campaign_s() {
+        use crate::menu::Start;
+        let l = LevelList {
+            index: 3,
+            ..with_ours()
+        };
+        assert_eq!(playing_custom(&l, Some(Start::NewGame)), Some("b"));
+        assert_eq!(playing_custom(&l, Some(Start::Saved)), Some("b"));
+        assert_eq!(playing_custom(&l, Some(Start::SandboxWalk)), None);
+        assert_eq!(playing_campaign(&l, Some(Start::NewGame)), None);
+        let campaign = LevelList { index: 0, ..l };
+        assert_eq!(playing_custom(&campaign, Some(Start::NewGame)), None);
     }
 
     #[test]

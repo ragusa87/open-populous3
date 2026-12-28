@@ -31,6 +31,7 @@ impl Plugin for MessagesPlugin {
             .add_systems(
                 Update,
                 (
+                    book::follow_level,
                     view::load_dialog_assets,
                     fall,
                     view::icons,

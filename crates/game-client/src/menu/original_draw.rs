@@ -376,6 +376,31 @@ pub fn layout(
     out
 }
 
+/// The focused level's briefing under the list box, cut short of Back [ours].
+pub fn place_briefing(out: &mut Layout, briefing: &str, m: &impl Metrics) {
+    let (top, h) = (LIST_BOX.1 + LIST_TILES.1 * TILE + 8, m.height(Size::Small));
+    let room = ((BACK_TOP - top) / LIST_PITCH).max(1) as usize;
+    let paragraphs = briefing.lines().filter(|l| !l.trim().is_empty());
+    let mut lines: Vec<String> = paragraphs
+        .flat_map(|p| wrap(m, Size::Small, p, LIST_TEXT_W))
+        .collect();
+    if lines.len() > room {
+        lines.truncate(room);
+        lines[room - 1].push_str("...");
+    }
+    out.texts
+        .extend(lines.into_iter().enumerate().map(|(row, text)| Placed {
+            w: m.width(Size::Small, &text),
+            text,
+            x: LIST_BOX.0 + BOX_PADDING + 6,
+            y: top + row as i32 * LIST_PITCH,
+            h,
+            size: Size::Small,
+            state: State::Label,
+            entry: None,
+        }));
+}
+
 /// How a sprite's pixels meet the frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blit {
@@ -862,6 +887,19 @@ mod tests {
                 .iter()
                 .any(|p| p.entry == Some(20) && p.y == BACK_TOP)
         );
+    }
+
+    #[test]
+    fn a_briefing_stands_between_the_list_and_back_cut_when_too_long() {
+        let mut out = Layout::default();
+        place_briefing(&mut out, "Cross.\n\nThen win.", &Fixed);
+        let texts: Vec<&str> = out.texts.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(texts, ["Cross.", "Then win."]);
+        assert!(out.texts[0].y > LIST_BOX.1 + LIST_TILES.1 * TILE);
+        let mut out = Layout::default();
+        place_briefing(&mut out, &"word ".repeat(100), &Fixed);
+        let last = out.texts.last().unwrap();
+        assert!(last.text.ends_with("...") && last.y + last.h <= BACK_TOP);
     }
 
     #[test]

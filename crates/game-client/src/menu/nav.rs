@@ -28,6 +28,10 @@ pub enum Outcome {
     /// A volume up or down by this many percent.
     StepVolume(Slot, i32),
     ToggleMuteAll,
+    /// The level page's filter one step on, or back.
+    CycleFilter {
+        back: bool,
+    },
     /// Leave the game for the main menu.
     Leave,
     Quit,
@@ -64,8 +68,6 @@ pub struct MenuNav {
     stack: Vec<Page>,
     focus: BTreeMap<Page, usize>,
     pub ctx: Context,
-    /// The level page's entry to open on (`levels::entry_focus`).
-    pub level_focus: usize,
     /// How the last save or load went, under the title.
     pub note: Option<String>,
 }
@@ -94,7 +96,6 @@ impl MenuNav {
             stack,
             focus: BTreeMap::new(),
             ctx: Context::default(),
-            level_focus: 0,
             note: None,
         }
     }
@@ -164,7 +165,8 @@ impl MenuNav {
             }
             NavInput::Left | NavInput::Right => {
                 let delta = if input == NavInput::Left { -1 } else { 1 };
-                if self.page() == Page::Levels {
+                let on_filter = self.entries()[self.focus()].1 == Action::Filter;
+                if self.page() == Page::Levels && !on_filter {
                     self.step(delta);
                     return None;
                 }
@@ -206,7 +208,7 @@ impl MenuNav {
                 self.open(Page::ConfirmTutorial);
                 None
             }
-            Action::NewGame | Action::Campaign if self.ctx.levels.is_empty() => {
+            Action::NewGame | Action::Campaign if !self.ctx.has_levels() => {
                 Some(Outcome::Start(Start::NewGame))
             }
             Action::NewGame | Action::Campaign => {
@@ -217,6 +219,7 @@ impl MenuNav {
                 Some(Outcome::Intro)
             }
             Action::PlayLevel(i) => Some(Outcome::PlayLevel(i)),
+            Action::Filter => Some(Outcome::CycleFilter { back: false }),
             Action::Tutorial => self.ctx.tutorial.map(Outcome::PlayLevel),
             Action::Restart => Some(Outcome::Restart),
             Action::Open(p) => {
@@ -272,6 +275,7 @@ impl MenuNav {
             Action::ToggleTooltips => Some(Outcome::ToggleTooltips),
             Action::ToggleAutosave => Some(Outcome::ToggleAutosave),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
+            Action::Filter => Some(Outcome::CycleFilter { back: delta < 0 }),
             _ => None,
         }
     }
@@ -287,10 +291,16 @@ impl MenuNav {
         self.stack.push(page);
     }
 
-    /// The level page over the current one, on `level_focus`.
+    /// The level page over the current one, on the level to play next.
     pub fn open_levels(&mut self) {
         self.open(Page::Levels);
-        self.set_focus(self.level_focus);
+        self.set_focus(self.ctx.level_focus());
+    }
+
+    /// The briefing of the level under the focus.
+    pub fn briefing(&self) -> Option<&str> {
+        let action = self.entries().get(self.focus())?.1;
+        self.ctx.briefing(action)
     }
 
     /// Back to the page under this one (its focus as it was); false on the root.
@@ -327,10 +337,10 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(i, &a)| LevelEntry {
-                number: i as u8 + 1,
-                name: String::new(),
+                number: Some(i as u8 + 1),
                 index: i + 10,
                 available: a,
+                ..LevelEntry::default()
             })
             .collect()
     }
@@ -428,7 +438,7 @@ mod tests {
     fn new_game_opens_the_level_page_on_its_focus() {
         let mut nav = MenuNav::default();
         nav.ctx.levels = levels(&[true, true, false]);
-        nav.level_focus = 1;
+        nav.ctx.levels[0].won = true;
         assert_eq!(
             nav.input(Activate),
             Some(Outcome::Intro),
@@ -440,6 +450,25 @@ mod tests {
             MenuNav::default().input(Activate),
             Some(Outcome::Start(Start::NewGame)),
             "no campaign: the current level"
+        );
+    }
+
+    #[test]
+    fn left_and_right_turn_the_filter_when_it_is_focused() {
+        let mut nav = MenuNav::default();
+        nav.ctx.levels = levels(&[true, true]);
+        nav.ctx.levels[1].number = None;
+        nav.ctx.levels[1].briefing = "Go".into();
+        nav.open_levels();
+        assert_eq!((nav.focus(), nav.briefing()), (1, None));
+        nav.input(Right);
+        assert_eq!((nav.focus(), nav.briefing()), (2, Some("Go")));
+        press(&mut nav, &[Up, Up]);
+        assert_eq!(nav.focus(), 0);
+        assert_eq!(nav.input(Left), Some(Outcome::CycleFilter { back: true }));
+        assert_eq!(
+            nav.input(Activate),
+            Some(Outcome::CycleFilter { back: false })
         );
     }
 

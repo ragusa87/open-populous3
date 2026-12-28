@@ -7,7 +7,7 @@
 //! once, with no dialog (rev/levels.md "Campaign progress and the tutorial flag").
 
 use crate::boot::LoadTarget;
-use crate::levels::{Progress, playing_campaign};
+use crate::levels::{CustomWon, Progress, playing_campaign, playing_custom};
 use crate::menu::{AppState, DIM, GameSetup, HIGHLIGHT, ITEM, MenuNav, TEXT, leave_to_menu};
 use crate::ui_button::Interaction;
 use crate::units::PLAYER;
@@ -166,7 +166,7 @@ fn leave_at_once(
     mut state: ResMut<NextState<AppState>>,
 ) {
     if std::mem::take(&mut leave.0) {
-        dismiss(&mut game, &mut nav, &mut state, None);
+        dismiss(&mut game, &mut nav, &mut state, false);
     }
 }
 
@@ -354,21 +354,38 @@ fn lost_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> bool
         && verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t)) == Verdict::Defeat
 }
 
-/// The campaign level the match just ended won, for the dialog's dismiss.
+/// Whether the match just ended won a level of the level page (the campaign's or ours), for the dialog's dismiss.
 #[derive(Resource, Default)]
-struct LastWin(Option<u8>);
+struct LastWin(bool);
 
-/// A campaign level won: the levels it leads to open (`levels::Progress::win`, kept by `levels::CampaignPlugin`);
+/// The level of ours the player won, if any: its folder.
+fn won_custom<'a>(map: &CurrentMap, levels: &'a LevelList, target: &LoadTarget) -> Option<&'a str> {
+    let (Some(outcome), LoadTarget::Game { start, .. }) = (map.0.outcome, target) else {
+        return None;
+    };
+    let won = verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t));
+    playing_custom(levels, Some(*start)).filter(|_| won == Verdict::Victory)
+}
+
+/// A level of ours won: marked so. A campaign level won: the levels it leads to open (`levels::Progress::win`, kept by `levels::CampaignPlugin`);
 /// one lost: the first not won (`Progress::lose`).
 fn record_win(
     map: Res<CurrentMap>,
     levels: Res<LevelList>,
     target: Res<LoadTarget>,
     mut progress: ResMut<Progress>,
+    mut custom_won: ResMut<CustomWon>,
+    mut save: MessageWriter<crate::user_settings::SaveSettings>,
     mut last: ResMut<LastWin>,
 ) {
-    last.0 = won_level(&map, &levels, &target);
-    if let Some(n) = last.0 {
+    let campaign = won_level(&map, &levels, &target);
+    let custom = won_custom(&map, &levels, &target);
+    last.0 = campaign.is_some() || custom.is_some();
+    if let Some(folder) = custom {
+        if custom_won.0.insert(folder.to_string()) {
+            save.write_default();
+        }
+    } else if let Some(n) = campaign {
         progress.win(n);
         let kept = progress
             .next_abilities(crate::levels::campaign_spec(&levels).as_ref())
@@ -379,15 +396,10 @@ fn record_win(
     }
 }
 
-/// Back to the main menu, on the level page after a campaign win.
-fn dismiss(
-    game: &mut GameSetup,
-    nav: &mut MenuNav,
-    state: &mut NextState<AppState>,
-    won: Option<u8>,
-) {
+/// Back to the main menu, on the level page after a win there.
+fn dismiss(game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>, won: bool) {
     leave_to_menu(game, nav, state);
-    if won.is_some() {
+    if won {
         nav.open_levels();
     }
 }

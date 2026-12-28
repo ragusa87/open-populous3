@@ -16,6 +16,9 @@ game-core = { path = "../game-core" }
 pop3-ai-script = { path = "../pop3-ai-script" }
 pop3-format = { path = "../pop3-format" }
 unit-atlas = { path = "../unit-atlas" }
+fluent-bundle = "0.16.0"
+unic-langid = "0.9.6"
+fluent-syntax = "0.12.0"
 
 [features]
 # Per-system timings as a Chrome trace (`just profile`, open in ui.perfetto.dev); off in normal builds.

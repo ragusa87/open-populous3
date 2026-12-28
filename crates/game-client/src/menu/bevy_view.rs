@@ -39,6 +39,9 @@ struct Glow(f32);
 struct ItemText(usize);
 #[derive(Component)]
 struct ItemIcon(usize);
+/// The level page's briefing of the focused level.
+#[derive(Component)]
+struct Briefing;
 
 /// An entry's shape: a card, a tab, a line to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +72,8 @@ const MENU_WIDTH: f32 = 398.0;
 const LINES_HEIGHT: f32 = 500.0;
 const LINE_HEIGHT: (f32, f32) = (32.0, 54.0);
 const LINE_GAP: f32 = 7.0;
+/// The room kept under the level page's entries for a briefing: about five lines.
+const BRIEFING_HEIGHT: f32 = 104.0;
 /// Level page entries per row.
 const LEVEL_COLUMNS: f32 = 5.0;
 
@@ -147,7 +152,7 @@ impl Plugin for BevyMenuView {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_menu).add_systems(
             Update,
-            (show_scene, rebuild_page, item_visuals, slide)
+            (show_scene, rebuild_page, show_briefing, item_visuals, slide)
                 .chain()
                 .after(super::input::menu_input)
                 .in_set(MenuSystems)
@@ -231,6 +236,8 @@ struct Drawn {
     shown: Shown,
     entries: Vec<(String, Action)>,
     note: Option<String>,
+    /// Room for a level's briefing.
+    briefings: bool,
     paused: bool,
     scale: Scale,
 }
@@ -334,6 +341,11 @@ fn rebuild_page(
         },
         entries: nav.entries(),
         note: nav.note.clone(),
+        briefings: nav.page() == Page::Levels
+            && nav
+                .entries()
+                .iter()
+                .any(|e| nav.ctx.briefing(e.1).is_some()),
         paused: *state.get() == AppState::Paused,
         scale: Scale::of(camera.logical_viewport_size().unwrap_or(SIZE)),
     };
@@ -384,6 +396,16 @@ fn rebuild_page(
             }
         });
     *last = Some(now);
+}
+
+/// Changed in place: the page is not rebuilt as the focus moves.
+fn show_briefing(nav: Res<MenuNav>, mut texts: Query<&mut Text, With<Briefing>>) {
+    let briefing = nav.briefing().unwrap_or_default();
+    for mut text in &mut texts {
+        if text.0 != briefing {
+            text.0 = briefing.to_string();
+        }
+    }
 }
 
 fn spawn_brand(root: &mut ChildSpawnerCommands, look: &Look) {
@@ -537,6 +559,19 @@ fn spawn_panel(
                 list.spawn(look.rule(8.0));
                 extra(list);
                 spawn_entries(list, look, now);
+                if now.briefings {
+                    list.spawn((
+                        Briefing,
+                        Text::default(),
+                        s.font(17.0),
+                        TextColor(TEXT_SOFT),
+                        Node {
+                            min_height: s.px(BRIEFING_HEIGHT),
+                            margin: UiRect::top(s.px(8.0)),
+                            ..default()
+                        },
+                    ));
+                }
             });
     });
 }
@@ -552,7 +587,7 @@ fn spawn_entries(list: &mut ChildSpawnerCommands, look: &Look, now: &Drawn) {
         pad: 20.0,
     };
     let grouped = |e: &(String, Action)| match now.page {
-        Page::Levels => e.1 != Action::Back,
+        Page::Levels => matches!(e.1, Action::PlayLevel(_) | Action::Inert),
         _ => e.1.is_tab(),
     };
     let mut group_done = false;
@@ -615,6 +650,7 @@ fn name_and_value(label: &str, action: Action) -> (String, Option<String>) {
             | Action::ToggleTooltips
             | Action::ToggleAutosave
             | Action::ToggleMuteAll
+            | Action::Filter
             | Action::Speed
             | Action::Volume(_)
     );

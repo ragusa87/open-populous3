@@ -26,6 +26,10 @@ pub struct UserSettings {
     pub autosave: bool,
     /// The tutorial was started once: New game stops offering it (`levels::TutorialOffered`).
     pub tutorial_offered: bool,
+    /// Our own levels won, by folder (`levels::CustomWon`).
+    pub custom_won: std::collections::BTreeSet<String>,
+    /// What the level page lists (`levels::LevelFilter`).
+    pub level_filter: crate::levels::LevelFilter,
 }
 
 /// Volumes in percent.
@@ -154,6 +158,8 @@ impl Plugin for UserSettingsPlugin {
             .insert_resource(crate::tooltip::TooltipsOff(settings.tooltips_off))
             .insert_resource(crate::savegame::Autosave(settings.autosave))
             .insert_resource(crate::levels::TutorialOffered(settings.tutorial_offered))
+            .insert_resource(crate::levels::CustomWon(settings.custom_won))
+            .insert_resource(settings.level_filter)
             .insert_resource(SettingsFile(writable))
             .add_message::<SaveSettings>()
             .add_systems(Update, save_on_request);
@@ -171,6 +177,10 @@ fn save_on_request(
     ),
     autosave: Res<crate::savegame::Autosave>,
     offered: Res<crate::levels::TutorialOffered>,
+    (custom_won, filter): (
+        Res<crate::levels::CustomWon>,
+        Res<crate::levels::LevelFilter>,
+    ),
 ) {
     if requests.read().count() == 0 {
         return;
@@ -183,6 +193,8 @@ fn save_on_request(
         tooltips_off: tooltips_off.0,
         autosave: autosave.0,
         tutorial_offered: offered.0,
+        custom_won: custom_won.0.clone(),
+        level_filter: *filter,
     };
     match save(path, &settings) {
         Ok(()) => info!("settings: saved to {}", path.display()),
@@ -225,6 +237,8 @@ mod tests {
             tooltips_off: true,
             autosave: true,
             tutorial_offered: true,
+            custom_won: ["valley".to_string()].into(),
+            level_filter: crate::levels::LevelFilter::Custom,
         };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
     }
@@ -289,6 +303,7 @@ mod tests {
             tooltips_off: false,
             autosave: false,
             tutorial_offered: false,
+            ..UserSettings::default()
         };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);

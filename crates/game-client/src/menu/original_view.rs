@@ -7,7 +7,7 @@
 use super::bevy_view::{MenuItem, MenuRoot};
 use super::nav::MenuNav;
 use super::original_draw::{self, Layout, Metrics, Scene};
-use super::pages::Action;
+use super::pages::{Action, Page};
 use super::pages::{Shown, label, title};
 use super::{AppState, MenuSystems, view};
 use crate::audio_mix::{Level, Mixer, Slot};
@@ -276,6 +276,9 @@ fn draw(
         nav.note.as_deref(),
         fe,
     );
+    if let Some(briefing) = nav.briefing().filter(|_| nav.page() == Page::Levels) {
+        original_draw::place_briefing(&mut layout, briefing, fe);
+    }
     slider_rects.0.clear();
     for sl in &mut layout.sliders {
         if let Action::Volume(slot) = entries[sl.entry].1 {

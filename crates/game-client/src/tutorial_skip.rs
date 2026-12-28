@@ -32,11 +32,7 @@ fn skip(
     mut dirty: ResMut<TerrainDirty>,
 ) {
     let at = std::env::var("TUTORIAL_AT").ok();
-    let level = levels
-        .files
-        .get(levels.index)
-        .filter(|_| levels.original_files)
-        .map(|f| crate::levels::kind(f));
+    let level = levels.kind(levels.index);
     if lesson(at.as_deref(), level, map.0.now) != Some("blast") {
         return;
     }
