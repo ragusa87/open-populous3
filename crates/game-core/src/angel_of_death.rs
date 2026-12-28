@@ -113,6 +113,11 @@ pub const KICK_BACK: i32 = 256;
 /// its vertical speed set to `THROW_UP`; the blown-person physics then clips it (`physics::HORIZONTAL_SPEED_CAP`).
 pub const THROW_KICK: i32 = 400;
 pub const THROW_UP: i32 = 138;
+/// Turns a roar lasts (traced for the one as it turns about, `[ours]` for the others), and the chance of one, 1 in
+/// this many turns, while it eyes a victim before setting off (rev/angel-of-death.md "against a non-angel locked
+/// target").
+pub const ROAR_TURNS: u8 = 4;
+pub const ROAR_ODDS: u32 = 64;
 /// How far under the angel its victim hangs (rev/angel-of-death.md state 40: the mouth point lowered by 46).
 pub const HOLD_DROP: i32 = 46;
 /// Those it frightens run off away from it, up to this much (2048 a turn) to either side.
@@ -357,6 +362,9 @@ pub struct Angel {
     pub cruise_again: Countdown,
     #[serde(default)]
     pub phase: Phase,
+    /// Turns it goes on roaring (sound and the smoke from its mouth, for the client).
+    #[serde(default)]
+    pub roar: u8,
 }
 
 impl Angel {
@@ -376,6 +384,7 @@ impl Angel {
             cruise: CRUISE_HEIGHT,
             cruise_again: Countdown::new(Ticks::ZERO),
             phase: Phase::Hunt,
+            roar: 0,
         }
     }
 
@@ -599,6 +608,9 @@ impl GameMap {
         let Some(i) = self.unit_index(id) else {
             return Vec::new();
         };
+        if let Some(a) = self.units[i].angel.as_mut() {
+            a.roar = a.roar.saturating_sub(1);
+        }
         if self.units[i].angel.is_some_and(|a| a.phase != Phase::Hunt) {
             self.angel_prologue(i);
             return Vec::new();
@@ -662,9 +674,16 @@ impl GameMap {
                         .any(|e| matches!(e, WorldEvent::Damage { unit, .. } if *unit == target));
                     events.extend(done);
                     grabbed = matches!(self.units[i].action, Action::Carrying { .. });
+                    // Its victim gone before it got there: a failed engagement.
+                    if self.units[i].action == Action::Hunting && !fought {
+                        angel.roar = ROAR_TURNS;
+                    }
                 } else {
                     if wait.tick() {
                         self.angel_panic(pos, target, owner);
+                    }
+                    if self.rng.next_u32().is_multiple_of(ROAR_ODDS) {
+                        angel.roar = ROAR_TURNS;
                     }
                     self.units[i].action = Action::Closing { target, wait };
                 }
@@ -693,6 +712,7 @@ impl GameMap {
                     (u.x, u.z) = (u.x.wrapping_sub(kx as u16), u.z.wrapping_sub(kz as u16));
                     angel.about = flight.heading.turned(crate::angle::TURN as i32 / 2);
                     angel.carry_blocked = false;
+                    angel.roar = ROAR_TURNS;
                     flight.speed = 0;
                     wanted = 0;
                 }
@@ -1394,6 +1414,13 @@ mod tests {
             v.motion.airborne() && v.action == Action::Tumbling,
             "let go at countdown {RELEASE_AT}, thrown"
         );
+        map.tick();
+        let roar = |map: &GameMap| map.unit(angel).unwrap().angel.unwrap().roar;
+        assert_eq!(roar(&map), ROAR_TURNS, "roaring as it turns about");
+        map.run(Ticks::new(ROAR_TURNS as u32 - 1));
+        assert_eq!(roar(&map), 1);
+        map.tick();
+        assert_eq!(roar(&map), 0, "4 turns of it");
         assert!(until_dead(&mut map, victim), "dies once down");
         map.run(Ticks::new(RELEASE_AT));
         assert!(
