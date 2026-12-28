@@ -39,7 +39,7 @@ options: tabs Game / Sound / Graphics along the bottom, "Direct3D Options" above
              Autocast Spell
   Sound:     Sound on/off + volume slider, Music on/off + volume slider, Sound quality (High/Low)
   Graphics:  Screen Resolution, Sky, Footsteps, Landscape Detail, Quick Defaults (Low/Medium/High),
-             + Gamma Correction slider when the device supports it
+             + Gamma Correction slider when the device supports it ("Gamma" below)
   Direct3D:  Device Selection, Filtering (Off / Bilinear)
   the active tab's button is replaced by a same-text label; visible controls are re-stacked from y 140, every
   30 lines; never shown in this build: Turns Per Second (5..20, the game's turns_per_sec), Reduce Screen,
@@ -108,6 +108,10 @@ soundtrack, 1-based: the exe passes 0, 2, 3 or 4 (never 1); a non-zero value set
 - Volume: the fifth argument (music volume 0x895DB5) is never read by `play_fmv`, and no volume field of the
   player's parameter block is set (the player's default, unverified). The gamma setting (0x89D16F, 0..0x200,
   0x100 neutral) is passed in as `gamma * 100 / 256` (0x98D3C8).
+- **Gamma** (the options slider, 2026-12-27, from the code): a plain multiplier on the display's own colour ramp, not a power
+  curve, over the whole screen, panel and menus included: `out = min(full, ramp[c] * gamma / 256)`. 256 (neutral) by
+  default, saved with the settings; the slider covers 76..512 (0.30 to 2 times), left to right, and applies while
+  dragged. Hidden when the display has no gamma control or is factory-calibrated (a fixed ramp then).
 - Picture placement, every movie (all through `play_fmv`): the screen is set to 640x480, 16-bit, for the movie
   (0x4B2310), and the player computes the destination rectangle (0x57C750) as:
   ```text

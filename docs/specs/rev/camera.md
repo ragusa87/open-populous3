@@ -135,8 +135,8 @@ for code in 0..1023:
     shade[code] = ShadeStart + (ShadeRange * max(dot, 0)) / 65536
 ```
 With the fixed 147s the sun is the direction (A, B, C) = (1, 1, 1) / √3: in a model's own axes at heading 0,
-up and towards +x and +z (whether that is the terrain's sun corner too depends on how model axes map to map axes,
-not checked). The model turns with its building, the sun does not: the light is fixed in the world.
+up and towards +x and +z. That is the terrain's sun side too: at heading 0 a model's x and z are the map's x and z,
+and the ground's bright slopes are those facing +x and +z (rev/terrain.md "Terrain land colour"). The model turns with its building, the sun does not: the light is fixed in the world.
 With the level's ShadeStart 28 and ShadeRange 15 (both levels measured; the level load reads its 3-byte sunlight
 block, then rebuilds the table):
 
@@ -158,27 +158,32 @@ negative towards the camera, which sits at -6500, `D` of "Landscape projection";
 ```text
 if depth > -3328:  shade = max(1, shade - (depth + 3328) / 256)  # from 12.4 cells in front of the camera on
 if shade < 32:     diffuse = grey(shade * 8),  specular = 0       # 28 -> 224 (88 %), 15 -> 120 (47 %)
-else:              diffuse = white (255),       specular = (253, 185, 53) * min(5*shade - 160, 256) / 256
+else:              diffuse = white (255),       specular = 0       # an orange one is computed, never drawn: below
 ```
 The darkening is 13 shades at the focus point and one more per cell beyond it, so the same building is drawn:
 
 | Face | near the bottom of the screen (no darkening) | at the focus point (-13) | 8 cells beyond (-21) |
 |---|---|---|---|
 | turned from the sun (28) | 224, 88 % | 120, 47 % | 56, 22 % |
-| roof or +x/+z wall (36) | 255 + glint (20, 14, 4) | 184, 72 % | 120, 47 % |
-| facing the sun (42) | 255 + glint (49, 36, 10) | 232, 91 % | 168, 66 % |
+| roof or +x/+z wall (36) | 255, 100 % | 184, 72 % | 120, 47 % |
+| facing the sun (42) | 255, 100 % | 232, 91 % | 168, 66 % |
 
-So up close a face away from the sun is 88 % of its texture colour against 100 % plus an orange-gold glint
-(`0xFDB935`, the colour the other polygon paths pass too); at the usual viewing distance (the focus) it is about
-half against nine tenths, and everything darkens towards the horizon. Never black, except far away. Texture ×
-diffuse + specular is the usual Direct3D modulate (blend states not read). No ambient term, no shadows.
-(Depth arithmetic traced; the table is computed, not measured - a screenshot would confirm it.)
+So up close a face away from the sun is 88 % of its texture colour against 100 %; at the usual viewing distance (the
+focus) it is about half against nine tenths, and everything darkens towards the horizon. Never black, except far away.
+The pixel is texture x diffuse. No ambient term, no shadows.
+
+**No glint** (corrected 2026-12-27): from shade 32 the exe computes an orange specular, but draws model faces with
+Direct3D's specular switched off. Seen live: faces carrying the colour, in a drawing mode without specular.
+
+**The darkening is measured** (2026-12-27, live memory, default zoom): undoing it on the shades queued for drawing gives
+27..39 at every depth from 10 cells before the focus to 8 beyond, within the table's 28..42 (+-1, the probe's
+precision). Zoomed out was not measured; the rule only uses the depth, and the camera's distance never changes.
 
 **The hovered object** (`object_to_polygons`; 0x87CACE, the thing under the mouse, while object highlighting is
 on): an enemy or neutral thing, any vehicle, anything at all in two cursor modes (0x89C6E7 = 12 or 13), or another
 tribe's angel of death, is drawn flat - every face the explicit colour grey 200 (78 %) or white, picked by a
 global display byte (0x897987, which also picks between two UI text colours elsewhere). Explicit colours skip the
-sun, the depth darkening and the glint. The player's own buildings and people are not highlighted.
+sun, and the depth darkening. The player's own buildings and people are not highlighted.
 
 **Untextured faces are not meant to be drawn**: every face with tile 0xFFFF (3047 in bank 0) belongs to an animation
 frame object - the morph key frames (2-4, 8-11, 83-84, 101-106, 108-113), the angel's transition frames 114-116

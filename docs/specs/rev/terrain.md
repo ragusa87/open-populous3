@@ -44,6 +44,10 @@ dx = height(cell) - height(cell at x+2, same z)        # height drop to the +x n
 dz = height(cell at same x, z+2) - height(cell)         # height rise to the +z neighbour 2 units over
 light = clamp( (sunBase + dz*sunZ - dx*sunX) / 350 + (low_nibble(+0xE) + 8) * 16,  0, 255 )
 ```
+**A higher value is darker** (the `bigfade` column, 0 bright to 255 dark, in all 36 shipped themes): so slopes facing +x
+and +z are the bright ones, the same sun side as the 3D models' (rev/camera.md "Object face shading"), and a larger low
+nibble (the object shadow) darkens the ground.
+
 `sunX`, `sunZ`, `sunBase` are three signed 16-bit globals (0x937AA8, 0x937AAA, 0x937AAC), not computed per draw
 call - confirming the earlier guess that this, not the bigfade row, is where sunlight feeds in. But **they are
 NOT derived from the level's own `ShadeStart`/`ShadeRange`/`Inclination` sunlight block** as a prior pass of this
@@ -265,19 +269,39 @@ soft one-cell edge.
 point and 16 units -x, -z, +x) in a ring of 65 536 marks, at most 1500 per cell. Each mark adds 3 (cap 12) to a
 32x32 texel tile of the cell; the ground there is drawn with `fade[32 + n]`, so footprints lighten the ground.
 
-**Sky (D3D).** Three textures per theme: `DSky0-Xb` (128x128 backdrop), `DSky0-X1` and `DSky0-X2` (512x512 RGBA).
-Sky mode 2 uses all three (measured: mode 2 in the default game); mode 0 the backdrop only; mode 1 a texture
-built from palette entries 112-127. With "Sky On" (cheat-menu item, measured on by default), the layers are drawn
-through `skylens.dat` (26 x 81 UV pairs, a perspective map of a flat cloud plane):
+**Sky (D3D)** (completed and corrected 2026-12-27; scroll, mode and `sky_rows` measured). Three textures per theme, 8-bit
+PNG in `data/d3d/`: `DSky0-Xb` the backdrop (RGB, 128x128, three themes 512x512), `DSky0-X1` and `DSky0-X2` the cloud
+layers (512x512 RGBA; one X1 has no alpha). Mode 2 draws all three (the default game); mode 0 the backdrop only, when
+a layer is missing; mode 1, without a backdrop file, one opaque texture built from palette entries 112-127.
 ```text
-per frame: sky_angle += camera_yaw_change / 2              # the sky turns at half the camera's rate
-           scroll -= rotate(sky_angle - yaw) * camera_pan; one texture repeat per 65 536 units (the whole map)
-           scroll += rotate(...) * (17, 9) * frame_time * 64 >> 9   # a slow constant drift
-mesh: 31 points / 42 triangles over the screen rows 0..sky_rows (a per-camera-preset row, not a horizon)
-dim:  backdrop RGB 255 at the top to 191 at sky_rows; cloud layers alpha 255 -> 95
+backdrop: the texture stretched once over the screen's width, rows 0..sky_rows. Fixed on screen, not dimmed
+          (the RGB fade 255 -> 191 belongs to mode 1's texture only)
+layers:   X1, then X2 over it; the same scroll, turn and drift for both, they differ only by s
+          colour = source alpha blending, alpha = texture alpha * (255 - 160 * y / 180) / 255
+
+per frame, dt in ms, angles 2048 a turn, positions in map units (65 536 = the whole map = one texture repeat):
+    b  = sky_angle - camera_yaw                       # sky_angle before this frame's turn
+    dx = 2.125 * dt - camera_x_change                 # the drift: a repeat in 31 s along x, 58 s along z
+    dz = 1.125 * dt - camera_z_change                 # camera changes wrapped to +-32 768
+    scroll_u += dx * cos b + dz * sin b
+    scroll_v += dz * cos b - dx * sin b
+    sky_angle += camera_yaw_change / 2                # wrapped to +-half a turn, rounded down
+
+texture coordinates at mesh point (x 0..640 across the screen, y 0..180 from the top to sky_rows):
+    row = y * s / 8                                   # s = 1 for X1, 0.75 for X2
+    d   = 0.27745 / (35.10 - row)                     # a flat cloud plane seen in perspective
+    u0  = (40 - x / 8) * d,   v0 = 0.042 - 71.43 * d  # in repeats
+    u   = u0 * cos sky_angle + v0 * sin sky_angle + scroll_u / 65536
+    v   = v0 * cos sky_angle - u0 * sin sky_angle + scroll_v / 65536
 ```
-With "Sky On" off, the backdrop is a static screen quad. The fog level's sky dim rewrites palette entries 112-127
-only, and the D3D sky textures are rebuilt only at level load, so the PNG skies never dim (inferred).
+- The formula replaces `skylens.dat` (26 x 81 points of it, equal within 0.0004 of a repeat). The original computes it
+  at 31 mesh points only (42 triangles, down to y 192 at the two sides) and interpolates between them.
+- `sky_rows` is a screen row, not a horizon. It comes from the camera preset (`VCONFIG0.DAT`, one row per resolution) and
+  eases with it: at 640x480, 195 by default, 222 for preset 1, 0 zoomed out (no sky), 343 zoomed in, 222 planet view.
+- `dt` is the real time between two frames, not game time: the drift goes on while the game is paused (measured) and
+  keeps its pace at any game speed (from the code).
+- With "Sky On" off, only the backdrop. The fog level's sky dim rewrites palette entries 112-127 only, and the D3D sky
+  textures are rebuilt only at level load, so the PNG skies never dim (inferred).
 
 **Fog "in view"** (the sky dim count) is the number of explored cells under the landscape mesh drawn this frame:
 measured on level 15, the mesh window is the camera's view quadrilateral (rotated by yaw), not a disc.

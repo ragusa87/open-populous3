@@ -22,7 +22,7 @@ and water scroll".
 
 - [x] 1. The rule as pure functions with tests: a face's normal to its shade (the level's `shade_start` and
   `shade_range`, already parsed by `pop3_format::level`; 28 and 15 for a generated map), the darkening with depth, the
-  shade to a colour and its orange glint. The tests are the rows of the two tables in rev/camera.md.
+  shade to a colour (no glint: the original computes one but never draws it). The tests are the rows of the two tables in rev/camera.md.
 - [x] 2. A material for lit 3D objects applying it in a shader, in place of `StandardMaterial`: original and generated
   buildings, building sites, trees and scenery, totems, stone heads and vault, vehicles. First list every material
   that is not `unlit`. Models loaded from `.glb` files bring their own `StandardMaterial`, to be swapped once loaded
@@ -34,9 +34,8 @@ and water scroll".
 - [x] 4. (grey for models; people and wood, sprites, keep our outline) The hovered enemy or neutral thing, and any vehicle, drawn flat grey. Today's outline (`hover.rs`) stays
   unless the user prefers otherwise.
 - [x] 5. Shade on the ground under buildings and scenery: fill `CellShading`'s 0-15 value from the objects on each
-  cell (the terms are in the spec), recomputed when one is placed, built up or removed. The spec says higher is darker
-  while `cell_light` adds it to the light: check on a render that it darkens, in both themes, before trusting the
-  sign. It stays derived state: no change to `GameMap::checksum`.
+  cell (the terms are in the spec), recomputed when one is placed, built up or removed. Higher is darker: `cell_light` adds it to the
+  `bigfade` column, where 255 is the dark end. It stays derived state: no change to `GameMap::checksum`.
 - [ ] 6. Before and after renders with `--no-original`, near and far, at four `YAW`s; then the user looks at the same
   with an install. Compare `just profile` before and after.
 
@@ -46,9 +45,14 @@ layers, turning at half the camera's rate, sliding as the camera moves and drift
 layer, with an install only. It already hides the sky in the planet view and dims it with the fog of war: keep both.
 
 - [x] 1. The movement as pure functions with tests: the sky's angle from the camera's turns, the slide (one repeat over the
-  whole map), the drift. The drift follows `SimNow` like every world visual: still when the game is paused.
+  whole map), the drift. (Built on `SimNow`, still in pause: step 2b changes that.)
 - [x] 2. (over the whole view, not on a dome) The layers on the dome, moved by step 1, with the traced dimming from top to bottom. With an install, the theme's
   own three pictures (`DSky0-X...`, a reader in `pop3-format`), today's `sky0-X.dat` when they are missing.
+- [x] 2b. The drift on real time (`Res<Time>`), as the original [decided 2026-12-27]: it goes on in pause and keeps its
+  pace at any game speed. `sky.rs` `move_clouds` reads `SimNow` today, and its test
+  `they_drift_with_the_game_s_clock_only` says the opposite. The rest is unchanged: the turn and slide follow the camera,
+  a long frame moves nothing. Name the exception where the rule is written (AGENTS.md "World visuals follow simulation
+  time", architecture.md "Client: world visuals") and take "the drift stops" out of terrain-textures.md "Sky".
 - [x] 3. (flat-shaded clouds made by code, picked by the user) Without an install, our own pictures in the same layers: a blue gradient made in code as the backdrop, and one or
   two cloud pictures with a transparent background, `assets/sky/<name>.png`. From, in order of preference:
   - a free one from the internet, retouched: under a licence AGENTS.md "Licence and original data" accepts, read on the
@@ -74,10 +78,9 @@ docs/todo/level-data.md "Objects" and docs/todo/terrain.md "Land colour". Then d
 They stay in the backlog: footprints, the fog's soft edge, lights cast by fires and spells. Not wanted: cast shadows, day and night, weather.
 
 ## Questions
-- Spec, not blocking (filed in docs/todo/level-data.md): is the objects' sun on the same side as the terrain's? rev/camera.md says it was not checked.
-  Until then, the same side: the one our sun has now, taken from the terrain's.
-- Spec, not blocking (filed there too): the darkening with distance is strong, about half brightness at the point the
-  camera looks at for a side turned from the sun. It is computed from the code, never measured. Until then, the computed
-  numbers, tagged as such; the measured ones replace them. Not to be softened by taste.
-- Spec, not blocking (filed in docs/todo/terrain.md): the sky's missing numbers. Until then: the dome's own projection
-  (`dome_uv`), both cloud layers moving alike, ordinary transparency, tagged as guesses.
+All answered 2026-12-27:
+- The objects' sun is on the terrain's side, +x and +z.
+- The darkening with distance is measured and matches the computed table (default zoom).
+- The sky's missing numbers are in rev/terrain.md "Sky (D3D)": both layers move alike, ordinary transparency, the
+  backdrop is neither moved nor dimmed.
+- The clouds go on drifting in pause, as the original's (the user's choice): Part B step 2b.

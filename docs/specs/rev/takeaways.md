@@ -146,11 +146,11 @@ Part of the original engine analysis ([index](README.md)).
   edit - but that vector is `sunX=sunZ=sunBase=147` always (`sunlight_init_default` 0x401040's hardcoded
   constant), NOT derived from the level's `ShadeStart`/`ShadeRange`/`Inclination`, confirmed live on two levels
   with different on-disk `Inclination`. See "Terrain land colour".
-- **A model face is lit flat, from a world-fixed sun: 88 % to 100 % plus a warm glint up close, darker with
+- **A model face is lit flat, from a world-fixed sun: 88 % to 100 % up close, darker with
   distance (about 47 % to 91 % at the focus point)** [exe]: `facs` bytes 48..55 are the face's normal as a 10-bit (pitch, yaw) code for each of the 4 heading
   quarters; the code indexes a 1024-entry table `ShadeStart + ShadeRange * max(0, n . sun)` (28..42 with the
   shipped 28/15 and the fixed sun (1, 1, 1)/√3), and a shade below 32 is grey `shade * 8`, 32 and up full white
-  plus an orange specular; from 12 cells in front of the camera the shade drops one step per cell. Face word 0 is
+  (its orange specular is computed but never drawn); from 12 cells in front of the camera the shade drops one step per cell. Face word 0 is
   that code at run time, not a colour. See "Object face shading".
 - **Constants**: `constant.dat` overrides the exe defaults, which differ a lot. Percent constants are 8.8 fixed
   point at run time (`value * 256 / 100`), which fits our integer-only simulation.

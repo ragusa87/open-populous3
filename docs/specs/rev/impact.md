@@ -191,8 +191,7 @@ Part of the original engine analysis ([index](README.md)).
 - objects.md "Records" / client `camera.rs` (one `DirectionalLight` plus `GlobalAmbientLight` 60) and
   `original_models` ("Object face shading"): the original lights each model face flat, with no ambient and no
   physical falloff: brightness `shade * 8 / 255` below shade 32 (a face turned from the sun: 28, 88 %), full
-  texture colour at 32 and up plus an additive orange specular `(253, 185, 53) * (5*shade - 160) / 256` (36 for
-  an up-facing roof: +(20, 14, 4); 42 facing the sun: +(49, 36, 10)), the shade being `ShadeStart + ShadeRange *
+  texture colour at 32 and up (36 for an up-facing roof, 42 facing the sun; no specular), the shade being `ShadeStart + ShadeRange *
   max(0, n . (1,1,1)/√3)` with the level's own `ShadeStart`/`ShadeRange` (28/15), less `(depth + 3328) / 256`
   past 12.4 cells from the camera (13 at the focus: 47 % / 72 % / 91 % there). Ours shades with PBR, so the side
   away from the sun drops to nearly black at any distance. The normal is the face's own (flat) one, turned with the building
