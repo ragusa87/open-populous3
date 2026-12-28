@@ -1,12 +1,11 @@
 //! Totems on the map (`GameMap::totems`): the original objects of their look, textured from the
 //! level theme's atlas and seen from the front only like buildings, their flames animated; otherwise
-//! (or with `--no-original`) a plain stone pillar. Animated (docs/specs/worship.md):
+//! (or with `--no-original`) our own model of each look (`totem_kit`). Animated (docs/specs/worship.md):
 //! - the stone totem, once it gave, turns every slab's bottom ring by `TOTAL_TURN` (`twisted`, from
 //!   object 1 towards object 3); exhausted, it sinks under the ground and is gone;
 //! - the stone head nods at all times (`nod_angle`), its head split from its pedestal (`split_head`).
 //!
-//! Any totem raises rock dust while it rises or sinks (`ground_dust`). The generated stand-ins do the same with
-//! blocks. Redrawn when the totems' layout changes (`totem_layout`), not on every terrain change.
+//! Any totem raises rock dust while it rises or sinks (`ground_dust`). Ours do the same. Redrawn when the totems' layout changes (`totem_layout`), not on every terrain change.
 
 use crate::flame::{self, Flame, FlameFrames};
 use crate::game_frame::GameYaw;
@@ -14,6 +13,7 @@ use crate::ground_dust::{DustBursts, schedule};
 use crate::grounded::Grounded;
 use crate::original_models::{OriginalObjects, atlas_image, object_mesh, solid_part, to_mesh};
 use crate::sim_time::{SimNow, ticks_f32};
+use crate::totem_kit;
 use crate::units::SimClock;
 use crate::world::{CurrentMap, LevelList};
 use bevy::light::NotShadowCaster;
@@ -33,12 +33,6 @@ use std::f32::consts::TAU;
 const DEFAULT_THEME: u8 = 0;
 /// Footprint half size (cells): the totem rests on the lowest ground under it.
 pub const HALF: f32 = 0.4;
-/// The generated stand-in pillar (cells) and its colour.
-const PILLAR: Vec3 = Vec3::new(0.45, 1.3, 0.45);
-const PILLAR_STONE: Color = Color::srgb(0.5, 0.48, 0.44);
-/// The generated stone totem: blocks stacked from the ground, each this high, narrowing upwards.
-const BLOCKS: usize = 5;
-const BLOCK_HIGH: f32 = 0.3;
 /// How far every slab's bottom ring turns once the stone totem gave: 64° and a full turn.
 pub const TOTAL_TURN: f32 = (64.0 + 360.0) * std::f32::consts::PI / 180.0;
 /// A point whose angle differs more than this (radians) between objects 1 and 3 is on a ring that turns.
@@ -77,9 +71,9 @@ struct StoneRocks {
     shown: Option<u16>,
 }
 
-/// A block of the generated stone totem, `0` the base (it never turns).
+/// A ring of our own stone totem (`totem_kit`).
 #[derive(Component)]
-struct RockBlock(usize);
+struct RockBlock;
 
 /// The stone head's head, turning about its neck.
 #[derive(Component)]
@@ -92,12 +86,8 @@ type Bodies<'w, 's> = Query<
     (&'static mut Transform, &'static mut Visibility),
     (With<TotemBody>, Without<NodPivot>, Without<RockBlock>),
 >;
-type Blocks<'w, 's> = Query<
-    'w,
-    's,
-    (&'static RockBlock, &'static mut Transform),
-    (Without<TotemBody>, Without<NodPivot>),
->;
+type Blocks<'w, 's> =
+    Query<'w, 's, &'static mut Transform, (With<RockBlock>, Without<TotemBody>, Without<NodPivot>)>;
 type Pivots<'w, 's> = Query<'w, 's, &'static mut Transform, (With<NodPivot>, Without<TotemBody>)>;
 
 pub struct TotemsPlugin;
@@ -182,7 +172,7 @@ pub fn rise_depths(from: u16) -> impl Iterator<Item = i32> {
         .take_while(|&d| d > 0)
 }
 
-/// The generated stand-in's outline for its dust: a ring round its footprint, every 32 world units up its height.
+/// Our own model's outline for its dust: a ring round its footprint, every 32 world units up its height.
 fn stand_in_outline(top: f32) -> Vec<[i32; 3]> {
     let (r, top) = (
         HALF * 0.75 * WORLD_UNITS_PER_CELL as f32,
@@ -370,7 +360,7 @@ fn respawn_totems(
     let material = original_material(&levels, theme, &mut images, &mut mats);
     let bank = objects.0.as_ref().filter(|_| material.is_some());
     let stone = mats.add(StandardMaterial {
-        base_color: PILLAR_STONE,
+        base_color: Color::WHITE,
         perceptual_roughness: 0.95,
         ..default()
     });
@@ -389,7 +379,7 @@ fn respawn_totems(
             .iter()
             .flat_map(|o| o.points.iter().map(|p| p[1] as f32 * o.cells_per_unit()))
             .reduce(f32::max)
-            .unwrap_or(PILLAR.y);
+            .unwrap_or_else(|| totem_kit::top(t.kind));
         let units = |o: &&Object, p: &[i16; 3]| {
             p.map(|c| (c as f32 * o.cells_per_unit() * cell).round() as i32)
         };
@@ -422,49 +412,14 @@ fn respawn_totems(
         let (Some(mat), false) = (material.clone(), parts.is_empty()) else {
             view.with_children(|v| {
                 let mut b = v.spawn((TotemBody, Transform::default(), Visibility::Inherited));
-                match t.kind {
-                    TotemKind::Totem => {
-                        for k in 0..BLOCKS {
-                            let side = PILLAR.x * 1.6 * (1.0 - 0.15 * k as f32);
-                            b.with_child((
-                                RockBlock(k),
-                                Mesh3d(meshes.add(Cuboid::new(side, BLOCK_HIGH, side))),
-                                MeshMaterial3d(stone.clone()),
-                                Transform::from_xyz(0.0, BLOCK_HIGH * (k as f32 + 0.5), 0.0),
-                            ));
-                        }
-                    }
-                    TotemKind::StoneHead => {
-                        let neck = NECK as f32 / cell;
-                        b.with_child((
-                            Mesh3d(meshes.add(Cuboid::new(PILLAR.x * 1.3, neck, PILLAR.x * 1.3))),
-                            MeshMaterial3d(stone.clone()),
-                            Transform::from_xyz(0.0, neck / 2.0, 0.0),
-                        ));
-                        b.with_children(|p| {
-                            p.spawn((
-                                NodPivot,
-                                Transform::from_xyz(0.0, neck, 0.0),
-                                Visibility::Inherited,
-                            ))
-                            .with_child((
-                                Mesh3d(meshes.add(Cuboid::new(
-                                    PILLAR.x * 1.1,
-                                    PILLAR.y - neck,
-                                    PILLAR.x,
-                                ))),
-                                MeshMaterial3d(stone.clone()),
-                                Transform::from_xyz(0.0, (PILLAR.y - neck) / 2.0, 0.0),
-                            ));
-                        });
-                    }
-                    _ => {
-                        b.with_child((
-                            Mesh3d(meshes.add(Cuboid::from_size(PILLAR))),
-                            MeshMaterial3d(stone.clone()),
-                            Transform::from_xyz(0.0, PILLAR.y / 2.0, 0.0),
-                        ));
-                    }
+                for (group, mesh) in totem_kit::meshes(t.kind) {
+                    let drawn = (Mesh3d(meshes.add(mesh)), MeshMaterial3d(stone.clone()));
+                    let neck = Transform::from_xyz(0.0, totem_kit::NECK, 0.0);
+                    match group {
+                        totem_kit::Group::Still => b.with_child(drawn),
+                        totem_kit::Group::Ring(_) => b.with_child((RockBlock, drawn)),
+                        totem_kit::Group::Head => b.with_child((NodPivot, neck, drawn)),
+                    };
                 }
             });
             continue;
@@ -589,8 +544,8 @@ fn animate_totems(
                         .ok();
                 }
             }
-            if let Ok((block, mut tf)) = blocks.get_mut(e) {
-                tf.rotation = GameYaw(if block.0 == 0 { 0.0 } else { TOTAL_TURN * turn }).into();
+            if let Ok(mut tf) = blocks.get_mut(e) {
+                tf.rotation = GameYaw(TOTAL_TURN * turn).into();
             }
             if let Ok(mut tf) = pivots.get_mut(e) {
                 tf.rotation = Quat::from_rotation_x(if nods(t) { nod } else { 0.0 });

@@ -1,8 +1,8 @@
 //! Reincarnation sites: a stone ring around the shaman's spawn point. Every stone is its own
 //! `Grounded` part, so the ring follows slopes and the planet curve instead of staying flat.
 //! With the original files the stones are the game's reincarnation stones in the tribe's colour,
-//! textured from the level theme's atlas; otherwise (or with `--no-original`) plain generated
-//! blocks tinted with the tribe colour.
+//! textured from the level theme's atlas; otherwise (or with `--no-original`) our own
+//! (`totem_kit::site_stone`).
 
 use crate::camera::CameraRig;
 use crate::game_frame::GameYaw;
@@ -21,14 +21,13 @@ use game_core::unit::Action;
 use pop3_format::catalog::REINCARNATION_STONE;
 use pop3_format::{Atlas, Object, Theme, WORLD_UNITS_PER_CELL};
 
-const STONE: Vec3 = Vec3::new(0.22, 0.6, 0.22);
 /// Footprint half size of a ring stone, wide enough for the original pillar (~0.47 cell).
 const STONE_HALF: f32 = 0.24;
 /// Theme whose atlas textures the stones on maps without one (sandboxes, generated maps).
 const DEFAULT_THEME: u8 = 0;
 /// How far below its resting height a pillar not built yet waits, hidden (the original has no pillar then): deep
 /// enough to clear the original `REINCARNATION_STONE` mesh (0 to 400 world units, 0.78 cells, origin at its base)
-/// and the generated block alike.
+/// and ours alike.
 const HIDDEN_DEPTH: f32 = 1.2;
 /// A new pillar starts 256 world units (half a cell) below the ground and climbs 16 a turn, that first turn
 /// included, for `RISE_TURNS` turns (rev/worship.md "Pillars": first seen at ground - 240); a gone-out
@@ -223,7 +222,6 @@ fn respawn_markers(
             (stone, mats.add(mat))
         },
     );
-    let block_mesh = meshes.add(Cuboid::from_size(STONE));
     for site in map.0.sites.iter().filter(|s| site_drawn(s)) {
         let (mesh, mat, lift) = match &original {
             Some((obj, mat)) => (
@@ -231,18 +229,14 @@ fn respawn_markers(
                 mat.clone(),
                 0.0,
             ),
-            None => {
-                let tint = Color::srgb(0.55, 0.52, 0.48).mix(&tribe_color(site.owner), 0.35);
-                (
-                    block_mesh.clone(),
-                    mats.add(StandardMaterial {
-                        base_color: tint,
-                        perceptual_roughness: 0.9,
-                        ..default()
-                    }),
-                    STONE.y / 2.0,
-                )
-            }
+            None => (
+                meshes.add(crate::totem_kit::site_stone(tribe_color(site.owner))),
+                mats.add(StandardMaterial {
+                    perceptual_roughness: 0.9,
+                    ..default()
+                }),
+                0.0,
+            ),
         };
         for (slot, part) in site_parts(site).into_iter().enumerate() {
             // Starts posed at its own current `pillar_height`, not blindly at `lift`: spawning here always

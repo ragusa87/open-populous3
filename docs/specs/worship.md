@@ -35,6 +35,10 @@ the others give again and again. Each asks for something else: one unit; the sha
 Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`map::SANDBOX_TOTEMS`).
 
 ## Totems (scenery 9)
+Without the original's models each look has one of our own [ours], built in code from flat-shaded solids (`totem_kit.rs`): rings of
+stones under a gold cap (the one that turns), a dark bird on a pole, a slab with a niche, a heavy-browed head on a pedestal, three
+painted poles. Each is lower than its look starts under the ground when a trigger raises it, so nothing shows before.
+
 - Praying (done: `game_core::worship`): a click on a totem sends the selected units that may pray there
   (`GameMap::totem_orders`: the shaman only for a shaman-only totem, else the followers and the shaman; none
   at an exhausted one). Each walks to a free spot around it and prays (`Action::Worshipping` with the totem's
@@ -70,7 +74,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   free again [ours]. After a completion that is not its last (or with no limit) it snaps back to its fresh pose
   at once, no reverse turn and no smoke: a shaman's trigger (type 3, turning while it waits out `FIRE_DELAY`) one
   turn after its gifts [exe, rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison"],
-  any other once turned [ours]; a negative `NumOccurences` leaves it turned (`totems::turn_fraction`). The generated stand-in (a stack of blocks) does the same.
+  any other once turned [ours]; a negative `NumOccurences` leaves it turned (`totems::turn_fraction`). Our own model (rings of stones) does the same.
   - The turn, chosen for now from side-by-side tests (local HTML previews of the original model, not kept):
     every slab's bottom ring turns together, smoothly (eased in and out), by 64° plus one full turn (424°) over
     2 s [ours]; only the bottom rings move, so the slabs twist through themselves while turning.
@@ -108,8 +112,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   about a horizontal axis through its neck. Chosen from a side-by-side test of four nods ("A, gentle"): the head
   is every face above the pedestal (all its points at height 324 or more); it turns about the horizontal axis
   across the face's direction, through the top of the pedestal (height 324, centre axis), by `6° * sin(2π t / 1.6 s)`
-  (±6°, one nod every 1.6 s, smooth both ways). Done: `totems::split_head`, `nod_angle`; the generated stand-in
-  is a pedestal block with a head block nodding the same way.
+  (±6°, one nod every 1.6 s, smooth both ways). Done: `totems::split_head`, `nod_angle`; our own model
+  (`totem_kit.rs`) nods the same way.
 - The other looks do not move. The original [exe]: the stone head morphs between two tilted key frames (objects 83,
   84, 16 drawn frames a nod; ours turns the head instead); the totem pole swings one part (188/189) only while its
   trigger is active and prayed at (not done); the winged death totem is static. Also not done: the head's sound

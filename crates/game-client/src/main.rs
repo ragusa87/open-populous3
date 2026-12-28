@@ -110,6 +110,7 @@ mod swarm;
 mod terrain_mesh;
 mod terrain_texture;
 mod tooltip;
+mod totem_kit;
 mod totems;
 mod tutorial_skip;
 mod ui_button;

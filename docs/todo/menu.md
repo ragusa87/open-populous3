@@ -52,7 +52,4 @@ ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
   release loaded by a test): [docs/plans/savegame-compat.md](../plans/savegame-compat.md).
 
 ## Sandboxes
-- [ ] Sandbox Worship: the generated (`--no-original`) totem stand-ins (`totems.rs`) are stacked blocks for the stone
-  totem and a nodding block for the stone head, the same plain pillar for every other look (winged death, prayer,
-  poles); give each look its own.
 - [ ] More sandboxes as features come (combat...).
