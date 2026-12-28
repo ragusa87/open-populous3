@@ -692,7 +692,8 @@ it (instead of walking there).
   The ring is the post's own controller (`campfire::Ring`, `GameMap::tend_guard_rings`, every turn before the units
   move; rev/orders.md "Guard posts (the camp fire)" [exe, measured]): it counts its guards (its tribe's people
   guarding it within 4 cells), holds `RING_HOLD` (6) turns, then rolls 32: under 2 with 6 or more guards a dance
-  wave (the next slot every 2 turns, slot by slot; ours records it, nothing is drawn yet), under 4 with 4 or more a
+  wave (the next slot every 2 turns, slot by slot: each guard hops once as it comes to it
+  [ours: `units::dance_hop`; the original plays an animation of its kind, not identified]), under 4 with 4 or more a
   shrink (`RING` 608 down to `RING_SMALL` 152 by 57 a turn, then back up), else a turn (`RING_TURN` 45/2048 a turn
   for 6 turns); it turns while shrinking and growing too. Its m = min(n, 100) points sit at the ring's angle +
   i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`campfire::side_radius`: by the

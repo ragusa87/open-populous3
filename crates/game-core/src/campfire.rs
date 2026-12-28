@@ -231,6 +231,16 @@ impl Ring {
         }
         None
     }
+
+    /// Turns since the guard on point `slot` was told to dance in the wave going round now, if it was.
+    pub fn danced(&self, slot: u8) -> Option<u8> {
+        match self.state {
+            RingState::Wave { slot: next } if slot < next => {
+                Some(self.timer.saturating_sub(2 * (slot + 1)))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The ring's `m` points round `centre` (`m` at most `RING_MAX`): point i at the ring's angle + i × 2048 / m, out
@@ -381,6 +391,19 @@ impl GameMap {
         [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz): (i32, i32)| {
             (-1..=1).any(|k| !still_usable(self, (cx + dx + k * dz.abs(), cz + dz + k * dx.abs())))
         })
+    }
+
+    /// Turns since the guard `u` was told to dance by its post's ring (`Ring::danced`).
+    pub fn guard_dance(&self, u: &crate::unit::Unit) -> Option<u8> {
+        let crate::unit::Action::AroundFire { fire, point, .. } = u.action else {
+            return None;
+        };
+        let fires = self.campfires.iter().map(|c| (c.cell(), &c.ring));
+        let posts = self.guard_rings.iter().map(|p| (p.cell, &p.ring));
+        let (_, ring) = fires
+            .chain(posts)
+            .find(|&(cell, _)| post_centre(cell) == fire)?;
+        ring.danced(point)
     }
 
     /// Every turn, before the units move: the camp fires' rings, then the computer tribes' (`GuardRing`). One of these
@@ -658,6 +681,13 @@ mod tests {
             (0..=6).collect::<Vec<_>>(),
             "every 2 turns, slot by slot"
         );
+        assert_eq!(w.danced(0), None, "the wave is over");
+        let mut w = Ring {
+            state: RingState::Wave { slot: 0 },
+            ..Ring::default()
+        };
+        (0..5).for_each(|_| _ = w.step(6, 31));
+        assert_eq!([0, 1, 2].map(|s| w.danced(s)), [Some(3), Some(1), None]);
     }
 
     #[test]

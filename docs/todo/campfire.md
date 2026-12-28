@@ -6,6 +6,5 @@ undone.
 
 - [ ] A hover cursor when units are selected over one of the player's camp fires (no cursor shapes in the client
   yet: [ui.md](ui.md)).
-- [ ] The guard ring's dance wave drawn (rev/orders.md "Guard posts (the camp fire)": each guard in slot order plays
-  its kind's dance once, 2 turns apart): `campfire::Ring::step` returns the slot dancing, nothing keeps it for the
-  client yet.
+- [ ] [spec] Which animation each kind of person plays, once, when the guard ring's dance reaches it (person state 10, sub-state
+  3; rev/orders.md "Guard posts (the camp fire)"): ours hops (`units::dance_hop`).

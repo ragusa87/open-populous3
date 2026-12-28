@@ -1153,6 +1153,16 @@ fn victory_bounce(now: SimNow, start: Option<game_core::time::Tick>, id: u32) ->
     HOP * 4.0 * t * (1.0 - t)
 }
 
+/// Turns a guard's hop lasts, as the dance goes round its camp fire's ring.
+const DANCE_TURNS: f32 = 4.0;
+
+/// How high a guard is in its dance, `danced` turns (and `frac` of one) after its go (`GameMap::guard_dance`) [ours: the
+/// original plays an animation of each kind once, not identified].
+fn dance_hop(danced: Option<u8>, frac: f32) -> f32 {
+    let t = danced.map_or(0.0, |d| ((d as f32 + frac) / DANCE_TURNS).min(1.0));
+    HOP * 4.0 * t * (1.0 - t)
+}
+
 /// `victory_bounce`'s `start`, gated to the winning side (`GameMap::on_winning_side`): nobody on the losing side
 /// gets a happy jump.
 fn bounce_start(
@@ -1513,6 +1523,7 @@ fn pull_to_eye(
         }) - sink;
         let bounce = u.map_or(0.0, |u| {
             victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw())
+                + dance_hop(map.0.guard_dance(u), now.frac)
         });
         let shown = in_unit_view(perch.or(riding).or(carried), sizes.get(ObjectGroup::Units));
         let local = view.rotation.inverse() * (offset + shown) + Vec3::Y * (lift + bounce) * scale;
@@ -1717,6 +1728,14 @@ mod tests {
             submerged(&dying, true, 0.0) && !submerged(&dying, false, 0.0),
             "dying where it drowned"
         );
+    }
+
+    #[test]
+    fn a_dancing_guard_hops_once() {
+        assert_eq!(dance_hop(None, 0.5), 0.0);
+        assert_eq!(dance_hop(Some(0), 0.0), 0.0);
+        assert_eq!(dance_hop(Some(2), 0.0), HOP);
+        assert_eq!(dance_hop(Some(9), 0.3), 0.0, "back down for good");
     }
 
     #[test]
