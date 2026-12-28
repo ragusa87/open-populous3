@@ -61,6 +61,7 @@ mod firebrands;
 mod flame;
 mod flyby;
 mod fog;
+mod footprints;
 mod game_end;
 mod game_frame;
 mod game_speed;
@@ -296,7 +297,7 @@ fn main() {
                 ground_fire::GroundFirePlugin,
                 burning_trees::BurningTreesPlugin,
                 (firebolts::FireboltsPlugin, firebrands::FirebrandsPlugin),
-                explosion::ExplosionPlugin,
+                (explosion::ExplosionPlugin, footprints::FootprintsPlugin),
                 vehicles::VehiclesPlugin,
                 progress_bar::ProgressBarPlugin,
                 armageddon::ArmageddonPlugin,

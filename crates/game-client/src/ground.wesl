@@ -44,6 +44,9 @@ import bevy_pbr::render::{
 // The local player's explored cells (rev/fog-of-war.md "Fog of war"): 1 explored, 0 not, grid-vertex-aligned.
 @group(constants::MATERIAL_BIND_GROUP) @binding(14) var fog_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(15) var fog_samp: sampler;
+// How much footprints lighten each texel, in fade levels out of 255 (footprints.rs), over the whole map.
+@group(constants::MATERIAL_BIND_GROUP) @binding(16) var marks_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(17) var marks_samp: sampler;
 
 const BIGFADE_WIDTH: i32 = 256;
 const BIGFADE_ROWS: i32 = 1152;
@@ -57,6 +60,9 @@ const COAST_THRESHOLD: f32 = 0.2;
 // `disp` noise - **our own invention, not original behaviour**, see `fragment`'s own doc comment on why.
 const COAST_BLEND_WIDTH: f32 = 0.16;
 const COAST_BLEND_JITTER: f32 = 0.12;
+// How much brighter one fade level above the identity row makes a colour (terrain-textures.md "fade": row 48, 16
+// levels up, is 1.6x, row 63 2x).
+const FADE_LEVEL: f32 = 0.035;
 const ASH_COLOUR: vec3<f32> = vec3<f32>(38.0 / 255.0, 33.0 / 255.0, 30.0 / 255.0);
 // Brightness (out of 256) the grid overlay darkens a cell's own first 1/8th (dev-only, our own invention, not
 // original behaviour): matches the deleted CPU path's `GRID_SHADE`/`PX_PER_CELL`.
@@ -316,6 +322,8 @@ fn land_colour(x: f32, z: f32, size: f32, px_per_cell: f32) -> vec3<f32> {
     let cliff_row = blend / 4;
     var colour = palette_rgb(cliff_remap(cliff_row, bigfade_flat(row * BIGFADE_WIDTH + brightness)));
     colour = mix(colour, ASH_COLOUR, ch.b);
+    let trodden = textureSample(marks_tex, marks_samp, vec2<f32>(x, z) / size).r * 255.0;
+    colour = colour * (1.0 + FADE_LEVEL * trodden);
     return colour;
 }
 

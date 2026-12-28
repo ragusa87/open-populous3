@@ -171,6 +171,11 @@ pub struct GroundMaterial {
     #[texture(14)]
     #[sampler(15)]
     pub fog: Handle<Image>,
+    /// How much footprints lighten each texel, in fade levels (R8Unorm, `footprints.rs`): bilinear, repeat-wrapped over
+    /// the map. One blank texel until someone walks.
+    #[texture(16)]
+    #[sampler(17)]
+    pub marks: Handle<Image>,
 }
 
 impl Material for GroundMaterial {
@@ -337,6 +342,12 @@ pub fn placeholder(images: &mut Assets<Image>) -> GroundMaterial {
             pop3_format::level::MAP_SIZE as u32,
             fog_bytes(None, pop3_format::level::MAP_SIZE),
         )),
+        marks: images.add(image(
+            (1, 1),
+            TextureFormat::R8Unorm,
+            vec![0],
+            filterable_sampler(),
+        )),
     }
 }
 
@@ -361,6 +372,22 @@ pub fn fog_image(side: u32, bytes: Vec<u8>) -> Image {
         bytes,
         filterable_sampler(),
     )
+}
+
+/// The footprints' texture, `side` texels across, blank: living on the GPU only, `footprints.rs` writes into it there.
+pub fn marks_image(side: u32) -> Image {
+    let mut image = Image::new_uninit(
+        Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        TextureFormat::R8Unorm,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = filterable_sampler();
+    image
 }
 
 /// Replaces every texture (a new theme or level: `world::rebuild_terrain`'s own "no bake yet" branch) and the
@@ -470,6 +497,7 @@ mod tests {
             highlight: Vec4::ZERO,
             water_params: Vec4::ZERO,
             fog: Handle::default(),
+            marks: Handle::default(),
         }
     }
 

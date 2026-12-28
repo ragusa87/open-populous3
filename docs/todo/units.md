@@ -39,7 +39,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).
-- [ ] Walking trails: footprints / worn paths left on the ground where units walk, fading over time.
 
 ## Selection
 - [ ] Selection of buildings (without the people inside), and of units inside them (`selection::selectable`).

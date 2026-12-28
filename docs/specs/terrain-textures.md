@@ -192,6 +192,19 @@ colour-dithering step, not a use of this file. So implementing `fade0-X.dat` con
 colour at all, faithful or otherwise - it would only matter for whatever does read it on objects/sprites/fog of
 war (not yet traced), a separate open item ([todo/terrain.md](../todo/terrain.md)) from the ground brightness/contrast issue below.
 
+**Correction (2026-12-28):** the ground does use it, over its colour: footprints (below) and the fog of war (rev/terrain.md
+"Terrain shading, footprints, sky and water scroll").
+
+## Footprints
+Everyone on foot on land leaves them (`footprints.rs`, drawn only: a loaded game starts without any). A step makes 4 marks (the foot
+point and 16 units -x, -z and +x of it), each on a texel of 1/32 cell; a mark adds 3 fade levels to its texel, 12 at most,
+which lightens the land there. 65 536 marks are kept, the oldest forgotten first, 1500 at most on a cell. All of this as the
+original. Ours: a step every 110 units (`STRIDE`), each foot 22 units aside of the way in turn; a level is 3.5 % brighter
+(`FADE_LEVEL` in `ground.wesl`, from the table's rows above), instead of a lookup in `fade0-X.dat`.
+
+The levels are a 4096 x 4096 texture on the GPU, made once someone walks; only the cells stepped on are written into it
+(`footprints::write`, in the render world), as sending it whole at each step would cost 16 MB.
+
 ## cliff
 `cliff[level * 128 + colour]`, colour = a land colour (bigfade output, < 128). Row 0 is the identity,
 rows 1..16 stay about 75% identity, from about row 20 colours turn to rock (theme range 129..157 and a few
