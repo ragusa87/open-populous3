@@ -85,6 +85,8 @@ pub enum HoverTarget {
     Campfire(u32),
     /// A cell in ashes, where nothing can be built yet: only a tooltip.
     Ashes((i32, i32)),
+    /// A cell under the fog of war, not explored yet: only a tooltip.
+    Unexplored((i32, i32)),
 }
 
 #[derive(Resource, Default, Debug, PartialEq)]
@@ -555,7 +557,10 @@ fn detect(
             .or(swamp.map(HoverTarget::Swamp))
             .or_else(|| {
                 let cell = game_core::slots::spot_cell(game_core::slots::spot_of(ground?));
-                (!map.0.ashes.buildable(cell) && seen(ground?)).then_some(HoverTarget::Ashes(cell))
+                if !seen(ground?) {
+                    return Some(HoverTarget::Unexplored(cell));
+                }
+                (!map.0.ashes.buildable(cell)).then_some(HoverTarget::Ashes(cell))
             })
     });
     hovered.set_if_neq(Hovered(target));

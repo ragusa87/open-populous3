@@ -84,6 +84,8 @@ pub enum Target {
     Wood(usize),
     /// A cell in ashes.
     Ashes((i32, i32)),
+    /// A cell not explored yet.
+    Unexplored((i32, i32)),
 }
 
 /// One slot: its icon, the unit a click on it selects, and whether that unit is selected.
@@ -555,6 +557,9 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
         Target::Campfire(id) => map.campfires.iter().any(|f| f.id == id),
         Target::Wood(i) => i < map.wood.len(),
         Target::Ashes(cell) => !map.ashes.buildable(cell),
+        Target::Unexplored((x, z)) => {
+            crate::fog::hidden_at(map, Vec2::new(x as f32 + 0.5, z as f32 + 0.5))
+        }
     }
 }
 
@@ -582,6 +587,10 @@ fn model_of(
                 "Scorched ground".to_string(),
                 "Nothing can be built here yet".to_string(),
             ],
+            ..default()
+        }),
+        Target::Unexplored(_) => Some(TooltipModel {
+            lines: vec!["Not explored yet".to_string()],
             ..default()
         }),
     }
@@ -1081,6 +1090,7 @@ fn show_tooltip(
         Some(crate::hover::HoverTarget::Campfire(id)) => Some(Target::Campfire(id)),
         Some(crate::hover::HoverTarget::Wood(i)) => Some(Target::Wood(i)),
         Some(crate::hover::HoverTarget::Ashes(cell)) => Some(Target::Ashes(cell)),
+        Some(crate::hover::HoverTarget::Unexplored(cell)) => Some(Target::Unexplored(cell)),
         _ => None,
     }
     .filter(|&t| exists(&map.0, t));
@@ -1148,7 +1158,7 @@ fn show_tooltip(
                 let (_, gt) = woods.iter().find(|(v, _)| v.0 == i)?;
                 gt.translation() + Vec3::Y * crate::wood::TOOLTIP_HEIGHT
             }
-            Target::Ashes((x, z)) => crate::grounded::ground_point(
+            Target::Ashes((x, z)) | Target::Unexplored((x, z)) => crate::grounded::ground_point(
                 &map.0.terrain,
                 rig.focus,
                 &curve.0,
@@ -2269,6 +2279,19 @@ mod tests {
             tree_model(&map, 0).is_none_or(|m| m.bars.is_empty()),
             "a tree has no bar"
         );
+    }
+
+    #[test]
+    fn land_not_explored_yet_says_so_until_it_is() {
+        let mut map = GameMap::sandbox_walk();
+        let there = Target::Unexplored((90, 90));
+        assert!(!exists(&map, there), "no fog on this map");
+        map.enable_fog();
+        assert!(exists(&map, there));
+        let model = model_of(&map, there, &[], false).unwrap();
+        assert_eq!(model.lines, ["Not explored yet"]);
+        map.fog.as_mut().unwrap().reveal_all((90, 90), 2);
+        assert!(!exists(&map, there));
     }
 
     #[test]

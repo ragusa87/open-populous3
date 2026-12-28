@@ -40,18 +40,17 @@ person converted or hypnotised into a human tribe reveals on its next turn, as i
   The texture is always map-sized and rewritten in place when the explored cells change.
 - Objects: anything `Grounded` (units, buildings, trees, totems, wood, effects) on an unexplored cell is hidden by
   `grounded::place_grounded`, whoever owns it; a shot shows again once over explored land.
-- Hover: nothing on unexplored land is hovered (units through their hidden view, the others by position).
-- Blueprint: footprint points over unexplored land are red.
+- Hover: nothing on unexplored land is hovered (units through their hidden view, the others by position); the land itself gives
+  a tooltip saying it is not explored yet, once rested on (the original's is lang00 text 0x349; its fog-exempt "level 99" is
+  level 54, never a map).
+- Blueprint: footprint points over unexplored land are red, and a refused click says why (`blueprint::refusal_text`; the original's
+  text 0x24E).
 - Sky: `SkyDim`, k = min(16, explored cells in view * 16 / 50) sixteenths, scales the sky dome and the clear
   colour. "In view" is our guess: the cells within 12 of the camera focus (the original counts the cells it draws).
 
 ## Not done
 Open items: [todo/level-data.md](../todo/level-data.md) "Fog of war".
-- Fog stays off on a special "level 99" in the original (rev/fog-of-war.md "Fog of war"); which level that is,
-  is unknown.
 - The portal (scenery 14) reveals its 3x3 block of disc 5 when created: we have no portal scenery yet.
-- Mouse-over an unexplored cell shows lang00 text 0x349, and the build refusal gives its reason, text 0x24E; we only
-  draw the footprint red.
 - The original leaves the animated sea polygons out while fog is on; our sea ripple stays.
 - Whether hidden units can be clicked in the original is open (rev/open-questions.md "Open questions"); ours cannot
   be hovered.

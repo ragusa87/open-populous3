@@ -14,11 +14,7 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   timing").
 
 ## Fog of war
-- [ ] Fog-exempt "level 99" (same section): it is level 54, a pseudo-level the game loads to return to the star
-  map, never a map; nothing to implement: drop it from fog-of-war.md "Not done".
 - [ ] The portal (scenery 14) reveals its 3x3 block of disc 5 when created: no portal scenery yet.
-- [ ] Mouse-over an unexplored cell: lang00 text 0x349, and the build refusal's reason, text 0x24E (we only draw the
-  footprint red). The client loads `Language` already (`hud/panel_tooltip.rs`), so this is no longer blocked.
 - [ ] The original draws no animated sea polygons while fog is on; our sea ripple stays.
 - [ ] Fogged units (rev/fog-of-war.md "Fog of war"): never hovered in the original either (only drawn sprites
   are hit-tested), so no click, query or unit-targeted spell; matches ours. Drag-box selection still untraced.
