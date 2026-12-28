@@ -332,6 +332,11 @@ assets/levels/<name>/
 - Texts are Fluent files with the keys `name`, `briefing` and `message-<n>` for message `n` of the scripts
   (`level_texts.rs`). A key missing in the player's language is read in English; without a name the header's shows,
   then the folder's; a message without a text shows its number. A message never comes from the original's texts.
+- `assets/levels/campaign.txt` lists the folders played in order, one a line: each opens once the one before is won. A
+  level not listed is always open. Empty for now ([plans/campaign.md](../plans/campaign.md)).
+- A computer tribe's script is written in the editor's dialect (ai-scripts.md "Source language"), in a file beside the level's
+  code, and compiled by `Made::script` (`pop3_ai_script::source::compile`), which also writes its `cpatr` file; a mistake is told with
+  its line.
 - Those made by code are functions of `crates/level-maker`, written out by `just make-levels`; a test holds the committed
   files equal to the code. A level's texts are written by hand.
 

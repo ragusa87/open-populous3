@@ -563,8 +563,8 @@ apart, the player's shaman alone near the home shore, a target cell at the far s
 range but with margin, for `BRIDGE=`/`BRIDGE_TICKS` screenshots and videos; `GameMap::sandbox_whirlwind`: an island
 with a grove, a red village, braves of two tribes, a wood pile and a red boat at sea, a whirlwind of tribe 2 already
 cast on each of them at the start, once: restart it to watch again), Options, Quit > "Quit?" Yes / No.
-The level page also lists our own levels (level-format.md "Making a level") after the campaign's, by name with a "custom"
-tag, never locked, "won" once won (`levels::CustomWon`, kept in the settings by folder name; `Progress` and the
+The level page also lists our own levels (level-format.md "Making a level") after the campaign's, with a "custom"
+tag: first those of our own campaign in its order, each open once the one before is won (`levels::custom_open`), then the others by name, never locked; "won" once won (`levels::CustomWon`, kept in the settings by folder name; `Progress` and the
 original's save are never touched). With an install its first entry is a filter, All / Original / Custom
 (`levels::LevelFilter`, kept in the settings), turned by Enter, a click or Left/Right. Without one New game opens the
 page too: our levels, then "Random island", the generated map. The selected level's briefing shows under the list. Any

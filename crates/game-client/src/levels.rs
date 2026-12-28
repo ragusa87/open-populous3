@@ -300,7 +300,16 @@ pub fn name_text(number: u8) -> Option<u32> {
     TEXTS.get((number as usize).checked_sub(1)?).copied()
 }
 
-/// The level page's levels: the campaign in its order, then ours by name, never locked.
+/// Whether the level of ours in `folder` is open: any but one of our campaign (`order`) past a level not won, itself
+/// not won either.
+pub fn custom_open(order: &[String], won: &CustomWon, folder: &str) -> bool {
+    match order.iter().position(|f| f == folder) {
+        Some(at) if at > 0 => won.0.contains(&order[at - 1]) || won.0.contains(folder),
+        _ => true,
+    }
+}
+
+/// The level page's levels: the campaign in its order, then ours: our campaign's in its order, then the others by name.
 /// `name`: what the player's language file has for a text number.
 pub fn level_entries(
     levels: &LevelList,
@@ -329,7 +338,7 @@ pub fn level_entries(
             number: None,
             name: level.name.clone(),
             index: first + i,
-            available: true,
+            available: custom_open(&levels.order, won, &level.folder),
             won: won.0.contains(&level.folder),
             briefing: level
                 .texts
@@ -338,7 +347,16 @@ pub fn level_entries(
                 .to_string(),
         })
         .collect();
-    ours.sort_by_cached_key(|e| (e.name.to_lowercase(), e.index));
+    let place = |e: &LevelEntry| {
+        let folder = &levels.custom[e.index - first].folder;
+        let at = levels.order.iter().position(|f| f == folder);
+        at.unwrap_or(levels.order.len())
+    };
+    ours.sort_by_cached_key(|e| {
+        let at = place(e);
+        let name = (at == levels.order.len()).then(|| e.name.to_lowercase());
+        (at, name, e.index)
+    });
     campaign.chain(ours).collect()
 }
 
@@ -727,6 +745,24 @@ mod tests {
         assert_eq!(entry_focus(&shown(LevelFilter::All)), 0);
         let custom = shown(LevelFilter::Custom);
         assert_eq!((custom.len(), entry_focus(&custom)), (2, 1), "Bay is won");
+    }
+
+    #[test]
+    fn our_campaign_s_levels_come_first_and_open_one_after_the_other() {
+        let mut l = with_ours();
+        l.order = vec!["a".into(), "b".into()];
+        let listed = |won: &[&str]| -> Vec<(String, bool)> {
+            let won = CustomWon(won.iter().map(|w| w.to_string()).collect());
+            let e = level_entries(&l, &Progress::default(), &won, |_| String::new());
+            let ours = e.iter().filter(|e| e.number.is_none());
+            ours.map(|e| (e.name.clone(), e.available)).collect()
+        };
+        let open = |valley, bay| vec![("valley".to_string(), valley), ("Bay".to_string(), bay)];
+        assert_eq!(listed(&[]), open(true, false));
+        assert_eq!(listed(&["a"]), open(true, true));
+        assert_eq!(listed(&["b"]), open(true, true), "won once, open for good");
+        let order = ["c".to_string()];
+        assert!(custom_open(&order, &CustomWon::default(), "a"), "not in it");
     }
 
     #[test]

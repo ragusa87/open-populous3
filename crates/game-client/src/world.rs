@@ -47,6 +47,8 @@ pub struct LevelList {
     pub files: Vec<PathBuf>,
     /// Our own levels (`assets/levels/<folder>/`), in the order they have at the end of `files`.
     pub custom: Vec<CustomLevel>,
+    /// The folders of ours that make a campaign, in the order they open (`campaign_order`).
+    pub order: Vec<String>,
     /// The level played; from `files.len()` on, a generated map.
     pub index: usize,
 }
@@ -172,6 +174,7 @@ impl LevelList {
             files,
             index,
             custom: Vec::new(),
+            order: Vec::new(),
         }
     }
 
@@ -187,6 +190,8 @@ impl LevelList {
             None => self.index,
         };
         self.custom = custom.iter().map(|f| CustomLevel::read(f)).collect();
+        self.order =
+            campaign_order(&std::fs::read_to_string(dir.join(CAMPAIGN)).unwrap_or_default());
         self.files.extend(custom);
         self
     }
@@ -278,6 +283,21 @@ pub fn custom_levels(dir: &Path) -> Vec<PathBuf> {
         .iter()
         .filter_map(|f| list_levels(f).into_iter().next())
         .collect()
+}
+
+/// Beside our levels' folders: those played in order.
+pub const CAMPAIGN: &str = "campaign.txt";
+
+/// The folders `text` lists, one a line; `#` starts a comment.
+pub fn campaign_order(text: &str) -> Vec<String> {
+    let name = |line: &str| {
+        line.split('#')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    text.lines().map(name).filter(|n| !n.is_empty()).collect()
 }
 
 /// The name of the folder a level of ours is in: what it is known by, wherever the game is installed.
@@ -862,6 +882,14 @@ mod tests {
         let names: Vec<_> = found.iter().filter_map(|f| custom_name(f)).collect();
         assert_eq!(names, ["bay", "valley"]);
         assert_eq!(custom_levels(&dir.join("nowhere")), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_campaign_is_a_list_of_folders() {
+        assert_eq!(
+            campaign_order("# first\nbay\n\n  far shore # last\n"),
+            ["bay", "far shore"]
+        );
     }
 
     #[test]

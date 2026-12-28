@@ -135,6 +135,13 @@ fn every_committed_level_is_complete() {
         .collect();
     folders.sort();
     assert!(!folders.is_empty());
+    let order = std::fs::read_to_string(assets.join("levels").join(crate::world::CAMPAIGN));
+    for name in crate::world::campaign_order(&order.unwrap()) {
+        assert!(
+            folders.contains(&assets.join("levels").join(&name)),
+            "campaign.txt: no level `{name}`"
+        );
+    }
     for folder in folders {
         let wrong = faults(&folder, &credits);
         assert!(wrong.is_empty(), "{}: {wrong:#?}", folder.display());
