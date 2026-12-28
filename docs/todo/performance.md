@@ -13,7 +13,6 @@ undone.
 - [ ] Terrain mesh: the 129 x 129 mesh is rebuilt on every camera move (`world::rebuild_terrain`); rewrite only on a
   real change, or move the planet curve to the vertex shader over a static grid (the mesh allocator's remaining
   ~3 ms share).
-- [ ] Unit views carry 7 marker slots and a health bar each, hidden most of the time: spawn markers when shown.
 - [ ] Startup leftovers: the threads preparing unit sprites slow each other (one tribe ~0.3 s alone, ~2 s together);
   options: recolour tribes in the shader everywhere, a palette swap, or cache the result. Other loaders (markers,
   dust, wood, tooltip icons, cursor) and the map's own start work (terrain bake, tree meshes) could become boot jobs.

@@ -9,6 +9,7 @@
 pub mod art;
 pub mod atlas;
 pub(crate) mod dust;
+mod health_bar;
 pub mod markers;
 pub mod palette;
 pub(crate) mod procedural;
@@ -34,6 +35,7 @@ use game_core::command::Command;
 use game_core::schedule::Schedule;
 use game_core::tribes::TribeId;
 use game_core::unit::{Unit, UnitId, UnitKind};
+pub use health_bar::HealthBars;
 use pop3_format::WORLD_UNITS_PER_CELL;
 use selection::Selection;
 use sprite_material::UnitSpriteMaterial;
@@ -47,8 +49,6 @@ pub const PIXEL: f32 = 1.0 / 88.0;
 /// Pixel-art frames drawn with `upload_frame`/`upload_frames` (markers, dust, wood, rocks) and the HUD's shaman are
 /// uploaded upscaled (Scale2x twice) and filtered linearly instead of shown as blocks.
 const UPSCALE_STEPS: usize = 2;
-const BAR_HEIGHT: f32 = 0.5;
-const BAR_SIZE: Vec2 = Vec2::new(0.36, 0.045);
 /// How far (cells) sprites are pulled towards the camera: ground rising less than this in front
 /// of the feet does not cut them.
 pub(crate) const PULL_TO_EYE: f32 = 0.6;
@@ -419,7 +419,6 @@ pub struct UnitsPlugin;
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimClock>()
-            .init_resource::<HealthBars>()
             .init_resource::<SimNow>()
             .init_resource::<GameSchedule>()
             .init_resource::<UnitSprites>()
@@ -431,6 +430,7 @@ impl Plugin for UnitsPlugin {
                 dust::DustPlugin,
                 shadow::ShadowPlugin,
                 markers::MarkersPlugin,
+                health_bar::HealthBarPlugin,
             ))
             .add_plugins(crate::boot::BootJobPlugin::<UnitSpritesJob>::default())
             .add_systems(
@@ -1015,33 +1015,6 @@ fn look_at_shaman(
 pub struct UnitView(pub UnitId);
 #[derive(Component)]
 pub struct UnitSprite(pub UnitId);
-#[derive(Component)]
-struct HealthFill {
-    unit: UnitId,
-    /// The fraction last written to the material: skips `mats.get_mut` (which re-prepares the material for the
-    /// GPU every time, whatever the docs/specs/performance.md "Health bars" perf note) on every other tick, when health hasn't
-    /// changed.
-    shown: f32,
-}
-#[derive(Component)]
-struct HealthBar;
-
-/// The health bar's shared back material and meshes.
-struct BarAssets {
-    back: Handle<StandardMaterial>,
-    bar: Handle<Mesh>,
-    fill: Handle<Mesh>,
-}
-
-fn flat(c: Color) -> StandardMaterial {
-    StandardMaterial {
-        base_color: c,
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    }
-}
-
 /// Gives each unit on the map one view, matched by id (`views::plan`): a view is spawned when its unit appears and
 /// despawned once it has left the map (or the game changed), never rebuilt in between.
 fn sync_unit_views(
@@ -1049,9 +1022,6 @@ fn sync_unit_views(
     map: Res<CurrentMap>,
     clock: Res<SimClock>,
     existing: Query<(Entity, &crate::views::ViewOf), With<UnitView>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-    mut assets: Local<Option<BarAssets>>,
 ) {
     let ids: Vec<u32> = map.0.units.iter().map(|u| u.id.raw()).collect();
     let spawn = crate::views::despawn_gone(
@@ -1063,11 +1033,6 @@ fn sync_unit_views(
     if spawn.is_empty() {
         return;
     }
-    let BarAssets { back, bar, fill } = assets.get_or_insert_with(|| BarAssets {
-        back: mats.add(flat(Color::srgb(0.05, 0.05, 0.05))),
-        bar: meshes.add(Rectangle::from_size(BAR_SIZE)),
-        fill: meshes.add(Rectangle::new(1.0, BAR_SIZE.y * 0.6)),
-    });
     for m in spawn {
         let id = map.0.units[m].id;
         let of = crate::views::ViewOf {
@@ -1094,33 +1059,6 @@ fn sync_unit_views(
                     Mesh3d::default(),
                     MeshMaterial3d::<UnitSpriteMaterial>::default(),
                     Transform::default(),
-                ));
-                for slot in 0..markers::SLOTS.len() {
-                    v.spawn((
-                        markers::MarkerSlot { slot, above: 0.0 },
-                        Mesh3d::default(),
-                        MeshMaterial3d::<StandardMaterial>::default(),
-                        Transform::default(),
-                        Visibility::Hidden,
-                        bevy::light::NotShadowCaster,
-                        crate::hover::NoOutline,
-                    ));
-                }
-                v.spawn((
-                    HealthBar,
-                    Mesh3d(bar.clone()),
-                    MeshMaterial3d(back.clone()),
-                    Transform::from_xyz(0.0, BAR_HEIGHT, 0.0),
-                    Visibility::Hidden,
-                ))
-                .with_child((
-                    HealthFill {
-                        unit: id,
-                        shown: 1.0,
-                    },
-                    Mesh3d(fill.clone()),
-                    MeshMaterial3d(mats.add(flat(health_color(1.0)))),
-                    Transform::from_xyz(0.0, 0.0, 0.005),
                 ));
             });
     }
@@ -1312,20 +1250,6 @@ fn ghost_material(
     handle
 }
 
-/// Health bars over the player's damaged people, an option (the original's display flag, commands 100/101: the key
-/// that sends them is not traced; ours is the options' Game tab, kept in the settings).
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct HealthBars(pub bool);
-
-/// Whether `u`'s health bar shows: selected or under the mouse (the generated art's own), or with the option on, one
-/// of the player's damaged people, unless low on life (its sparkles show instead) or a ghost (rev/spell-art.md
-/// "Status markers over people").
-pub fn bar_shown(u: &Unit, picked: bool, generated: bool, option: bool) -> bool {
-    let damaged =
-        u.owner == PLAYER && !u.health.is_full() && !u.health.is_low() && !u.statuses.ghost;
-    u.is_alive() && ((generated && picked) || (option && damaged))
-}
-
 fn animate_views(
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
@@ -1339,36 +1263,19 @@ fn animate_views(
             &mut Transform,
             &mut crate::hover::Hoverable,
         ),
-        (Without<UnitSprite>, Without<HealthFill>),
+        Without<UnitSprite>,
     >,
-    mut bodies: Query<
-        (
-            &UnitSprite,
-            &mut markers::BodyHeight,
-            &mut Mesh3d,
-            &mut MeshMaterial3d<UnitSpriteMaterial>,
-            &mut Visibility,
-        ),
-        (Without<HealthFill>, Without<HealthBar>),
-    >,
-    mut bars: Query<(&ChildOf, &mut Visibility), (With<HealthBar>, Without<UnitSprite>)>,
-    mut fills: Query<
-        (
-            &mut HealthFill,
-            &mut Transform,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        Without<UnitView>,
-    >,
-    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut bodies: Query<(
+        &UnitSprite,
+        &mut markers::BodyHeight,
+        &mut Mesh3d,
+        &mut MeshMaterial3d<UnitSpriteMaterial>,
+        &mut Visibility,
+    )>,
     (mut sprite_mats, mut ghosts): (ResMut<Assets<UnitSpriteMaterial>>, ResMut<GhostMaterials>),
-    selection: Res<Selection>,
-    hovered: Res<crate::hover::Hovered>,
     heights: Res<crate::buildings::ModelHeights>,
-    marker_art: Option<Res<markers::MarkerArt>>,
-    (params, option): (Res<CurveParamsRes>, Res<HealthBars>),
+    params: Res<CurveParamsRes>,
 ) {
-    let bars_on = !marker_art.is_some_and(|a| a.original);
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
     for (view, mut ground, mut t, mut hover) in &mut views {
         let Some(u) = map.0.unit(view.0) else {
@@ -1432,41 +1339,6 @@ fn animate_views(
                 f.material.clone()
             };
             mat.set_if_neq(MeshMaterial3d(material));
-        }
-    }
-    for (parent, mut vis) in &mut bars {
-        let view = views.get(parent.parent()).ok();
-        let unit = view.as_ref().and_then(|(v, ..)| map.0.unit(v.0));
-        let health_on_hover = view.is_some_and(|(.., h)| h.health);
-        let under_mouse = health_on_hover
-            && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
-        let shown = unit.is_some_and(|u| {
-            !unseen(&map.0, u)
-                && bar_shown(
-                    u,
-                    selection.contains(u.id) || under_mouse,
-                    bars_on,
-                    option.0,
-                )
-        });
-        *vis = if shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-    }
-    for (mut fill, mut t, mat) in &mut fills {
-        let Some(u) = map.0.unit(fill.unit) else {
-            continue;
-        };
-        let f = u.health.current() as f32 / u.health.max() as f32;
-        t.scale.x = (BAR_SIZE.x - 0.03) * f;
-        t.translation.x = -(BAR_SIZE.x - 0.03) * (1.0 - f) / 2.0;
-        if f != fill.shown {
-            fill.shown = f;
-            if let Some(mut m) = mats.get_mut(&mat.0) {
-                m.base_color = health_color(f);
-            }
         }
     }
 }
@@ -1548,9 +1420,17 @@ fn pull_to_eye(
         Res<Assets<Image>>,
     ),
     mut parts: Query<
-        (&mut Transform, Has<HealthBar>, Option<&markers::MarkerSlot>),
         (
-            Or<(With<UnitSprite>, With<HealthBar>, With<markers::MarkerSlot>)>,
+            &mut Transform,
+            Has<health_bar::HealthBar>,
+            Option<&markers::MarkerSlot>,
+        ),
+        (
+            Or<(
+                With<UnitSprite>,
+                With<health_bar::HealthBar>,
+                With<markers::MarkerSlot>,
+            )>,
             Without<UnitView>,
             Without<GameCamera>,
             Without<crate::angel_of_death::Mouth>,
@@ -1639,7 +1519,7 @@ fn pull_to_eye(
         for &child in children {
             if let Ok((mut t, bar, marker)) = parts.get_mut(child) {
                 let above = if bar {
-                    BAR_HEIGHT
+                    health_bar::HEIGHT
                 } else {
                     marker.map_or(0.0, |m| m.above)
                 };
@@ -1682,40 +1562,6 @@ mod tests {
         assert_eq!(alone, [false, false, true]);
     }
 
-    #[test]
-    fn health_bars_over_own_damaged_people_with_the_option() {
-        let map = game_core::map::GameMap::sandbox_units();
-        let mut own = map
-            .units
-            .iter()
-            .find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave)
-            .unwrap()
-            .clone();
-        own.health = game_core::health::Health::full(800);
-        assert!(!bar_shown(&own, false, true, true), "full: none");
-        assert!(
-            bar_shown(&own, true, true, false),
-            "the generated art's own, when picked"
-        );
-        assert!(
-            !bar_shown(&own, true, false, false),
-            "the original's arrow instead"
-        );
-        own.health = game_core::health::Health::new(500, 800);
-        assert!(
-            bar_shown(&own, false, false, true) && !bar_shown(&own, false, false, false),
-            "damaged, the option on"
-        );
-        own.health = game_core::health::Health::new(200, 800);
-        assert!(
-            !bar_shown(&own, false, false, true),
-            "low: its sparkles instead"
-        );
-        let mut foe = own.clone();
-        foe.owner = game_core::tribes::Owner::Tribe(game_core::tribes::TribeId::Red);
-        foe.health = game_core::health::Health::new(500, 800);
-        assert!(!bar_shown(&foe, false, false, true), "only the player's");
-    }
     use game_core::time::{Tick, Ticks};
     use game_core::unit::Action;
 
@@ -1949,9 +1795,6 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         let mut app = App::new();
         app.init_resource::<SimClock>()
-            .init_resource::<HealthBars>()
-            .init_resource::<Assets<Mesh>>()
-            .init_resource::<Assets<StandardMaterial>>()
             .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_units()));
         let views = |app: &mut App| {
             app.world_mut().run_system_once(sync_unit_views).unwrap();

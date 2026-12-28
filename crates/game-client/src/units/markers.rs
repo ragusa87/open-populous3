@@ -359,13 +359,15 @@ fn load_art(
     });
 }
 
-/// Poses every unit's marker slots at the drawn tick, over its body frame.
+/// Poses every unit's marker slots at the drawn tick, over its body frame. A slot is made the first time its marker
+/// shows: most people never carry one.
 fn animate_markers(
+    mut commands: Commands,
     map: Res<CurrentMap>,
     now: Res<SimNow>,
     selection: Res<Selection>,
     art: Option<Res<MarkerArt>>,
-    views: Query<(&UnitView, &Children)>,
+    views: Query<(Entity, &UnitView, &Children)>,
     bodies: Query<&BodyHeight>,
     mut slots: Query<(
         &mut MarkerSlot,
@@ -376,7 +378,7 @@ fn animate_markers(
 ) {
     let Some(art) = art else { return };
     let n = now.tick.to_wire();
-    for (view, children) in &views {
+    for (entity, view, children) in &views {
         let Some(u) = map.0.unit(view.0) else {
             continue;
         };
@@ -385,23 +387,35 @@ fn animate_markers(
             .iter()
             .find_map(|c| bodies.get(c).ok())
             .map_or(0.0, |b| b.0);
-        for child in children.iter() {
-            let Ok((mut slot, mut mesh, mut material, mut vis)) = slots.get_mut(child) else {
+        for (index, &m) in SLOTS.iter().enumerate() {
+            let selected = selection.contains(u.id);
+            let carried = seen && shown(m, u, super::PLAYER, selected, art.original, now.tick);
+            let (i, above) = pose(m, n, u.id.raw());
+            let frame = carried
+                .then(|| art.frame(m, i, u.shown_owner(now.tick)))
+                .flatten();
+            let made = children
+                .iter()
+                .find(|&c| slots.get(c).is_ok_and(|(s, ..)| s.slot == index));
+            let Some((mut slot, mut mesh, mut material, mut vis)) =
+                made.and_then(|c| slots.get_mut(c).ok())
+            else {
+                if let Some((m_mesh, m_material)) = frame {
+                    commands.entity(entity).with_child((
+                        MarkerSlot {
+                            slot: index,
+                            above: above * height,
+                        },
+                        Mesh3d(m_mesh),
+                        MeshMaterial3d(m_material),
+                        Transform::default(),
+                        Visibility::Inherited,
+                        bevy::light::NotShadowCaster,
+                        crate::hover::NoOutline,
+                    ));
+                }
                 continue;
             };
-            let m = SLOTS[slot.slot];
-            let (i, above) = pose(m, n, u.id.raw());
-            let frame = (seen
-                && shown(
-                    m,
-                    u,
-                    super::PLAYER,
-                    selection.contains(u.id),
-                    art.original,
-                    now.tick,
-                ))
-            .then(|| art.frame(m, i, u.shown_owner(now.tick)))
-            .flatten();
             let Some((m_mesh, m_material)) = frame else {
                 vis.set_if_neq(Visibility::Hidden);
                 continue;
