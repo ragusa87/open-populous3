@@ -1,6 +1,6 @@
 //! What the mouse is over (`Hovered`) among the views marked `Hoverable` (every unit, wood piles, trees, totems, every
-//! building, vehicles; never the reincarnation site), and how it shows (`stands_out`): a 3D model is drawn flat grey, as
-//! the original's (rev/camera.md "The hovered object"); a sprite (units, piles) gets our light outline, a quad behind it
+//! building, vehicles; never the reincarnation site), and how it shows (`stands_out`): a 3D model is drawn under a
+//! see-through grey, the original's grey (rev/camera.md "The hovered object"); a sprite (units, piles) gets our light outline, a quad behind it
 //! that draws only the pixels just outside its silhouette (`hover_outline.wesl`). Nothing on land the player has not
 //! explored is hovered (fog.rs).
 
@@ -140,7 +140,7 @@ impl Material for SpriteOutline {
     }
 }
 
-/// A mesh drawn flat grey while its model is hovered.
+/// A mesh drawn under a grey layer while its model is hovered.
 #[derive(Component)]
 struct Highlighted;
 

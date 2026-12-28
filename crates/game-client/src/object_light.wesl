@@ -16,9 +16,11 @@ const TO_SUN: vec3<f32> = vec3<f32>(0.57735027, 0.57735027, -0.57735027);
 const FULL_SHADE: f32 = 32.0;
 // The original multiplies the colours as shown, not as light.
 const DISPLAY_GAMMA: f32 = 2.2;
-// `object_light::FLAT` and its grey; the original may also use white, what picks it is not known.
+// `object_light::FLAT` and its grey [exe]; the original may also use white, what picks it is not known.
 const FLAT: u32 = 1u;
 const FLAT_GREY: f32 = 200.0 / 255.0;
+// Ours: how much of the grey covers the model, whose own colours show through; the original covers it whole.
+const FLAT_COVER: f32 = 0.35;
 
 fn brightness(normal: vec3<f32>, depth: f32) -> f32 {
     let lit = light.x + light.y * max(dot(normal, TO_SUN), 0.0);
@@ -41,7 +43,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let depth = -(view.view_from_world * vec4<f32>(in.world_position.xyz, 1.0)).z;
     var shown = colour.rgb * pow(brightness(normal, depth), DISPLAY_GAMMA);
     if (get_tag(in.instance_index) == FLAT) {
-        shown = vec3<f32>(pow(FLAT_GREY, DISPLAY_GAMMA));
+        let own = pow(shown, vec3<f32>(1.0 / DISPLAY_GAMMA));
+        shown = pow(mix(own, vec3<f32>(FLAT_GREY), FLAT_COVER), vec3<f32>(DISPLAY_GAMMA));
     }
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr_input, vec4<f32>(shown, colour.a));
