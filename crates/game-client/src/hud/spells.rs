@@ -38,8 +38,8 @@ pub enum TileStyle {
     Unknown,
     /// A gift (uses found on the map, no recharge): grey.
     Gift,
-    /// The tribe's own spell: in the spell's colour (`colour`).
-    Own,
+    /// The tribe's own spell, recharging with mana or free: in the spell's colour (`colour`).
+    Learnt,
 }
 
 /// One of a tile's charge dots.
@@ -58,6 +58,8 @@ pub enum Dot {
 pub struct TileView {
     pub style: TileStyle,
     pub label: &'static str,
+    /// It can be cast now: false for a known spell without a charge.
+    pub ready: bool,
     /// Its charge dots, left to right: as many as the spell holds.
     pub dots: Vec<Dot>,
     /// The charge on its way: mana given and the cost of a charge (the bar's fill and finer layer).
@@ -65,11 +67,16 @@ pub struct TileView {
     pub badge: Option<String>,
 }
 
-/// `loaded` of `room` dots filled with `dot`, the rest hollow (at most `MAX_CHARGES` in all).
-fn dots(dot: Dot, loaded: u8, room: u8) -> Vec<Dot> {
-    let room = room.max(loaded).min(MAX_CHARGES);
+/// A dot per charge of `charges`, the `gifted` ones first (used first), the rest of `room` hollow (at most
+/// `MAX_CHARGES` in all).
+fn dots(gifted: u8, charges: u8, room: u8) -> Vec<Dot> {
+    let room = room.max(charges).min(MAX_CHARGES);
     (0..room)
-        .map(|n| if n < loaded { dot } else { Dot::Empty })
+        .map(|n| match n {
+            n if n >= charges => Dot::Empty,
+            n if n < gifted => Dot::Gift,
+            _ => Dot::Loaded,
+        })
         .collect()
 }
 
@@ -79,6 +86,7 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
     let base = TileView {
         style: TileStyle::Empty,
         label: "",
+        ready: slot.can_cast(),
         dots: Vec::new(),
         progress: None,
         badge: None,
@@ -93,24 +101,25 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
         Availability::Provided { shots } => TileView {
             style: TileStyle::Gift,
             label,
-            dots: dots(Dot::Gift, shots, room),
+            dots: dots(shots, shots, room),
             ..base
         },
         Availability::Unlimited => TileView {
-            style: TileStyle::Own,
+            style: TileStyle::Learnt,
             label,
-            dots: dots(Dot::Loaded, room, room),
+            dots: dots(0, room, room),
             badge: Some("free".into()),
             ..base
         },
         Availability::Known => TileView {
-            style: TileStyle::Own,
+            style: TileStyle::Learnt,
             label,
-            dots: dots(Dot::Loaded, slot.charges, room),
+            dots: dots(slot.gifted, slot.charges, room),
             progress: slot
                 .is_recharging()
                 .then_some((slot.recharge, slot.stats.cost)),
             badge: slot.paused.then(|| "paused".into()),
+            ..base
         },
     }
 }
@@ -631,7 +640,7 @@ fn tile_colors(style: TileStyle, kind: SpellKind, hovered: bool) -> (BackgroundG
                 Color::srgb(0.75, 0.78, 0.80),
             )
         }
-        TileStyle::Own => {
+        TileStyle::Learnt => {
             let c = lit(colour(kind));
             (shade(c, c.mix(&EDGE, 0.45)), EDGE_LIGHT)
         }
@@ -837,7 +846,7 @@ fn update_tiles(
     }
     for (icon, mut image, mut node) in &mut glyphs {
         let shown = match views[icon.0].style {
-            TileStyle::Own | TileStyle::Gift => generated.0.get(&book.slots[icon.0].kind),
+            TileStyle::Learnt | TileStyle::Gift => generated.0.get(&book.slots[icon.0].kind),
             TileStyle::Unknown | TileStyle::Empty => None,
         };
         let display = if shown.is_some() {
@@ -965,7 +974,7 @@ mod tests {
         let v = tile_view(&slot(SpellKind::Teleport, Availability::Unlimited));
         assert_eq!(
             (v.style, v.label, v.badge.as_deref(), v.progress),
-            (TileStyle::Own, "Teleport", Some("free"), None)
+            (TileStyle::Learnt, "Teleport", Some("free"), None)
         );
         assert!(v.dots.iter().all(|&d| d == Dot::Loaded));
         assert!(
@@ -980,11 +989,40 @@ mod tests {
         s.charges = 2;
         s.recharge = 20;
         let v = tile_view(&s);
-        assert_eq!((v.style, v.progress), (TileStyle::Own, Some((20, 40))));
+        assert_eq!((v.style, v.progress), (TileStyle::Learnt, Some((20, 40))));
         assert_eq!(v.dots, [Dot::Loaded, Dot::Loaded, Dot::Empty, Dot::Empty]);
         s.charges = 4;
         s.recharge = 0;
         assert_eq!(tile_view(&s).progress, None, "full spells hide the bar");
+    }
+
+    #[test]
+    fn a_known_spell_is_ready_with_a_charge_paused_or_not() {
+        let mut s = slot(SpellKind::Blast, Availability::Known);
+        assert!(!tile_view(&s).ready);
+        s.charges = 1;
+        assert!(tile_view(&s).ready);
+        s.paused = true;
+        assert!(tile_view(&s).ready, "still cast while paused");
+        for a in [Availability::Provided { shots: 1 }, Availability::Unlimited] {
+            assert!(tile_view(&slot(SpellKind::Blast, a)).ready, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn a_known_spells_gifted_charges_come_first() {
+        let mut s = slot(SpellKind::Blast, Availability::Known);
+        (s.charges, s.gifted) = (3, 1);
+        assert_eq!(
+            tile_view(&s).dots,
+            [Dot::Gift, Dot::Loaded, Dot::Loaded, Dot::Empty]
+        );
+        (s.charges, s.gifted) = (1, 3);
+        assert_eq!(
+            tile_view(&s).dots,
+            [Dot::Gift, Dot::Empty, Dot::Empty, Dot::Empty],
+            "never more than its charges"
+        );
     }
 
     #[test]
@@ -1201,7 +1239,7 @@ mod tests {
             TileStyle::Empty,
             TileStyle::Unknown,
             TileStyle::Gift,
-            TileStyle::Own,
+            TileStyle::Learnt,
         ] {
             assert!(styles.contains(&st), "{st:?} missing");
         }

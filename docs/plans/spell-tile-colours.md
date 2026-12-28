@@ -1,6 +1,6 @@
 # Spell tiles: colour by state, not by theme
 
-**Status (2026-12-26):** planned, nothing done yet. Next: step 1 below.
+**Status (2026-12-28):** step 1 done. Next: step 2.
 
 ## Context
 On our panel (`--no-original`, ui-and-editor.md "Spells tab"), a tile's fill is one of ten hand-picked theme colours
@@ -34,7 +34,7 @@ Exact values to be picked on renders.
 
 ## Steps
 All in `hud/spells.rs` unless said otherwise.
-- [ ] 1. View model (`tile_view`, pure): rename `TileStyle::Own` to `Learnt`; add `ready: bool` to `TileView` (false for
+- [x] 1. View model (`tile_view`, pure): rename `TileStyle::Own` to `Learnt`; add `ready: bool` to `TileView` (false for
   a known spell without a charge); a known spell's gifted charges (`SpellSlot::gifted`, not shown on our tile today)
   as `Dot::Gift`, first as they are used first, then the loaded ones. Tests: ready or not, mixed dots, never
   more dots than charges when `gifted` is above `charges`.
