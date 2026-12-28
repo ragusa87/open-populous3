@@ -1,6 +1,7 @@
 # Our own campaign
 
-**Status (2026-12-27):** ready, nothing done yet. Next: custom-levels.md, then "Order of work" below. The story and the list
+**Status (2026-12-28):** the tools are there: levels from code, scripts from source, levels played in order, the skill and the
+design pages (steps 1, 2, 5). Next, both with the user: the trends (step 3) and the brainstorm (step 4). The story and the list
 of levels are **not decided**: they come from a brainstorm with the user, "Suggestions" being its starting point.
 
 ## Decided
@@ -13,11 +14,11 @@ of levels are **not decided**: they come from a brainstorm with the user, "Sugge
 
 ## Needs first
 - [custom-levels.md](custom-levels.md): where levels live, their texts, the menu.
-- Playing levels in order, one opening the next: left out of custom-levels.md.
+- Playing levels in order, one opening the next: done (level-format.md "Making a level").
 
 ## How a level is made
 The design files hold what was decided and why; the level's files are made from them, never the other way round.
-Proposed layout, names to confirm:
+Layout (made 2026-12-28 as proposed; the user can still rename):
 ```
 docs/campaign/README.md        the overall story, the order of the levels, each one's stage, decisions for all of them
 docs/campaign/<level>.md       one level: story, goal, what it teaches, map, tribes and what they do, messages,
@@ -85,11 +86,11 @@ To do before the levels are designed in detail.
   is outside. The ranges guide, they are not rules: ours has 8 to 10 levels, so its curve is steeper.
 
 ## Order of work
-- [ ] 1. custom-levels.md, done first.
-- [ ] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
+- [x] 1. custom-levels.md, done first (left: the user playing Two shores).
+- [x] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
 - [ ] 3. The trends, with an install, on the user's machine.
 - [ ] 4. The brainstorm with the user: the story, the list of levels.
-- [ ] 5. The script writer, and playing the levels in order.
+- [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
 - [ ] 6. The levels, one at a time, by the loop above. Then archive this plan.
 
 ## Suggestions, to discuss

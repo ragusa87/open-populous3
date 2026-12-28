@@ -1,0 +1,30 @@
+---
+name: make-level
+description: Brainstorm, make, check or change a level of the game's own campaign (assets/levels, docs/campaign). Use when the user wants a new level, gives feedback after playing one, or hands back a save showing a change.
+---
+The design comes first: `docs/campaign/README.md` (story, order, stages) and one page per level, from
+`docs/campaign/template.md`. The files of a level are made from its page. Background: docs/specs/level-format.md "Making a level".
+
+1. **Brainstorm** with the user, one level or the whole story. Write the outcome in the design pages, no level file yet.
+   Never take a map, a scenario or a text from the original's levels.
+2. **Make**, once the user agrees to the page (stage "designed"):
+   - one function in `crates/level-maker/src/<level>.rs`, listed in `LEVELS`, like `two_shores.rs`: the land with `land.rs`,
+     people, buildings, trees, the header's spells and buildings;
+   - a computer tribe's script in a file beside it (docs/specs/ai-scripts.md "Source language", "DO commands"), given to
+     `Made::script`;
+   - its texts by hand in `assets/levels/<level>/lang/en.ftl` (`name`, `briefing`, `message-<n>`), its row in
+     `assets/CREDITS.md`, its line in `assets/levels/campaign.txt` when it has a place in the order;
+   - `just make-levels`.
+3. **Check** before handing over: `just test`; from above and at the start, looked at,
+   `HEADLESS=1 AERIAL=1 SCREENSHOT=<scratch>/above.png cargo run -p game-client -- --no-original <level>`, then without `AERIAL=1`. Check that the goal
+   can be reached: the land needed is there, the spells and the wood too.
+4. **Hand over**: the user plays it (`POP3_START=game just run <level> --no-original`) and says what to change. Note it in the page's "Tests",
+   change the design first, then the code, then make and check again.
+5. Repeat until the user calls it done. A change touching the story or another level also goes in the README.
+
+**A change shown rather than said.** The user opens the level paused (`GAME_SPEED=0`), edits it with the world editor (Tab in
+dev mode) and saves (F9). Compare the level and the save (`POP3_LOAD=<file>`) from above and close; for slight
+heights, read both with throwaway code. Say what you understood, ask if unsure, then write it in the design and in the code's own terms
+(a hill's radius, a bay added), never as a list of cells. Show both from above.
+
+**Where**: in dev mode with the grid on (G) the game writes the cell under the mouse at the bottom left; the user gives those numbers.

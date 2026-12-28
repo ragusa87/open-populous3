@@ -10,7 +10,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 | [Custom levels with their own texts](custom-levels.md) | in progress | the user playing Two shores from start to end (step 7) |
 | [Our own sounds, and their catalogue](our-sounds.md) | in progress | the user's first sound, put in by the instructions alone (step 6) |
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
-| [Our own campaign](campaign.md), levels made with AI | ready | custom levels first, then its "Order of work" |
+| [Our own campaign](campaign.md), levels made with AI | in progress | the trends of the original's levels, on the user's machine, and the brainstorm of the story (steps 3, 4) |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
 | [Light as the original, a sky of our own](light-and-sky.md) | in progress | the user's look at it with an install |
 | Lighter character sprites | idea | the user's choice of style (note below) |

@@ -70,6 +70,9 @@ plan is removed.
 - **Plans** (`docs/plans/<topic>.md`): *how we're doing it now*, see "Plans" below. Tracked, work in progress.
 - **Archived plans** (`docs/archived-plans/<topic>.md`): finished plans worth reading again as history.
 
+Our campaign's design (`docs/campaign/`: the story, the order, one page per level) is a fifth: what was decided for each level and why, from
+which its files are made (skill `make-level`).
+
 ## Plans
 A plan (`docs/plans/<topic>.md`) is the approach and step breakdown for a task too large for one sitting, so the next
 session (any clone, any agent) picks up where the last one left off. It is tracked in git, but it is still working

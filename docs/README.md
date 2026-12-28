@@ -5,6 +5,7 @@
 - [todo/](todo/): the backlog, one file per topic (indexed by [TODO.md](../TODO.md)): what is left, nothing else.
 - [plans/](plans/): plans of work in progress (approach, steps, status); removed or archived when done.
 - [archived-plans/](archived-plans/): finished plans kept as history.
+- [campaign/](campaign/README.md): the design of our own levels: story, order, one page each.
 - specs/
   - [level-format.md](specs/level-format.md): original `.dat`/`.hdr` layout (what we know).
   - [ai-scripts.md](specs/ai-scripts.md): PopScript, the original computer-player scripts (`cpscr`/`cpatr`): language, execution, commands, Lua successor. Implemented by `crates/pop3-ai-script`.
