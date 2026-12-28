@@ -21,6 +21,7 @@ pub mod shapes;
 pub mod sound;
 pub mod sprites;
 pub mod theme;
+pub mod write;
 
 pub use anim::{AnimBank, Picture};
 pub use constants::Constants;
