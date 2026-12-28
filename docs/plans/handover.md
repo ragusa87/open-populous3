@@ -16,12 +16,7 @@ What the last session left open. Delete this page once it is all taken over.
 [light-and-sky.md](light-and-sky.md): the code is done. Left: the user's look with an install, `just profile` before and
 after (not run), then delete the plan and its row.
 
-## 3. Uncommitted on the user's machine
-Ten doc files of a spec session (`light-and-sky.md` here, `docs/specs/objects.md`, six in `docs/specs/rev/`,
-two in `docs/todo/`), not in this push. They answer that plan's open questions. To be committed by the user or the spec
-session; a coding session stages only its own edits.
-
-## 4. Next plans, all ready, none started
+## 3. Next plans, all ready, none started
 In this order unless the user says otherwise, each at its step 1:
 1. [custom-levels.md](custom-levels.md): levels of our own, needed before [campaign.md](campaign.md).
    `LevelList::original_files` now says whether the install is read, which its "In the code" section needs.
