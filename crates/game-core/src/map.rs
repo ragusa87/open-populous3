@@ -58,7 +58,7 @@ pub struct GameMap {
     pub name: String,
     /// Original landscape theme index (`pop3_format::theme_char`), None for generated maps.
     pub theme: Option<u8>,
-    /// How a map without an original theme looks.
+    /// How it looks when drawn with our own art.
     pub landscape: crate::landscape::Landscape,
     pub terrain: Heightmap,
     /// One per tribe, sorted by owner.
@@ -431,7 +431,9 @@ impl GameMap {
         GameMap {
             name: name.into(),
             theme,
-            landscape: Default::default(),
+            landscape: theme
+                .map(crate::landscape::Landscape::of_theme)
+                .unwrap_or_default(),
             terrain,
             sites,
             tribes: Tribes::from_level(level),

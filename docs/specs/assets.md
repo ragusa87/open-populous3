@@ -18,6 +18,9 @@ Buildings, trees, sites, unit sheets, wood and cursors each have independent fal
 Sky uses a plain clear colour without an original theme. Terrain now explicitly checks
 `levels.original_art` too, even if a future generated map supplies a theme number.
 
+`--open-graphics` reads the install's levels, texts and sounds but none of its art (`original_art` false): the
+`--no-original` column below describes it too, for everything but texts and sound.
+
 Generated maps contain no village; use **Sandbox > Buildings** to see buildings and their stages:
 
 ```sh

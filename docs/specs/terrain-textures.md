@@ -552,11 +552,15 @@ between the same frames. With the original files the theme's own row 0 is used, 
 (the `blend` axis) never got a pass.
 
 ## Our landscapes
-[ours] A map without an original theme has a `Landscape` (`game_core::landscape`, `GameMap::landscape`): meadow, jungle,
+[ours] A map drawn with our own art has a `Landscape` (`game_core::landscape`, `GameMap::landscape`): meadow, jungle,
 desert, snow, highland or lava. It is looks only, no rule reads it. The colours are ours, none taken from the original's
 palettes.
 - A generated map's is drawn from the game's seed (`Landscape::drawn`), so every peer draws the same, and it is saved with
   the game. Sandboxes are meadows. `LANDSCAPE=<name>` forces one on any map of ours.
+- An original level's, seen with `--open-graphics`, follows from its theme (`Landscape::of_theme`), by the overall colour of
+  the theme's land and sea (average colours of its `bigf0-X.dat` rows [files]; the choice is ours, not yet judged on
+  real levels): lava `t` `u` (the only ones whose sea is orange to red), snow `h` `i`, highland `9` `a` `g` `k`, jungle
+  `7` `8` `r`, desert `0`-`6` `b` `l`-`o` `q` `s`, meadow the others.
 - Ground, sea and minimap: `procedural_theme::band_colours`, `sea`; snow loses less light on its dark sides (`darkening`),
   or it looks like grey rock. Sky: `sky.rs` `colours`, the backdrop's two colours and a tint over the same cloud pictures.
 - Trees: only conifers on snow and highland (`nature::model_index`, without an install).

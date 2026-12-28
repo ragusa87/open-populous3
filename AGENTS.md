@@ -152,6 +152,8 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - `POP3_DEV=0`: start with dev mode off (original keymap, no info line or camera readout); on by default.
 - `just run-generated` / `--no-original`: no original files read at all (use for anything shippable). The main menu then
   opens on a notice to own the game: `--skip-notice` leaves it out (`just pilot` passes it; never shown headless).
+- `--open-graphics`: the original's levels, texts, balance and sounds with our own graphics, to judge our art on real
+  levels. It reads the original files, so the rules on captures of such runs apply; nothing with `--no-original`.
 - `just level-info file.dat`: dump parsed level.
 - `--mute` (`=on`): no audio device opened for the run (not saved; the Audio page's Mute all is the saved
   setting). `--debug-audio`: one log line per sound/music request (channel, cue/variant, clip, position, gain or

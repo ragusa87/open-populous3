@@ -1,5 +1,5 @@
-//! The look of a map of ours (generated maps, sandboxes): a family of ground, sea and sky colours, drawn by the client
-//! (docs/specs/terrain-textures.md "Our landscapes"). An original level has its theme number instead.
+//! The look of a map drawn with our own art: a family of ground, sea and sky colours, drawn by the client
+//! (docs/specs/terrain-textures.md "Our landscapes"). An original level's follows from its theme number.
 
 use crate::map::Lcg;
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,18 @@ impl Landscape {
         Self::ALL[draw as usize % Self::ALL.len()]
     }
 
+    /// The one nearest to the original's theme `theme` (0-35), for a level drawn with our own art; a meadow past them.
+    pub fn of_theme(theme: u8) -> Self {
+        match theme {
+            0..=6 | 11 | 21..=24 | 26 | 28 => Landscape::Desert,
+            7 | 8 | 27 => Landscape::Jungle,
+            9 | 10 | 16 | 20 => Landscape::Highland,
+            17 | 18 => Landscape::Snow,
+            29 | 30 => Landscape::Lava,
+            _ => Landscape::Meadow,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Landscape::Meadow => "meadow",
@@ -60,6 +72,17 @@ mod tests {
             let n = (0..6000).filter(|&s| Landscape::drawn(s) == l).count();
             assert!((800..1200).contains(&n), "{l:?}: {n} of 6000");
         }
+    }
+
+    #[test]
+    fn the_original_themes_cover_every_landscape() {
+        for l in Landscape::ALL {
+            assert!((0..36).any(|t| Landscape::of_theme(t) == l), "{l:?}");
+        }
+        assert_eq!(Landscape::of_theme(12), Landscape::Meadow);
+        assert_eq!(Landscape::of_theme(17), Landscape::Snow);
+        assert_eq!(Landscape::of_theme(29), Landscape::Lava);
+        assert_eq!(Landscape::of_theme(200), Landscape::default());
     }
 
     #[test]

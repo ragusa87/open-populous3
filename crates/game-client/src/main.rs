@@ -1,7 +1,8 @@
 //! Populous-like sandbox. Usage:
-//! `game-client [--no-original] [--skip-notice] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir]`.
+//! `game-client [--no-original] [--open-graphics] [--skip-notice] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir]`.
 //! `--no-original` (or `POP3_NO_ORIGINAL=1`) never reads the original game files; the main menu then opens on a notice to
 //! own the game, not with `--skip-notice` nor headless.
+//! `--open-graphics` plays the original levels, texts and sounds with our own graphics (nothing without an install).
 //! `--mute` (`=on`) does not open the audio device for this run (not saved, unlike the Audio page's "Mute all");
 //! `--debug-audio` logs every sound and music request: channel, position, clip, or why it was skipped.
 //! `--control` (dev mode only) listens for a pilot script on a local TCP address, `127.0.0.1:7777` by default
@@ -194,6 +195,7 @@ fn main() {
                     world::WorldPlugin {
                         level_arg: opts.level_arg.clone(),
                         use_original: opts.use_original,
+                        open_graphics: opts.open_graphics,
                     },
                     ground_material::GroundMaterialPlugin,
                 ),
@@ -311,6 +313,8 @@ fn toggle_fullscreen(keys: Res<ButtonInput<KeyCode>>, mut windows: Query<&mut Wi
 struct Options {
     level_arg: Option<String>,
     use_original: bool,
+    /// `--open-graphics`: our own art on the original's levels.
+    open_graphics: bool,
     /// `--skip-notice`: the main menu without its notice (tests, piloted runs).
     skip_notice: bool,
     /// `--mute[=on]`: no audio device this run.
@@ -333,6 +337,7 @@ impl Options {
         for flag in flags {
             match flag.as_str() {
                 "--no-original" => o.use_original = false,
+                "--open-graphics" => o.open_graphics = true,
                 "--skip-notice" => o.skip_notice = true,
                 "--mute" | "--mute=on" => o.mute = true,
                 "--mute=off" => o.mute = false,
@@ -376,6 +381,16 @@ mod tests {
             !Options::parse(args(&[]), true).use_original,
             "env var disables too"
         );
+    }
+
+    #[test]
+    fn open_graphics_still_reads_the_original_files() {
+        let o = Options::parse(args(&["--open-graphics", "x.dat"]), false);
+        assert!(o.open_graphics && o.use_original && o.unknown.is_empty());
+        assert_eq!(o.level_arg.as_deref(), Some("x.dat"));
+        assert!(!o.shows_notice(false), "the player's install is read");
+        let none = Options::parse(args(&["--open-graphics", "--no-original"]), false);
+        assert!(!none.use_original, "--no-original wins");
     }
 
     #[test]

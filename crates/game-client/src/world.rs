@@ -138,6 +138,14 @@ impl LevelList {
         }
     }
 
+    /// With our own art instead of the original's when `open_graphics` (`--open-graphics`), its files still read.
+    pub fn drawn_with(self, open_graphics: bool) -> Self {
+        LevelList {
+            original_art: self.original_art && !open_graphics,
+            ..self
+        }
+    }
+
     /// The current level, as a new game (`new_game`): always logs plainly which one happened, so a silent
     /// fallback (an unresolved level file, a bad parse) never masquerades as the real thing (AH: a prior
     /// session lost real time to exactly this - a bare filename arg not found fell back to a generated map
@@ -334,6 +342,8 @@ pub struct WorldPlugin {
     pub level_arg: Option<String>,
     /// false = never read the original game files (`--no-original`).
     pub use_original: bool,
+    /// Draw with our own art even when the original files are read (`--open-graphics`).
+    pub open_graphics: bool,
 }
 
 impl Plugin for WorldPlugin {
@@ -342,7 +352,14 @@ impl Plugin for WorldPlugin {
             LevelList::discover(self.level_arg.as_deref())
         } else {
             LevelList::generated_only()
-        };
+        }
+        .drawn_with(self.open_graphics);
+        let whose = |original| if original { "the original's" } else { "ours" };
+        info!(
+            "levels and texts: {}, graphics: {}",
+            whose(levels.original_files),
+            whose(levels.original_art)
+        );
         let map = levels.load_current();
         let objects = if levels.original_art {
             crate::original_models::OriginalObjects::load(&levels.objects_dir)
@@ -684,6 +701,22 @@ mod tests {
     fn generated_only_lists_nothing() {
         let l = LevelList::generated_only();
         assert!(l.files.is_empty() && !l.original_files && !l.original_art);
+    }
+
+    #[test]
+    fn open_graphics_keeps_the_original_files_but_not_their_art() {
+        let install = LevelList {
+            original_files: true,
+            original_art: true,
+            ..LevelList::default()
+        };
+        let modes = |l: LevelList| (l.original_files, l.original_art);
+        assert_eq!(modes(install.clone().drawn_with(false)), (true, true));
+        assert_eq!(modes(install.drawn_with(true)), (true, false));
+        for open in [false, true] {
+            let none = LevelList::generated_only().drawn_with(open);
+            assert_eq!(modes(none), (false, false), "nothing read: nothing to draw");
+        }
     }
 
     #[test]

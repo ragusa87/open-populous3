@@ -1,6 +1,6 @@
 # Original levels drawn with our own graphics (`--open-graphics`)
 
-**Status (2026-12-28):** step 1 done. Next: step 2.
+**Status (2026-12-28):** steps 1, 2, 4 and 6 done. Next: step 3, by the user with an install; then step 5 and delete this plan.
 
 ## Context
 Our art is only ever seen on generated maps: `--no-original` reads nothing from the install, so no original level
@@ -41,20 +41,19 @@ directories come from `Options::use_original` and are not concerned.
 - [x] 1. Split the flag, no change in behaviour: replace `LevelList::original` by `original_files` and `original_art`
   (art implies files). Renaming it, rather than adding a second one, makes the compiler list every use, so each
   is sorted by the lists above. `LevelList::discover` sets both. Existing tests pass unchanged but for the names.
-- [ ] 2. The flag: `Options::open_graphics` (`main.rs`), passed to `WorldPlugin`, which clears `original_art`. With
+- [x] 2. The flag: `Options::open_graphics` (`main.rs`), passed to `WorldPlugin`, which clears `original_art`. With
   `--no-original` or without an install it does nothing; log a line saying which files and art are used. Tests:
   the three rows of the table, `--no-original` winning over it.
-- [ ] 3. Check on an install, on the user's machine (none in a cloud session): `just shot out.png levl2001.dat
-  --open-graphics`, then a level with vehicles, one with totems and stone heads, one with a vault, and the
+- [ ] 3. Check on an install, by the user on their machine (an agent captures no run reading the original files):
+  `just run levl2001.dat --open-graphics`, then a level with vehicles, one with totems and stone heads, one with a vault, and the
   tutorial. Look for: anything missing or drawn twice, a panic where code expects both art and files, original
   messages in our tiles, the camera and pointer clear of our bottom bar.
-- [ ] 4. Terrain by theme. Our landscapes exist (terrain-textures.md "Our landscapes"), but an original level always gets
-  the meadow. Add a table from the original's number (0-35, `GameMap::theme`) to one of them, written by us.
+- [x] 4. Terrain by theme: `Landscape::of_theme`, from the original's number (0-35, `GameMap::theme`) to one of our
+  landscapes (terrain-textures.md "Our landscapes"). To be judged on real levels in step 3.
 - [ ] 5. File what step 3 shows missing in `docs/todo/art.md`, most visible first. Known before starting: our maps have
   no plants, and vehicles, totems and stone heads are placeholders.
-- [ ] 6. Docs: `--open-graphics` in AGENTS.md "Commands" and `main.rs`'s usage line; the two flags in architecture.md;
-  assets.md's introduction, as its `--no-original` column also describes this mode for everything but texts and
-  sound. Then delete this plan.
+- [x] 6. Docs: AGENTS.md "Commands", `main.rs`'s usage line, architecture.md, assets.md's introduction. Left: delete this
+  plan once steps 3 and 5 are done.
 
 ## Rules that still apply
 - A run with this flag reads the original files: `just pilot`'s `shot` keeps refusing it (`ControlPlugin::original`
