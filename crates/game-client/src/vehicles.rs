@@ -1,6 +1,5 @@
 //! Vehicles (`game_core::vehicle`), a world view (`views::WorldView`) of each: the original boat or airship object
-//! (`catalog::BOAT`, `AIRSHIP`) in its tribe's colours, or with `--no-original` our own stand-in (a hull, a balloon
-//! over a basket). Turned by its heading, tilted by a sinking boat's pitch and a stranded one's roll, lifted to its
+//! (`catalog::BOAT`, `AIRSHIP`) in its tribe's colours, or with `--no-original` our own (`vehicle_kit`). Turned by its heading, tilted by a sinking boat's pitch and a stranded one's roll, lifted to its
 //! altitude (a balloon's hover, a sinking boat's depth), gliding between ticks like the units.
 
 use crate::camera::CurveParamsRes;
@@ -18,14 +17,6 @@ use game_core::map::GameMap;
 use game_core::tribes::{Owner, TribeId};
 use game_core::vehicle::{State, Vehicle, VehicleId, VehicleKind};
 use pop3_format::{WORLD_UNITS_PER_CELL, catalog};
-
-/// Stand-in sizes, cells: the hull (length along the heading, height, width), the balloon's radius and the basket
-/// hanging under it.
-const HULL: Vec3 = Vec3::new(0.32, 0.12, 0.8);
-const BALLOON_RADIUS: f32 = 0.42;
-const BASKET: Vec3 = Vec3::new(0.25, 0.16, 0.25);
-const ROPES: f32 = 0.18;
-const WOOD: Color = Color::srgb(0.45, 0.3, 0.16);
 
 /// Meshes and materials made so far, for each kind and tribe (the original objects are recoloured per tribe).
 #[derive(Resource, Default)]
@@ -161,8 +152,8 @@ pub fn seat_offset(v: &Vehicle, k: usize) -> Vec2 {
 /// Half the width of the box a vehicle is hovered in, cells.
 pub const HALF: f32 = 0.45;
 /// How tall a boat stands and how far a balloon's top is over its basket, cells.
-const BOAT_TOP: f32 = 0.7;
-const BALLOON_TOP: f32 = 1.1;
+pub const BOAT_TOP: f32 = 0.7;
+pub const BALLOON_TOP: f32 = 1.1;
 
 /// The top of a vehicle's model over the ground under it, render units: for its hover box.
 pub fn top(map: &GameMap, v: &Vehicle, height_scale: f32) -> f32 {
@@ -190,7 +181,7 @@ pub fn hull_rotation(v: &Vehicle) -> Quat {
 }
 
 impl VehicleLook {
-    /// The parts of a `kind` of `owner`: the original object when there is one, else our stand-in.
+    /// The parts of a `kind` of `owner`: the original object when there is one, else ours (`vehicle_kit`).
     fn parts(
         &mut self,
         kind: VehicleKind,
@@ -230,58 +221,20 @@ impl VehicleLook {
                 material,
                 Transform::IDENTITY,
             )],
-            None => stand_in(kind, owner, assets),
+            None => vec![(
+                assets.meshes.add(crate::vehicle_kit::mesh(
+                    kind,
+                    crate::sites::tribe_color(owner),
+                )),
+                assets.materials.add(StandardMaterial {
+                    perceptual_roughness: 0.9,
+                    ..default()
+                }),
+                Transform::IDENTITY,
+            )],
         };
         self.parts.push(((kind, owner), parts.clone()));
         parts
-    }
-}
-
-/// Our own look: a hull in the tribe's colour, or a balloon in the tribe's colour over a wooden basket.
-fn stand_in(
-    kind: VehicleKind,
-    owner: Owner,
-    assets: &mut Assets3d,
-) -> Vec<(Handle<Mesh>, Handle<StandardMaterial>, Transform)> {
-    let colour = assets.materials.add(StandardMaterial {
-        base_color: crate::sites::tribe_color(owner),
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-    let wood = assets.materials.add(StandardMaterial {
-        base_color: WOOD,
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    match kind {
-        VehicleKind::Boat => vec![
-            (
-                assets.meshes.add(Cuboid::from_size(HULL)),
-                wood,
-                Transform::from_xyz(0.0, HULL.y / 2.0, 0.0),
-            ),
-            (
-                assets.meshes.add(Cuboid::from_size(Vec3::new(
-                    HULL.x * 1.05,
-                    HULL.y * 0.3,
-                    HULL.z * 0.9,
-                ))),
-                colour,
-                Transform::from_xyz(0.0, HULL.y, 0.0),
-            ),
-        ],
-        VehicleKind::Balloon => vec![
-            (
-                assets.meshes.add(Cuboid::from_size(BASKET)),
-                wood,
-                Transform::from_xyz(0.0, BASKET.y / 2.0, 0.0),
-            ),
-            (
-                assets.meshes.add(Sphere::new(BALLOON_RADIUS)),
-                colour,
-                Transform::from_xyz(0.0, BASKET.y + ROPES + BALLOON_RADIUS, 0.0),
-            ),
-        ],
     }
 }
 
