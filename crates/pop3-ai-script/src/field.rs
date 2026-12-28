@@ -72,10 +72,20 @@ impl Field {
             other => Err(FieldError::UnknownType(other)),
         }
     }
+
+    /// The pair `decode` reads.
+    pub fn encode(self) -> RawField {
+        let (ty, value) = match self {
+            Field::Const(n) => (0, n),
+            Field::UserVar(v) => (1, v.0 as i32),
+            Field::Internal(v) => (2, v.0 as i32),
+        };
+        RawField { ty, value }
+    }
 }
 
 /// `(index, name)`, sorted by index, from the spec's "Internal variables" table.
-const INTERNAL_VAR_NAMES: &[(u16, &str)] = &[
+pub(crate) const INTERNAL_VAR_NAMES: &[(u16, &str)] = &[
     (0, "INT_GAME_TURN"),
     (1, "INT_MY_NUM_PEOPLE"),
     (2, "INT_BLUE_PEOPLE"),

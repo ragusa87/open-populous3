@@ -90,6 +90,21 @@ impl RawScript {
             user_vars,
         })
     }
+
+    /// The file `parse` reads; the runtime pointers are 0.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(DAT_SIZE);
+        self.code.iter().for_each(|w| out.extend(w.to_le_bytes()));
+        for f in &self.fields {
+            out.extend(f.ty.to_le_bytes());
+            out.extend(f.value.to_le_bytes());
+        }
+        self.user_vars
+            .iter()
+            .for_each(|v| out.extend(v.to_le_bytes()));
+        out.resize(DAT_SIZE, 0);
+        out
+    }
 }
 
 #[cfg(test)]

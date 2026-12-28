@@ -89,6 +89,43 @@ impl ComputerPlayerAttrs {
             spare2: u32_at(SPARE2_OFFSET),
         })
     }
+
+    /// A tribe called `name` that starts with these spells and buildings (masks by model) and everything else at 0.
+    pub fn named(name: &str, starting_spells: u32, starting_buildings: u32) -> Self {
+        ComputerPlayerAttrs {
+            attributes: [0; ATTRIBUTE_COUNT],
+            name: name.into(),
+            starting_spells,
+            starting_buildings,
+            charges: [0; CHARGE_COUNT],
+            vehicles: 0,
+            training_mana_off: 0,
+            flags: 0,
+            spare1: 0,
+            spare2: 0,
+        }
+    }
+
+    /// The file `parse` reads; a name too long is cut.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut d = vec![0u8; DAT_SIZE];
+        let mut put = |at: usize, bytes: &[u8]| d[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0, &self.attributes);
+        let name = self.name.as_bytes();
+        put(NAME_OFFSET, &name[..name.len().min(NAME_LEN - 1)]);
+        put(STARTING_SPELLS_OFFSET, &self.starting_spells.to_le_bytes());
+        put(
+            STARTING_BUILDINGS_OFFSET,
+            &self.starting_buildings.to_le_bytes(),
+        );
+        put(CHARGES_OFFSET, &self.charges);
+        put(VEHICLES_OFFSET, &self.vehicles.to_le_bytes());
+        put(TRAINING_MANA_OFF_OFFSET, &[self.training_mana_off]);
+        put(FLAGS_OFFSET, &[self.flags]);
+        put(SPARE1_OFFSET, &self.spare1.to_le_bytes());
+        put(SPARE2_OFFSET, &self.spare2.to_le_bytes());
+        d
+    }
 }
 
 #[cfg(test)]
@@ -121,6 +158,19 @@ mod tests {
         assert_eq!((attrs.training_mana_off, attrs.flags), (1, 2));
         assert_eq!(attrs.spare1, 10);
         assert_eq!(attrs.spare2, 0);
+    }
+
+    #[test]
+    fn reads_back_what_it_writes() {
+        let mut attrs = ComputerPlayerAttrs::named("Red village", 0x20404, 146);
+        attrs.attributes[32] = 7;
+        attrs.charges[2] = 3;
+        attrs.vehicles = 30;
+        (attrs.training_mana_off, attrs.flags) = (1, 2);
+        (attrs.spare1, attrs.spare2) = (10, 11);
+        let bytes = attrs.to_bytes();
+        assert_eq!(bytes.len(), DAT_SIZE);
+        assert_eq!(ComputerPlayerAttrs::parse(&bytes).unwrap(), attrs);
     }
 
     #[test]
