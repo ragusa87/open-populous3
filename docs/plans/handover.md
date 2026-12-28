@@ -13,8 +13,8 @@ What the last session left open. Delete this page once it is all taken over.
 - A guess to judge there: which landscape each theme gets (`Landscape::of_theme`, one `match`).
 
 ## 2. Light and sky: needs the user's look
-[light-and-sky.md](light-and-sky.md): the code is done. Left: the user's look with an install, `just profile` before and
-after (not run), then delete the plan and its row.
+[light-and-sky.md](light-and-sky.md): the code is done. Profiled before and after, no cost seen on the CPU (docs/specs/performance.md). Left: the
+user's look with an install, then delete the plan and its row.
 
 ## 3. Next plans, all ready, none started
 In this order unless the user says otherwise, each at its step 1:

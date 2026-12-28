@@ -114,6 +114,11 @@ The search on gentle ground is left out when the regions say it would fail: leve
 A computer shaman whose post is out of reach (`ai_station.rs`) flooded the map for each of its 9 cells every 256 turns:
 74 ms a time on level 24. It and `NAV_CHECK` ask `path::Regions` now; no turn there is over 12 ms.
 
+## The new light and sky (2026-12-28)
+`just profile` of the same generated map (`GAME_SEED=7 LANDSCAPE=meadow`), before and after the light and sky work, one run
+each on a software GPU, so only the CPU side counts and small differences are noise: the main app 27.0 -> 26.1 ms a frame, the
+render schedule's CPU part no slower. What the sky adds: its material's specialization check 0.28 ms and `sky::respawn_sky`
+0.07 ms a frame. The GPU cost is not measured (needs a real one).
+
 ## Known costly patterns (open)
 - The 129 x 129 terrain mesh is rebuilt on every camera move (`world::rebuild_terrain`).
-- Every unit view carries 7 marker slots and a health bar, hidden most of the time.

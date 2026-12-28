@@ -2,7 +2,8 @@
 
 **Status (2026-12-27):** Part A done but for the user's look with an install (step 6). Part B: steps 1 to 3 done, with
 the drift on real time and the hovered model flat grey, both as the original (the user's choices). Step 4 rendered
-(`TURN=30 just video`). Left: the user's look at both parts, with an install too; then delete this plan.
+(`TURN=30 just video`). Profiled before and after: no cost seen on the CPU
+(performance.md "The new light and sky"). Left: the user's look at both parts, with an install too; then delete this plan.
 
 ## Context
 - 3D objects are lit by a Bevy sun plus a weak ambient (`camera.rs`, a `DirectionalLight` and `GlobalAmbientLight`): the
