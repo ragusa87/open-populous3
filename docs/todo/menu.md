@@ -24,8 +24,6 @@ undone.
   made from; where the sun, planets and level strip are; how they move, turn and are lit; the camera; hover and click.
 - [ ] [spec] Star map, the rest: what is told of the chosen planet (text numbers), its sounds and music, what plays
   between choosing a level and its start, and on coming back from one.
-- [ ] Credits page, wrong licence: `pages::CREDITS` (`menu/pages.rs`) gives the spell icons as CC0, but the panel's spell and
-  building icons are LGPL-2.1 (`assets/CREDITS.md`, `icons/`). Check its other lines against that file too.
 - [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
   roll as the end of the campaign (after level 25) is not done.
 - [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,
