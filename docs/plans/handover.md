@@ -4,7 +4,7 @@ What the last session left open. Delete this page once it is all taken over.
 
 ## 1. Original levels with our graphics: needs an install, and the user
 [open-graphics.md](open-graphics.md): the code is done (steps 1, 2, 4, 6), step 3 is not.
-- **The user**, on their machine: `just run levl2001.dat --open-graphics`, then a level with vehicles, one with totems and
+- **The user**, on their machine: `POP3_START=game just run levl2001.dat --open-graphics`, then a level with vehicles, one with totems and
   stone heads, one with a vault, and the tutorial. What to look for is in step 3. An agent does not shoot, record or
   pilot a run that reads the original files.
 - Then a session files what is missing in `docs/todo/art.md` (step 5) and deletes the plan and its row.

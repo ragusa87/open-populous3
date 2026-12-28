@@ -45,7 +45,7 @@ directories come from `Options::use_original` and are not concerned.
   `--no-original` or without an install it does nothing; log a line saying which files and art are used. Tests:
   the three rows of the table, `--no-original` winning over it.
 - [ ] 3. Check on an install, by the user on their machine (an agent captures no run reading the original files):
-  `just run levl2001.dat --open-graphics`, then a level with vehicles, one with totems and stone heads, one with a vault, and the
+  `POP3_START=game just run levl2001.dat --open-graphics`, then a level with vehicles, one with totems and stone heads, one with a vault, and the
   tutorial. Look for: anything missing or drawn twice, a panic where code expects both art and files, original
   messages in our tiles, the camera and pointer clear of our bottom bar.
 - [x] 4. Terrain by theme: `Landscape::of_theme`, from the original's number (0-35, `GameMap::theme`) to one of our
