@@ -1,4 +1,4 @@
-//! Flat-shaded solids our own models are put together from (`totem_kit`, `vehicle_kit`): boxes and columns with their
+//! Flat-shaded solids our own models are put together from (`totem_kit`, `vehicle_kit`, `angel_kit`): boxes and columns with their
 //! colours in the vertices, so that a whole model is one mesh with one plain material.
 
 use bevy::prelude::*;

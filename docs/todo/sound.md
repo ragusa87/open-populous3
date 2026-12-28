@@ -17,8 +17,6 @@ against our code on 2026-12-28:
 - [ ] `0x2C` as lava bubbles (effect 0x40, "lava gloop") over the sea: no such bubbles drawn yet (hfx 1280-1287).
 - [ ] [spec] `0x9F` of "a burnt-out ground fire (scenery 11/12)" every 32 turns: which object that is and when it goes under.
 - [ ] `0xE1`: its advisor message (text 603) with it.
-- [ ] The angel's roar puffs smoke from its mouth each turn (`Angel::roar`, `angel_of_death::Mouth`; rev/angel-of-death.md
-  "Visuals").
 - [ ] Human check with an install: the sounds wired on 2026-12-28 (sound.md "Playback in the client": battle cries, crowds,
   chant, wood, discovery, refused move, site, pages, planet view, the angel's roar and wings).
 

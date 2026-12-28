@@ -114,6 +114,22 @@ pub const DAMAGE: Puffs = Puffs {
     angle: (0.0, 2.4),
 };
 
+/// One puff of smoke out of a roaring angel's mouth (`angel_of_death::breathe`), left where it came out: rising a
+/// little, growing and fading.
+pub const ROAR: Puffs = Puffs {
+    count: 1,
+    life: 1.2,
+    emit: Emit::Burst,
+    spread: (0.0, 0.1),
+    spread_curve: Curve::EaseOut,
+    rise: (0.0, 0.5),
+    size: (0.12, 0.45),
+    opacity: (0.7, 0.0),
+    curve: Curve::EaseOut,
+    shrink: 0.0,
+    angle: (0.0, 0.0),
+};
+
 impl Puffs {
     /// How far through its life (0 to 1) puff `k` is `secs` after the puffs started; None when it is
     /// not out.

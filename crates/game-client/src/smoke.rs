@@ -20,7 +20,7 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 const GAP: f32 = 0.12;
 /// Height (cells) the puffs come out at: about a hut's roof.
 const ORIGIN: f32 = 0.5;
-const COLOUR: Color = Color::srgba(0.22, 0.2, 0.19, 0.75);
+pub const COLOUR: Color = Color::srgba(0.22, 0.2, 0.19, 0.75);
 
 /// Seconds into its own puff of puff `k`, `secs` after the smoke started.
 pub fn puff_secs(secs: f32, k: usize) -> f32 {
@@ -28,7 +28,7 @@ pub fn puff_secs(secs: f32, k: usize) -> f32 {
 }
 
 #[derive(Resource)]
-pub struct SmokeBall(Handle<Mesh>);
+pub struct SmokeBall(pub Handle<Mesh>);
 
 /// One smoke's view: its puffs.
 #[derive(Component)]

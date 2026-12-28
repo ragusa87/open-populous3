@@ -80,8 +80,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   measured; whether it interpolates positions between turns (ours glides). (The climb-out freeze on key frame 112
   belongs to the statue angel, item above.)
 - [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics" and "Angel of Death: end, kills, rivals,
-  buildings and flight constants"): its roar (sound, smoke from the mouth); its shadow growing and 2 smoke puffs a turn as
-  it appears, the shadow shattering as it goes in its blast; spinning 16 turns when a whirlwind hits it; a panicked
+  buildings and flight constants"): its shadow growing as it appears, the shadow shattering as it goes in its blast; spinning 16 turns when a whirlwind hits it; a panicked
   vehicle driver setting its vehicle off towards its last destination (a balloon near it unloading the driver).
 - [ ] Angel of Death's victim drawn at the mesh's mouth point 46 world units lower, never under the ground
   (rev/angel-of-death.md state 40), not `units::HANG` (ours, 0.25 cells at the units' scale); check it with

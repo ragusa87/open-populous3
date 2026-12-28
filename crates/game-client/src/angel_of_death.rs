@@ -9,7 +9,7 @@
 //! then switches (`Wings`). Turned by its heading and tilted by the simulation's own pitch and bank, lifted to its
 //! flight height, glided between ticks (`Track`, `[ours]`: whether the original interpolates is not traced). The
 //! loop runs at 12 frames a second of game time (`[ours]`: the original's draw rate is not measured). With
-//! `--no-original`, a stand-in: a body and two wings flapping with the same loop, swept back while gliding.
+//! `--no-original`, our own (`angel_kit`): a body and two wings flapping with the same loop, swept back while gliding.
 
 use crate::audio::{PlaySound, SoundCue};
 use crate::camera::CurveParamsRes;
@@ -40,12 +40,11 @@ const GLIDING_END: u8 = 0;
 const BEATING_END: u8 = 5;
 /// Drawn frames a transition step's one-shot takes to land.
 const ONE_SHOT_STEPS: u32 = 2;
-/// Stand-in body (cells): wingspan of one wing, body length, thickness; flap and sweep amplitudes (radians).
-const WING: f32 = 0.6;
-const LENGTH: f32 = 0.55;
-const DEPTH: f32 = 0.1;
+/// Our own angel's (`angel_kit`) flap and sweep amplitudes (radians), and its wings' hinges: aside of its middle and over
+/// it, and ahead of it, cells.
 const FLAP: f32 = 0.6;
 const SWEEP: f32 = 0.7;
+const HINGE: Vec3 = Vec3::new(0.09, 0.05, -0.06);
 
 const DEFAULT_THEME: u8 = 0;
 
@@ -342,7 +341,8 @@ impl AngelLook {
         self.morphs.as_ref()?.as_ref()?.for_base(pose.base())
     }
 
-    /// The material of `owner`: the theme's atlas (tribe colour baked into the mesh's own UVs) or a flat tint.
+    /// The material of `owner`: the theme's atlas (tribe colour baked into the mesh's own UVs), or plain, the colours
+    /// in the mesh's vertices (`angel_kit`).
     fn material(
         &mut self,
         owner: Owner,
@@ -359,9 +359,7 @@ impl AngelLook {
                 ..default()
             },
             None => StandardMaterial {
-                base_color: crate::sites::tribe_color(owner),
-                perceptual_roughness: 0.8,
-                cull_mode: None,
+                perceptual_roughness: 0.9,
                 ..default()
             },
         });
@@ -507,7 +505,7 @@ impl WorldView for AngelOfDeathView {
             Wings::new(0.0),
             Mouth {
                 of: u.id,
-                at: pose.transform_point(Vec3::new(0.0, 0.0, -LENGTH / 2.0)),
+                at: pose.transform_point(Vec3::NEG_Z * crate::angel_kit::MOUTH),
             },
             crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
             crate::hover::Hoverable::default(),
@@ -525,27 +523,19 @@ impl WorldView for AngelOfDeathView {
                     });
                 }
                 None => {
-                    let (body, wing) = (
-                        assets.meshes.add(Cuboid::new(WING * 0.4, DEPTH, LENGTH)),
-                        assets
-                            .meshes
-                            .add(Cuboid::new(WING, DEPTH * 0.5, LENGTH * 0.6)),
-                    );
+                    let tribe = crate::sites::tribe_color(u.owner);
+                    let body = assets.meshes.add(crate::angel_kit::body(tribe));
                     h.with_children(|h| {
                         h.spawn((Mesh3d(body), MeshMaterial3d(material.clone())));
                         for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+                            let wing = assets.meshes.add(crate::angel_kit::wing(tribe, side));
                             wings[k] = h
                                 .spawn((
-                                    Transform::from_xyz(side * WING * 0.2, 0.0, 0.0),
+                                    Mesh3d(wing),
+                                    MeshMaterial3d(material.clone()),
+                                    Transform::from_translation(HINGE * Vec3::new(side, 1.0, 1.0)),
                                     Visibility::Inherited,
                                 ))
-                                .with_children(|p| {
-                                    p.spawn((
-                                        Mesh3d(wing.clone()),
-                                        MeshMaterial3d(material.clone()),
-                                        Transform::from_xyz(side * WING * 0.5, 0.0, 0.0),
-                                    ));
-                                })
                                 .id();
                         }
                     });
@@ -585,7 +575,7 @@ impl WorldView for AngelOfDeathView {
         g.at = at;
         let clock = self.clock(now);
         wings.advance(Pose::of(&u.action), clock);
-        let mut tip = Vec3::new(0.0, 0.0, -LENGTH / 2.0);
+        let mut tip = Vec3::NEG_Z * crate::angel_kit::MOUTH;
         if let Body::Original { mesh, tribe } = &self.body {
             let frame = look.morph(wings.drawn).and_then(|m| wings.shown(m, clock));
             if let Some(obj) = objects
@@ -620,6 +610,110 @@ impl WorldView for AngelOfDeathView {
     }
 }
 
+/// A puff of smoke (`effects::ROAR`) breathed out at `born` in `game`.
+#[derive(Component)]
+struct Breath {
+    born: Tick,
+    game: u32,
+    puff: Entity,
+}
+
+/// How far from an appearing angel its puffs come out, cells, and how many a turn (rev/angel-of-death.md "Angel of Death:
+/// end, kills, rivals, buildings and flight constants", spawn).
+const APPEAR_REACH: f32 = 640.0 / WORLD_UNITS_PER_CELL as f32;
+const APPEAR_PUFFS: u32 = 2;
+
+/// Where the angel `u` gives off a puff of smoke this turn (`now`): offset over the ground (cells) and place in its
+/// view, its `mouth` a turn it roars, `APPEAR_PUFFS` random spots about it a turn it appears.
+fn puffs_out(u: &Unit, mouth: Vec3, now: Tick) -> Vec<(Vec2, Vec3)> {
+    let Some(a) = u.angel else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if a.roar > 0 {
+        out.push((Vec2::ZERO, mouth));
+    }
+    if matches!(a.phase, game_core::angel_of_death::Phase::Appear { .. }) {
+        let draw = |k: u32| {
+            crate::sim_time::seed(u.id.raw() ^ now.to_wire().wrapping_mul(8).wrapping_add(k)) * 2.0
+                - 1.0
+        };
+        out.extend((0..APPEAR_PUFFS).map(|k| {
+            let spot = Vec2::new(draw(2 * k), draw(2 * k + 1)) * APPEAR_REACH;
+            (spot, Vec3::Y * mouth.y)
+        }));
+    }
+    out
+}
+
+/// The smoke of the angels each turn (`puffs_out`), left behind as they fly on; each puff is posed from its own turn, then
+/// gone.
+#[allow(clippy::too_many_arguments)]
+fn breathe(
+    mut commands: Commands,
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    clock: Res<crate::units::SimClock>,
+    ball: Res<crate::smoke::SmokeBall>,
+    angels: Query<(&Mouth, &Grounded, &crate::object_scale::Scaled)>,
+    breaths: Query<(Entity, &Breath)>,
+    mut puffs: Query<&mut crate::effects::Puff>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut last: Local<Option<Tick>>,
+) {
+    for (e, b) in &breaths {
+        let secs = now.secs_since(b.born);
+        if b.game != clock.game || secs > crate::effects::ROAR.life {
+            commands.entity(e).despawn();
+        } else if let Ok(mut puff) = puffs.get_mut(b.puff) {
+            (puff.secs, puff.on) = (secs, true);
+        }
+    }
+    if last.replace(map.0.now) == Some(map.0.now) {
+        return;
+    }
+    for (mouth, grounded, scaled) in &angels {
+        let out = map
+            .0
+            .unit(mouth.of)
+            .map(|u| puffs_out(u, mouth.at, map.0.now));
+        for (offset, origin) in out.into_iter().flatten() {
+            let puff = commands
+                .spawn((
+                    crate::effects::Puff::new(crate::effects::ROAR, 0, origin),
+                    Mesh3d(ball.0.clone()),
+                    MeshMaterial3d(mats.add(StandardMaterial {
+                        base_color: crate::smoke::COLOUR,
+                        alpha_mode: AlphaMode::Blend,
+                        unlit: true,
+                        ..default()
+                    })),
+                    bevy::light::NotShadowCaster,
+                    crate::hover::NoOutline,
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
+            commands
+                .spawn((
+                    Breath {
+                        born: map.0.now,
+                        game: clock.game,
+                        puff,
+                    },
+                    Grounded {
+                        at: grounded.at + offset,
+                        half: 0.0,
+                    },
+                    *scaled,
+                    Transform::default(),
+                    Visibility::Visible,
+                ))
+                .add_child(puff);
+        }
+    }
+}
+
 /// Its wings heard as each loop begins, in either pose (sound.md "Sound id table", 0xDB).
 fn flap_sounds(
     angels: Query<(Entity, &Wings, &Grounded)>,
@@ -645,6 +739,7 @@ impl Plugin for AngelOfDeathPlugin {
             (
                 sync_views::<AngelOfDeathView>.after(crate::units::run_ticks),
                 flap_sounds.in_set(crate::menu::Gameplay),
+                breathe.after(sync_views::<AngelOfDeathView>),
             ),
         );
     }
@@ -683,6 +778,34 @@ mod tests {
             keys: (101..=106).collect(),
             steps: vec![1; 6],
         }
+    }
+
+    #[test]
+    fn it_smokes_from_the_mouth_as_it_roars_and_round_it_as_it_appears() {
+        let mut map = GameMap::sandbox_units();
+        let id = map
+            .spawn(TribeId::Red, UnitKind::AngelOfDeath, (64 * 512, 64 * 512))
+            .id;
+        let mouth = Vec3::new(0.0, 2.0, -0.5);
+        let mut u = map.unit(id).unwrap().clone();
+        u.angel = Some(game_core::angel_of_death::Angel::new(
+            0,
+            game_core::balance::Turns::new(100),
+        ));
+        let state = u.angel.as_mut().unwrap();
+        (state.phase, state.roar) = (game_core::angel_of_death::Phase::Hunt, 0);
+        assert!(puffs_out(&u, mouth, map.now).is_empty(), "just hunting");
+        u.angel.as_mut().unwrap().roar = 1;
+        assert_eq!(puffs_out(&u, mouth, map.now), [(Vec2::ZERO, mouth)]);
+        let state = u.angel.as_mut().unwrap();
+        (state.roar, state.phase) = (0, game_core::angel_of_death::Phase::Appear { left: 3 });
+        let out = puffs_out(&u, mouth, map.now);
+        assert_eq!(out.len(), 2);
+        assert!(
+            out.iter()
+                .all(|(o, _)| o.abs().max_element() <= APPEAR_REACH)
+        );
+        assert_ne!(out[0], out[1]);
     }
 
     #[test]

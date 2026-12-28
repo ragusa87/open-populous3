@@ -9,6 +9,7 @@
 //! `--control` (dev mode only) listens for a pilot script on a local TCP address, `127.0.0.1:7777` by default
 //! (`control.rs`, `tools/pilot.py`).
 
+mod angel_kit;
 mod angel_meteor;
 mod angel_of_death;
 mod armageddon;
