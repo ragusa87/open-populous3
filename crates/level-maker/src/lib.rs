@@ -10,6 +10,8 @@ use game_core::building::BuildingKind;
 use game_core::landscape::Landscape;
 use game_core::spell_book::SpellKind;
 use game_core::unit::UnitKind;
+use pop3_ai_script::source::compile;
+use pop3_ai_script::{ComputerPlayerAttrs, RawScript};
 use pop3_format::level::{KIND_BUILDING, KIND_PERSON, KIND_SCENERY};
 use pop3_format::write::NEUTRAL;
 use pop3_format::{Level, LevelHeader, LevelVersion, Thing};
@@ -20,7 +22,7 @@ pub type Cell = (u8, u8);
 pub const BLUE: u8 = 0;
 pub const RED: u8 = 1;
 
-/// A level's files but its texts and scripts.
+/// A level's files but its texts.
 #[derive(Clone, Debug)]
 pub struct Made {
     /// `NNNN` in its files' names, from 3000 on: any number does, those of the original's levels only mislead.
@@ -28,17 +30,49 @@ pub struct Made {
     pub level: Level,
     pub header: LevelHeader,
     pub version: LevelVersion,
+    /// Its computer tribes' (`Made::script`).
+    pub scripts: Vec<Script>,
+}
+
+/// A tribe's `cpscrNNN.dat` and `cpatrNNN.dat`.
+#[derive(Clone, Debug)]
+pub struct Script {
+    pub number: u8,
+    pub script: RawScript,
+    pub attrs: ComputerPlayerAttrs,
 }
 
 impl Made {
     /// Its files' names and contents.
-    pub fn files(&self) -> [(String, Vec<u8>); 3] {
+    pub fn files(&self) -> Vec<(String, Vec<u8>)> {
         let name = |ext: &str| format!("levl{:04}.{ext}", self.number);
-        [
+        let mut files = vec![
             (name("dat"), self.level.to_bytes()),
             (name("hdr"), self.header.to_bytes()),
             (name("ver"), self.version.to_bytes()),
-        ]
+        ];
+        for s in &self.scripts {
+            files.push((format!("cpscr{:03}.dat", s.number), s.script.to_bytes()));
+            files.push((format!("cpatr{:03}.dat", s.number), s.attrs.to_bytes()));
+        }
+        files
+    }
+
+    /// `owner` run by the script `source` (docs/specs/ai-scripts.md "Source language"; keep it in a file beside the
+    /// level's code, `include_str!`), knowing these spells and buildings from the start. The scripts are numbered from 10
+    /// by tribe: 0 is none.
+    pub fn script(&mut self, owner: u8, source: &str, known: &[SpellKind], built: &[BuildingKind]) {
+        let mask = |models: Vec<u8>| models.iter().fold(0u32, |m, &b| m | 1 << b);
+        let number = 10 + owner;
+        let script = compile(source).unwrap_or_else(|e| panic!("tribe {owner}'s script: {e}"));
+        let name = format!("Script {number:03}");
+        let attrs = ComputerPlayerAttrs::named(&name, mask(spells(known)), mask(buildings(built)));
+        self.header.ai_scripts[owner as usize] = number;
+        self.scripts.push(Script {
+            number,
+            script,
+            attrs,
+        });
     }
 
     pub fn person(&mut self, owner: u8, kind: UnitKind, cell: Cell) {
@@ -153,6 +187,37 @@ mod tests {
             assert!(map.outcome.is_none(), "{name}: over by itself");
             assert!(map.units.len() >= people * 3 / 4, "{name}: people lost");
         }
+    }
+
+    #[test]
+    fn a_tribe_s_script_runs_in_the_game() {
+        let mut made = two_shores::make();
+        made.script(
+            RED,
+            "{ IF (INT_GAME_TURN == 0) { DO STATE_DEFEND ON } ELSE {
+                 EVERY 16 { IF ($told == 0) { DO CREATE_MSG_OBJECTIVE 1 SET $told 1 } ENDIF }
+               } ENDIF } SCRIPT_END",
+            &[SpellKind::Blast],
+            &[BuildingKind::Hut { size: 1 }],
+        );
+        assert_eq!(made.header.ai_scripts, [0, 11, 0, 0]);
+        let dir = std::env::temp_dir().join(format!("pop3-script-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = made.files();
+        assert_eq!(
+            (&*files[3].0, &*files[4].0),
+            ("cpscr011.dat", "cpatr011.dat")
+        );
+        for (name, bytes) in &files {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        let map = GameMap::load_custom(&dir.join(&files[0].0));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let mut map = map.unwrap().seeded(7);
+        for _ in 0..40 {
+            map.tick();
+        }
+        assert_eq!(map.messages.list().len(), 1, "told once");
     }
 
     #[test]

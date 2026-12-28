@@ -51,6 +51,7 @@ pub fn make() -> Made {
         level: land.into_level(),
         header,
         version: LevelVersion::by("Open Populous", "Dec 28 2026"),
+        scripts: Vec::new(),
     };
 
     made.person(BLUE, UnitKind::Shaman, HOME);

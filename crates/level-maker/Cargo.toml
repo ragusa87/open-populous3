@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 game-core = { path = "../game-core" }
+pop3-ai-script = { path = "../pop3-ai-script" }
 pop3-format = { path = "../pop3-format" }
