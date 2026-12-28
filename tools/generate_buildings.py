@@ -252,14 +252,16 @@ def make(name):
         r = 1.0 if name == "vault" else .73
         for i in range(4):
             m.box((0,.12+i*.21,.06),(2*r-i*.27,.24,2*r-i*.27),"Stone")
-        m.round((0,.96,.06),.3,.05,.56,"Linen",4)
         if name == "reconversion":
+            m.round((0,.87,.06),.3,.05,.56,"Linen",4)
             for x in (-.55,.55):
                 b.post((x,.2,0),(x,1.45,0),.12)
             b.post((-.6,1.45,0),(.6,1.45,0),.14)
         else:
             m.box((0,.36,-.92),(.38,.48,.05),"Dark")
             m.box((0,.64,-.92),(.48,.09,.07),"Tribe")
+            # The plinth the game folds four petals over (`vault.rs`).
+            m.box((0,.915,.06),(.54,.09,.54),"Linen")
     elif name == "prison":
         m.box((.06,.09,.06),(2,.18,2),"Stone")
         for x in (-.8,.8):

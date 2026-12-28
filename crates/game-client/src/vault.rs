@@ -1,7 +1,8 @@
 //! Pyramids of knowledge on screen (docs/specs/worship.md): the door and the top follow the vault's
 //! phase (`Vault::door_and_top`). With the original files, the three frames of the pyramid (one mesh,
 //! moved points) are blended point by point: the door from closed (192) to open (191), the top from
-//! open (192) to folded (193). The generated pyramid slides a door slab up its doorway.
+//! open (192) to folded (193). Our own pyramid slides a door slab up its
+//! doorway and folds four stone petals over its top.
 
 use crate::flame;
 use crate::game_frame::GamePos;
@@ -99,13 +100,51 @@ pub fn slab_at(door: u16) -> Vec3 {
     Vec3::from(GamePos(SLAB_AT)) + Vec3::Y * SLAB_RISE * door as f32 / FULL as f32
 }
 
+/// One of our own pyramid's four petals, `side` quarter turns round, for this building.
+#[derive(Component)]
+pub struct VaultPetal {
+    pub building: BuildingId,
+    pub side: u8,
+}
+
+/// Our petals (cells, building frame in the game's frame): the middle of the plinth's top they stand on, how far from it
+/// each is hinged (half its foot), how long and thick it is, and how far it leans out open (degrees).
+const PETALS_AT: Vec3 = Vec3::new(0.0, 0.96, 0.06);
+const PETAL_HALF: f32 = 0.25;
+const PETAL_LONG: f32 = 0.6;
+const PETAL_THICK: f32 = 0.05;
+const PETAL_OPEN: f32 = 38.0;
+
+/// A petal standing up, its foot at the origin.
+pub fn petal_mesh() -> Mesh {
+    let shape = Triangle2d::new(
+        Vec2::new(-PETAL_HALF, 0.0),
+        Vec2::new(PETAL_HALF, 0.0),
+        Vec2::new(0.0, PETAL_LONG),
+    );
+    Extrusion::new(shape, PETAL_THICK).into()
+}
+
+/// Where petal `side` stands with the top `top` open (thousandths): folded, the four tips meet over the middle.
+pub fn petal_at(side: u8, top: u16) -> Transform {
+    let folded = -(PETAL_HALF / PETAL_LONG).asin();
+    let open = PETAL_OPEN.to_radians();
+    let lean = folded + (open - folded) * top as f32 / FULL as f32;
+    let round = Quat::from_rotation_y(side as f32 * std::f32::consts::FRAC_PI_2);
+    Transform {
+        translation: Vec3::from(GamePos(PETALS_AT)) + round * (Vec3::Z * PETAL_HALF),
+        rotation: round * Quat::from_rotation_x(lean),
+        scale: Vec3::ONE,
+    }
+}
+
 pub struct VaultPlugin;
 
 impl Plugin for VaultPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (pose_models, slide_slabs).after(crate::buildings::RespawnBuildings),
+            (pose_models, slide_slabs, fold_petals).after(crate::buildings::RespawnBuildings),
         );
     }
 }
@@ -161,9 +200,31 @@ fn slide_slabs(map: Res<CurrentMap>, mut slabs: Query<(&VaultSlab, &mut Transfor
     }
 }
 
+fn fold_petals(map: Res<CurrentMap>, mut petals: Query<(&VaultPetal, &mut Transform)>) {
+    for (petal, mut t) in &mut petals {
+        let vault = map.0.building(petal.building).and_then(|b| b.vault);
+        if let Some((_, top)) = vault.map(|v| v.door_and_top()) {
+            t.set_if_neq(petal_at(petal.side, top));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_petals_meet_over_the_middle_folded_and_lean_out_open() {
+        let middle = Vec3::from(GamePos(PETALS_AT));
+        let tip = |side, top| petal_at(side, top) * (Vec3::Y * PETAL_LONG) - middle;
+        for side in 0..4 {
+            let folded = tip(side, 0);
+            assert!(folded.with_y(0.0).length() < 1e-5, "{side}: {folded}");
+            assert!(folded.y > 0.5);
+            assert!(tip(side, FULL).with_y(0.0).length() > PETAL_HALF + 0.3);
+        }
+        assert!(tip(0, FULL).distance(tip(2, FULL)) > 1.0, "opposite ways");
+    }
 
     fn frame(door_y: i16, top_x: i16, noise: i16) -> Object {
         Object {

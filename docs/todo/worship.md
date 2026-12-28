@@ -13,8 +13,6 @@ undone.
 
 ## Pyramids and rewards
 - [ ] Reward icon over a vault: the dynamic ground light under the glow ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
-- [ ] Generated pyramid: fold its capstone like the original's top (a separate mesh in
-  `tools/generate_buildings.py`).
 - [ ] HUD: show the gauge and who is praying over the totem/pyramid in the world (the tooltip has the bar).
 - [ ] Discovery cinematic leftovers: stop sound 0xCE 24 frames into the flight to the panel (needs a stoppable
   one-shot); the burst's trails (sprites 318-321, bank not identified) and its heading (ours towards the middle of

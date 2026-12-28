@@ -54,7 +54,7 @@ const SHAKE: f32 = 0.012;
 const BLOW: f32 = 0.7;
 /// Ten blows: the shake's loop in whole ticks (`SimNow::secs_in`).
 const BLOWS_LOOP: Ticks = Ticks::secs(7);
-/// Colour of the generated pyramid's door slab.
+/// Colour of the generated pyramid's door slab and petals.
 const SLAB_STONE: Color = Color::srgb(0.42, 0.4, 0.36);
 /// Height of the white mark of a blueprint above the ground (render units).
 const MARK_LIFT: f32 = 0.02;
@@ -388,6 +388,7 @@ fn respawn_buildings(
             ..default()
         }),
     );
+    let petal = meshes.add(crate::vault::petal_mesh());
     for b in fresh.iter().map(|&i| &map.0.buildings[i]) {
         let Building {
             kind,
@@ -438,7 +439,7 @@ fn respawn_buildings(
             .is_some();
         let vault_slab = built_vault
             .filter(|_| generated.is_some())
-            .map(|v| crate::vault::slab_at(v.door_and_top().0));
+            .map(|v| v.door_and_top());
         let is_original = original.is_some();
         let (look, skin, frame_skin, flames) = match (original, generated) {
             (Some((obj, mat)), _) => {
@@ -556,12 +557,23 @@ fn respawn_buildings(
                         parts.spawn((Mesh3d(mesh), MeshMaterial3d(inner)));
                     }
                 }
-                if let Some(at) = vault_slab {
+                if let Some((door, top)) = vault_slab {
+                    for side in 0..4 {
+                        parts.spawn((
+                            crate::vault::VaultPetal {
+                                building: b.id,
+                                side,
+                            },
+                            Mesh3d(petal.clone()),
+                            MeshMaterial3d(slab.1.clone()),
+                            crate::vault::petal_at(side, top),
+                        ));
+                    }
                     parts.spawn((
                         crate::vault::VaultSlab(b.id),
                         Mesh3d(slab.0.clone()),
                         MeshMaterial3d(slab.1.clone()),
-                        Transform::from_translation(at),
+                        Transform::from_translation(crate::vault::slab_at(door)),
                     ));
                 }
             });

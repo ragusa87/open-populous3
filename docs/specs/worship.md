@@ -235,7 +235,8 @@ painted poles. Each is lower than its look starts under the ground when a trigge
   `SHAMAN=worship` sends her to the map's first vault.
 - Drawn (done: client `vault.rs`): the original pyramid's frames blended point by point, the door's points from
   192 towards 191, the top's from 192 towards 193 (points moving over 10 units between frames; the others are
-  export noise). The generated pyramid slides a stone slab up its doorway (its top does not fold yet). Its phase
+  export noise). The generated pyramid slides a stone slab up its doorway, and four stone petals round its
+  plinth lean out while the top is open and close to a point as it folds. Its phase
   does not rebuild the building views (`buildings::same_look`). Dev: `VAULT=progress:N|granted:T|spent`.
 - Tooltip (tooltips.md): the name of its reward, a people row of one shaman slot, and the prayer bar of the
   player's tribe.
