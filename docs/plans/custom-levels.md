@@ -1,6 +1,7 @@
 # Custom levels: ours, in the repository, with their own texts
 
-**Status (2026-12-27):** ready, nothing done yet. Next: step 1.
+**Status (2026-12-28):** steps 1-6 and 8's docs done; Two shores is made (step 7) and waits for the user to play it from
+start to end with `--no-original`, then with an install. Then delete this plan and its row.
 
 ## Context
 With `--no-original` there is no level to play, only a generated map: `WorldPlugin` ignores even a level file given on
@@ -42,21 +43,21 @@ the script. Order: the player's language, then English, then for the name the he
 - `MessageBook::get_message` asks the level's texts first, for a custom level only.
 
 ## Steps
-- [ ] 1. Find and load them: list `assets/levels/*/levl*.dat` (from `dev::assets_dir`, sorted by folder name) in both
+- [x] 1. Find and load them: list `assets/levels/*/levl*.dat` (from `dev::assets_dir`, sorted by folder name) in both
   modes; `LevelKind::Custom`; accept such a level on the command line with `--no-original`, still refusing any
   other path. Tests with made-up level bytes in a temporary folder, as `map.rs` has.
-- [ ] 2. The texts: a `LevelTexts` read from the folder (`fluent-bundle`, a new dependency, MIT or Apache-2.0), then its use by
+- [x] 2. The texts: a `LevelTexts` read from the folder (`fluent-bundle`, a new dependency, MIT or Apache-2.0), then its use by
   the name and the messages. Pure lookup, tested without Bevy.
-- [ ] 3. The level page (`menu/pages.rs`, `nav.rs`, and both looks: `bevy_view.rs`, `original_draw.rs`): the filter All /
+- [x] 3. The level page (`menu/pages.rs`, `nav.rs`, and both looks: `bevy_view.rs`, `original_draw.rs`): the filter All /
   Original / Custom at the top, kept in the settings, hidden with no install; campaign first in its order, then custom
   by name with a "Custom" tag; custom ones never locked; the focused level's briefing shown. With no install, New
   game opens this page too, "Random island" last, instead of starting a generated map.
-- [ ] 4. Winning: a custom level never touches `Progress` nor `SAVGAM00.HDR`. A "won" mark by folder name in our settings;
+- [x] 4. Winning: a custom level never touches `Progress` nor `SAVGAM00.HDR`. A "won" mark by folder name in our settings;
   after a win, back to the page. Saves as above.
-- [ ] 5. A check, as a unit test over `assets/levels/`: each folder has one level that loads, with its `.hdr`, a `name` and a
+- [x] 5. A check, as a unit test over `assets/levels/`: each folder has one level that loads, with its `.hdr`, a `name` and a
   `briefing` in English, a `message-<n>` for every message its scripts can show, and a line in `assets/CREDITS.md`.
   Other languages may lack keys, but have none that English lacks.
-- [ ] 6. Writing a level: the `.dat`, `.hdr` and `.ver` writers in `pop3-format` (level-format.md "Writing levels"), tested by
+- [x] 6. Writing a level: the `.dat`, `.hdr` and `.ver` writers in `pop3-format` (level-format.md "Writing levels"), tested by
   reading back what was written; a command that makes our levels from code, one function per level as the sandboxes,
   and a test that the committed files are what the code makes (campaign.md "How a level is made").
 - [ ] 7. A first level made that way, small, without a script, so without messages: writing scripts belongs to campaign.md,

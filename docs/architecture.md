@@ -12,6 +12,7 @@ crates/
                 `TRAIN_PEOPLE_NOW` and `ATTACK` are wired to real behaviour (`game-core/src/ai.rs`'s
                 native engine, below); most other `DO` commands (markers/guard groups, spell entries,
                 vehicles, level events) are still a no-op.
+  level-maker   our own levels as code, written in the original's formats into assets/levels (just make-levels).
   game-core     deterministic simulation: terrain (Heightmap), map, spell, effect, blast, unit, vehicle, physics, command, vault; query layers
                 over the map (occupancy: who fills a building; headcount: units by state and kind, housing);
                 `ai.rs`: a first native engine for computer-controlled tribes (construct buildings, train

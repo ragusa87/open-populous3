@@ -8,6 +8,7 @@ undone.
 ## Menus
 - [ ] Movies (ui-and-editor.md "Movies"): `pop3mask` after a lost level (not on Quit Level), `outro` after level 24,
   each before the level page (the 320x240 trailer would fill the 640x480 screen, its lines doubled); a decoder of our own in `pop3-format` (TGQ video, EA ADPCM sound) instead of `ffmpeg`.
+- [ ] Remove "Random island" from the level page without an install (`menu/pages.rs`) once there are enough levels of our own.
 - [ ] Menu behaviour leftovers (rev/menus.md "Front-end menus", logic part): Tab cycling list boxes, sliders
   (ours steps volumes by 10 %), the attract-mode demo after 3 idle minutes once replays exist.
 - [ ] Original look leftovers (ui-and-editor.md "Main menu", "The original look"): the knob's +1, +1 while dragged,

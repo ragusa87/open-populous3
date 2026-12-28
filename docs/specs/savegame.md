@@ -39,7 +39,8 @@ cannot read ours, so they are kept apart on every count:
 ## The file
 `MAGIC` (`OPSV`), `SAVE_VERSION` (u32, little endian), then the postcard encoding of the client's `SaveFile`
 (`game-client/src/savegame.rs`):
-- `header`: level name, level file (to find it again in the level list, for the level label and PgUp/PgDn), tick,
+- `header`: level name, level file (to find it again in the level list, for the level label and PgUp/PgDn: an original level by its
+  path, one of ours by its folder's name, as the game may have moved; none for a sandbox), tick,
   save time (Unix seconds), `GameMap::checksum`, the campaign's progress ("Campaign progress" below).
 - `game`: `game_core::save::Snapshot`, the `GameMap` and the player's `Schedule` (commands issued for ticks not run
   yet).

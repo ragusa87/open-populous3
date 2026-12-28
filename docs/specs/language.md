@@ -33,8 +33,9 @@ This spec never quotes the original texts: it gives their numbers and what kind 
   order. Level 3's name is text 647 and its briefing 648; level 4's name is 653, level 5's 660.
 - The last text is an error message.
 
-## Our texts and the fallback (design, not implemented)
-Due when the game first shows translatable text of its own.
+## Our texts and the fallback (design, only our levels' texts implemented)
+In use for our own levels (`level_texts.rs`, keys in level-format.md "Making a level"), always in English until the game has
+a language setting; the rest is due when the game first shows translatable text of its own.
 The original texts are never shipped, so the game needs its own for `--no-original` and for everything the
 original has no text for (sandboxes, new UI). Chosen format: **Fluent** (`.ftl`, the `fluent` crates).
 - Why not CSV: briefings span several lines and hold quotes and commas, and CSV has no place for plurals,

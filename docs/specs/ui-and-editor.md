@@ -541,8 +541,7 @@ the middle of the dimmed game. The title and entries slide in one by one when th
 quickly (`menu/slide.rs`); a still shot (`just shot`) skips this.
 Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
 and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, each under its name from the player's language file (`LevelEntry::title`), those not reached locked and dimmed, opened on the first
-reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the
-generated map at once), Tutorial (only when the install has `levl2079`, the one tutorial: starts it), Load game,
+reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too), Tutorial (only when the install has `levl2079`, the one tutorial: starts it), Load game,
 Sandbox > Walk, Units, Buildings, Worship, Spells, Vehicles, Bridge, Whirlwind (the ground of every sandbox shows a grid along the cell borders, `world::ShowGrid`,
 `terrain_texture::draw_grid`; levels do not) (`GameMap::sandbox_walk`: small flat island, gentle ramp east, steep hill north, lake west, mesa ringed by cliffs south-east, each a few cells past the spawn; `GameMap::sandbox_worship`: a pyramid of knowledge south of the site, door
 facing the shaman, and north one totem of each look with 8 braves, worship.md; `GameMap::sandbox_spells`: every spell
@@ -564,6 +563,12 @@ apart, the player's shaman alone near the home shore, a target cell at the far s
 range but with margin, for `BRIDGE=`/`BRIDGE_TICKS` screenshots and videos; `GameMap::sandbox_whirlwind`: an island
 with a grove, a red village, braves of two tribes, a wood pile and a red boat at sea, a whirlwind of tribe 2 already
 cast on each of them at the start, once: restart it to watch again), Options, Quit > "Quit?" Yes / No.
+The level page also lists our own levels (level-format.md "Making a level") after the campaign's, by name with a "custom"
+tag, never locked, "won" once won (`levels::CustomWon`, kept in the settings by folder name; `Progress` and the
+original's save are never touched). With an install its first entry is a filter, All / Original / Custom
+(`levels::LevelFilter`, kept in the settings), turned by Enter, a click or Left/Right. Without one New game opens the
+page too: our levels, then "Random island", the generated map. The selected level's briefing shows under the list. Any
+level started from the page and won leads back to it.
 Options: two tabs, Sound (Master, Music, Fx volumes, Mute all; a note when there is no audio device) and Game (Game
 speed, Dev mode, Autosave: savegame.md, Health bars: over the player's damaged people, units.md, Tooltips: the world's and the panel's, `tooltip::TooltipsOff`, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
 other switches in place, Back leaves both; settings apply at once and are kept on leaving (`user_settings`).

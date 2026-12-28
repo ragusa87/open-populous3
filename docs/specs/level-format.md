@@ -317,8 +317,34 @@ The editor's own format, starting with the magic `LEVL3`, with no `.hdr` or `.ve
 | 50 110 | 67 | start info, sunlight |
 | 50 177 | 55 x count | things, up to 66 535 |
 
-## Writing levels (for a future editor)
-Write v2 and:
+## Making a level [ours]
+Our own levels are committed in `assets/levels/`, a folder each, in the original's formats (its editors open them):
+```
+assets/levels/<name>/
+  levlNNNN.dat, .hdr, .ver     the level; NNNN from 3000 on, though any number does: the folder is what counts
+  cpscrNNN.dat, cpatrNNN.dat   its computer tribes' scripts and attributes, if any
+  lang/en.ftl, fr.ftl...       its texts
+```
+- The game lists them after the install's levels (`world::LevelList`), known by their folder's name wherever the game is
+  installed (settings, saves), and never takes one for a campaign level or the tutorial (`LevelKind::Custom`,
+  `GameMap::load_custom`). `just shot out.png <name>` or a path in the folder starts one, `--no-original` too.
+- There is no `constant.dat` beside them, so they play with our built-in balance, the same with or without an install.
+- Texts are Fluent files with the keys `name`, `briefing` and `message-<n>` for message `n` of the scripts
+  (`level_texts.rs`). A key missing in the player's language is read in English; without a name the header's shows,
+  then the folder's; a message without a text shows its number. A message never comes from the original's texts.
+- Those made by code are functions of `crates/level-maker`, written out by `just make-levels`; a test holds the committed
+  files equal to the code. A level's texts are written by hand.
+
+Rules for a committed level, the ones a test can check in `game-client/src/level_check.rs`:
+- made from an empty map, never from an original level, even much changed;
+- one level that loads with its `.hdr`; a `name`, a `briefing` and every message its scripts show in English; no key in
+  another language that English lacks; a row in `assets/CREDITS.md`;
+- its texts are ours;
+- played through once with `--no-original`.
+
+## Writing levels
+`pop3_format::write`: `Level::to_bytes`, `LevelHeader::to_bytes`, `LevelVersion::to_bytes`, read back equal by its tests.
+It writes v2 and, as any editor should:
 - pack things from slot 0 and zero-fill the rest;
 - renumber trigger ThingIdxs (1-based);
 - put buildings on corners and everything else on cell centres;
@@ -333,6 +359,7 @@ LandBlocks, LandOrients, start info and access info can be zero (the editor does
 - `Thing::angle()`: buildings `i32@7`, scenery `i16@10` (trees keep it, `Tree::angle`); `facing()` rounds it to
   eighths.
 - `Thing::data()`: discovery, trigger and effect target unions.
+- `write.rs`: the writers, an empty level and things set on cells ("Writing levels").
 - `LevelHeader`: masks, tribes, AI scripts in owner order (blue from 99), allies, theme, bank, flags, markers,
   start position and angle. `LevelVersion` for `.ver`.
 
