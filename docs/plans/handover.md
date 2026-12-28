@@ -23,7 +23,5 @@ In this order unless the user says otherwise, each at its step 1:
 2. [our-sounds.md](our-sounds.md): all in place, waiting for the first sound the user makes.
 
 ## Small things seen, not done
-- Spell tiles: "paused" is cut to "pause" on a tile with four dots (`hud/spells.rs`, the badge). A pause mark beside
-  `assets/icons/marks/gift.svg` would fit.
 - For the user to decide: the Build tab's tiles in the learnt blue too, or left slate; a generated game's island is always
   the first one (`LevelList::load_current` uses the level index, not the game's seed), only its landscape is random.

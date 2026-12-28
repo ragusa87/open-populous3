@@ -6,7 +6,7 @@ From the sheets of the artwork repository's `concept/ui/iconography` (`ui_icons_
 
 - Traced from the sheets with `potrace`: the spells but the four below, `hut`, `campfire`.
 - Drawn here, after that folder's rules: `convert`, `magical-shield`, `land-bridge`, `bloodlust` and the other
-  buildings (`convert`'s hand is the sheet's), `marks/gift` (a spell tile's gift mark).
+  buildings (`convert`'s hand is the sheet's), `marks/gift` and `marks/paused` (a spell tile's marks).
 
 The game reads the PNGs, white so that it can tint them, baked at twice the size of a
 tile's icon (larger ones shrink jagged, without mipmaps) by:

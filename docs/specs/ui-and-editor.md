@@ -198,7 +198,7 @@ the two differ without colour. A dimmed tile is still clicked and hovered, and i
 
 Hover shows the tile's description, click selects (near-white border and a glow; hovered: cream). Right click on a known spell pauses its recharge
 (`Command::PauseSpell`, like the original's "toggle on/off"): it takes no mana, keeps its charges and can still
-be cast; badge "paused", its bar blinking, frozen. Right click again resumes. Spells cast on a spot (`ground_spell`: Teleport,
+be cast; a pause mark in its corner, its bar blinking, frozen. Right click again resumes. Spells cast on a spot (`ground_spell`: Teleport,
 Blast, Land Bridge, Flatten) are aimed with the mouse while selected: over the map the cursor becomes the animated gold arrow with the spell's icon on its right, the icon grayed out
 where it cannot apply (`GameMap::can_cast`: Teleport only onto walkable ground, a land bridge onto land). Out of
 range (`GameMap::in_cast_range`) the click still casts: the shaman walks towards the target and casts once in range

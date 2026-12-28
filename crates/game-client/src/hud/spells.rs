@@ -54,6 +54,26 @@ pub enum Dot {
     Empty,
 }
 
+/// A small picture in the tile's corner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Gift,
+    /// Its recharge is paused.
+    Paused,
+}
+
+impl Mark {
+    const ALL: [Mark; 2] = [Mark::Gift, Mark::Paused];
+
+    /// Under `assets/`.
+    fn asset(self) -> &'static str {
+        match self {
+            Mark::Gift => "icons/marks/gift.png",
+            Mark::Paused => "icons/marks/paused.png",
+        }
+    }
+}
+
 /// Everything a tile shows, derived from a slot. Pure, so it is unit-tested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TileView {
@@ -65,7 +85,8 @@ pub struct TileView {
     pub dots: Vec<Dot>,
     /// The charge on its way: mana given and the cost of a charge (the bar's fill and finer layer).
     pub progress: Option<(u32, u32)>,
-    pub badge: Option<String>,
+    pub badge: Option<&'static str>,
+    pub mark: Option<Mark>,
 }
 
 /// A dot per charge of `charges`, the `gifted` ones first (used first), the rest of `room` hollow (at most
@@ -98,6 +119,7 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
         dots: Vec::new(),
         progress: None,
         badge: None,
+        mark: None,
     };
     match slot.availability {
         Availability::Hidden => base,
@@ -110,13 +132,14 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
             style: TileStyle::Gift,
             label,
             dots: dots(shots, shots, room),
+            mark: Some(Mark::Gift),
             ..base
         },
         Availability::Unlimited => TileView {
             style: TileStyle::Learnt,
             label,
             dots: dots(0, room, room),
-            badge: Some("free".into()),
+            badge: Some("free"),
             ..base
         },
         Availability::Known => TileView {
@@ -126,7 +149,7 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
             progress: slot
                 .is_recharging()
                 .then_some((slot.recharge, slot.stats.cost)),
-            badge: slot.paused.then(|| "paused".into()),
+            mark: slot.paused.then_some(Mark::Paused),
             ..base
         },
     }
@@ -299,9 +322,6 @@ pub fn generated_glyph_asset(kind: SpellKind) -> String {
     format!("icons/spells/{name}.png")
 }
 
-/// The mark of a gift, under `assets/`.
-const GIFT_MARK_ASSET: &str = "icons/marks/gift.png";
-
 /// Our tiles' width at most, and their icon's height, pixels.
 const TILE_WIDTH: f32 = 82.0;
 const ICON: f32 = 30.0;
@@ -324,9 +344,9 @@ struct TileLabel(usize);
 struct TileIcon(usize);
 #[derive(Component)]
 struct TileBadge(usize);
-/// The mark of a gift, in the badge's place.
+/// One of a tile's marks, in the badge's place, shown while it is the tile's.
 #[derive(Component)]
-struct GiftMark(usize);
+struct MarkView(usize, Mark);
 #[derive(Component)]
 struct DotView(usize, u8);
 /// The bar of slot `i`'s tile (`progress_bar`).
@@ -450,7 +470,8 @@ fn spawn_tab(
     if let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == 0) {
         commands.entity(entity).with_children(|c| match *look {
             super::PanelLook::Ours => {
-                spawn_spells(c, &SpellBook::new().slots, &assets.load(GIFT_MARK_ASSET))
+                let marks = Mark::ALL.map(|m| assets.load(m.asset()));
+                spawn_spells(c, &SpellBook::new().slots, &marks)
             }
             super::PanelLook::Original => super::original_spells::spawn(c, &SpellBook::new().slots),
         });
@@ -466,7 +487,7 @@ pub(super) struct GivenOnly(pub Vec<usize>);
 #[derive(Component)]
 pub(super) struct UnlessGiven(pub usize);
 
-fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot], gift: &Handle<Image>) {
+fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot], marks: &[Handle<Image>; 2]) {
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
         width: percent(100),
@@ -486,7 +507,7 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot], gift: &Handle
                     let Some(i) = slot_of(slots, kind) else {
                         continue;
                     };
-                    spawn_tile(r, i, gift);
+                    spawn_tile(r, i, marks);
                 }
             });
         }
@@ -499,7 +520,7 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot], gift: &Handle
 fn spawn_tile<'a>(
     parent: &'a mut ChildSpawnerCommands,
     i: usize,
-    gift: &Handle<Image>,
+    marks: &[Handle<Image>; 2],
 ) -> EntityCommands<'a> {
     let mut tile = parent.spawn((
         Tile(i),
@@ -555,17 +576,19 @@ fn spawn_tile<'a>(
                     ..default()
                 },
             ));
-            row.spawn((
-                GiftMark(i),
-                ImageNode::new(gift.clone()).with_color(CREAM),
-                Node {
-                    display: Display::None,
-                    width: px(MARK),
-                    height: px(MARK),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-            ));
+            for (mark, image) in Mark::ALL.into_iter().zip(marks) {
+                row.spawn((
+                    MarkView(i, mark),
+                    ImageNode::new(image.clone()).with_color(CREAM),
+                    Node {
+                        display: Display::None,
+                        width: px(MARK),
+                        height: px(MARK),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ));
+            }
         });
         tile.spawn((
             TileIcon(i),
@@ -631,7 +654,7 @@ const LOADED: Color = Color::srgb(0.45, 0.76, 1.0);
 const GIFTED: Color = Color::srgb(1.0, 0.76, 0.25);
 const HOLLOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
 
-/// The gift mark's size, pixels.
+/// A mark's size, pixels.
 const MARK: f32 = 11.0;
 
 /// The fill of a learnt spell's tile, and of a gift's.
@@ -860,7 +883,7 @@ fn update_tiles(
         (&TileIcon, &mut ImageNode, &mut Node),
         (Without<TileLabel>, Without<DotView>),
     >,
-    mut marks: Query<(&GiftMark, &mut Node), (Without<TileIcon>, Without<DotView>)>,
+    mut marks: Query<(&MarkView, &mut Node), (Without<TileIcon>, Without<DotView>)>,
     generated: Res<GeneratedSpellIcons>,
     mut dot_views: Query<
         (&DotView, &mut BackgroundColor, &mut BorderColor, &mut Node),
@@ -913,7 +936,7 @@ fn update_tiles(
         }
     }
     for (mark, mut node) in &mut marks {
-        let display = if views[mark.0].style == TileStyle::Gift {
+        let display = if views[mark.0].mark == Some(mark.1) {
             Display::Flex
         } else {
             Display::None
@@ -935,9 +958,9 @@ fn update_tiles(
         }
     }
     for (b, mut text) in &mut badges {
-        let badge = views[b.0].badge.clone().unwrap_or_default();
+        let badge = views[b.0].badge.unwrap_or_default();
         if text.0 != badge {
-            text.0 = badge;
+            text.0 = badge.into();
         }
     }
     for (dot, mut bg, mut rim, mut node) in &mut dot_views {
@@ -1101,9 +1124,11 @@ mod tests {
     }
 
     #[test]
-    fn the_gift_mark_is_there() {
+    fn the_marks_are_there() {
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
-        assert!(assets.join(GIFT_MARK_ASSET).is_file());
+        for m in Mark::ALL {
+            assert!(assets.join(m.asset()).is_file(), "{m:?}");
+        }
     }
 
     #[test]
@@ -1175,8 +1200,8 @@ mod tests {
         s.paused = true;
         let v = tile_view(&s);
         assert_eq!(
-            (v.badge.as_deref(), v.progress),
-            (Some("paused"), Some((0, 40))),
+            (v.mark, v.progress),
+            (Some(Mark::Paused), Some((0, 40))),
             "the bar stays, frozen"
         );
         assert!(describe(&s).contains("paused"));
