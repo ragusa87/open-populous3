@@ -12,6 +12,10 @@ build *args:
 bake-units *kind:
     cargo run --release -p unit-baker -- {{kind}}
 
+# Write our own levels (assets/levels) again from their code (crates/level-maker)
+make-levels:
+    cargo run -p level-maker
+
 # Rebuild the original CC0 building GLBs without Blender or original game data
 generate-buildings:
     python3 tools/generate_buildings.py

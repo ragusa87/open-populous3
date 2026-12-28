@@ -1,0 +1,9 @@
+[package]
+name = "level-maker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+game-core = { path = "../game-core" }
+pop3-format = { path = "../pop3-format" }
