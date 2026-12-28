@@ -214,6 +214,11 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     shaman's `0xE2`): one of the player's people stranded within 2 turns of the order being carried out, each line once
     an order, without the original's advisor message; the reincarnation site's ground prepared (`0x9E`), once as the
     ritual's levelling starts [guess].
+  - `crash_sounds` (same file): a tribe gone out, twice and flat (`0xA2`, not before turn 32); its reincarnation pillars
+    starting to sink (`0xC5`, once for the site); a firebolt that hits, where it was last seen, and an Angel of Death
+    appearing (`0xB2`), its leaving flat; Armageddon's start (`0xAF` and `0xB0` together: our arena is carved on that
+    turn) and each wildman or angel it sweeps away (`0x22`).
+  - An order given to the selection clicks (`0x6A`), under its voices.
   - Pages (`0x6D`): the Encyclopaedia opening or turning to another page, after its click, and the message dialog
     opening [guess: which pages]. It plays while paused [ours].
   - In the planet view (while the globe is what is drawn) the bed is space alone (`0x21` at full weight), with a call

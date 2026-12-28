@@ -261,6 +261,7 @@ fn order_voices(
     mut sounds: MessageWriter<PlaySound>,
 ) {
     if orders.read().count() > 0 {
+        sounds.write(PlaySound::flat(SoundCue::Click));
         sounds.write_batch(
             order_lines(&kinds(&map, &selection.units))
                 .into_iter()

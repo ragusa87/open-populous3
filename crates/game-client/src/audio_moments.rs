@@ -321,6 +321,138 @@ fn cry_sounds(
     }
 }
 
+/// What of the map ends or begins with a crash: compared turn by turn (`crashes`).
+#[derive(Clone, Debug, Default)]
+pub struct Standing {
+    /// The tribes gone out, and the reincarnation sites whose pillars started sinking.
+    out: BTreeSet<TribeId>,
+    sinking: BTreeSet<TribeId>,
+    /// Firebolts in flight that will hit.
+    bolts: BTreeMap<u32, (u16, u16)>,
+    angels: BTreeMap<UnitId, (u16, u16)>,
+    wildmen: BTreeMap<UnitId, (u16, u16)>,
+    armageddon: Option<(u16, u16)>,
+}
+
+pub fn standing(map: &GameMap) -> Standing {
+    let of = |kind: UnitKind| {
+        map.units
+            .iter()
+            .filter(|u| u.kind == kind)
+            .map(|u| (u.id, (u.x, u.z)))
+            .collect()
+    };
+    Standing {
+        out: TribeId::ALL
+            .into_iter()
+            .filter(|t| map.tribe_state[t.as_usize()].out.is_some())
+            .collect(),
+        sinking: map
+            .sites
+            .iter()
+            .filter(|s| s.sunk.is_some())
+            .map(|s| s.owner)
+            .collect(),
+        bolts: map
+            .bolts
+            .iter()
+            .filter(|(_, b)| b.hits)
+            .map(|(id, b)| (id.raw(), b.at))
+            .collect(),
+        angels: of(UnitKind::AngelOfDeath),
+        wildmen: of(UnitKind::Wildman),
+        armageddon: map.armageddon(),
+    }
+}
+
+/// A tribe going out before this turn is not told (sound.md "Sound id table", 0xA2).
+pub const TOLD_OUT_AFTER: u32 = 32;
+
+/// The sounds between two turns, `None` heard flat: a tribe out thunders twice, its site's pillars sink; a firebolt
+/// bursts where it was last; an Angel of Death appears with a blast and goes with one heard everywhere; Armageddon
+/// rumbles as it starts and as its arena rises (ours carves it on the same turn), and sweeps the wildmen and angels
+/// off the map, each with a poof.
+pub fn crashes(
+    before: &Standing,
+    now: &Standing,
+    map: &GameMap,
+) -> Vec<(SoundCue, Option<(u16, u16)>)> {
+    let mut cues = Vec::new();
+    if map.now.to_wire() > TOLD_OUT_AFTER {
+        for _ in now.out.difference(&before.out) {
+            cues.extend([(SoundCue::Thunder, None); 2]);
+        }
+    }
+    for tribe in now.sinking.difference(&before.sinking) {
+        let site = map.sites.iter().find(|s| s.owner == *tribe);
+        cues.extend(site.map(|s| (SoundCue::RockSink, Some((s.x, s.z)))));
+    }
+    let gone = |b: &BTreeMap<UnitId, (u16, u16)>, n: &BTreeMap<UnitId, (u16, u16)>| {
+        b.iter()
+            .filter(|(id, _)| !n.contains_key(id))
+            .map(|(_, at)| *at)
+            .collect::<Vec<_>>()
+    };
+    let left = gone(&before.angels, &now.angels);
+    if let (None, Some(at)) = (before.armageddon, now.armageddon) {
+        cues.push((SoundCue::VolcanoRumble, Some(at)));
+        cues.push((SoundCue::VolcanoRise, Some(at)));
+        let swept = gone(&before.wildmen, &now.wildmen);
+        cues.extend(
+            left.into_iter()
+                .chain(swept)
+                .map(|at| (SoundCue::GhostDie, Some(at))),
+        );
+    } else {
+        cues.extend(left.iter().map(|_| (SoundCue::BlastImpact, None)));
+    }
+    cues.extend(
+        gone(&now.angels, &before.angels)
+            .into_iter()
+            .map(|at| (SoundCue::BlastImpact, Some(at))),
+    );
+    cues.extend(
+        before
+            .bolts
+            .iter()
+            .filter(|(id, _)| !now.bolts.contains_key(id))
+            .map(|(_, &at)| (SoundCue::BlastImpact, Some(at))),
+    );
+    cues
+}
+
+#[derive(Default)]
+struct CrashWatch {
+    turn: Option<Tick>,
+    seen: Standing,
+}
+
+fn crash_sounds(
+    map: Res<CurrentMap>,
+    mut watch: Local<CrashWatch>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let map = &map.0;
+    let watch = &mut *watch;
+    let first = watch.turn.is_none();
+    let (ticked, renewed) = advance(&mut watch.turn, map);
+    if !ticked {
+        return;
+    }
+    let now = standing(map);
+    if !first && !renewed {
+        sounds.write_batch(
+            crashes(&watch.seen, &now, map)
+                .into_iter()
+                .map(|(cue, at)| match at {
+                    Some((x, z)) => PlaySound::at(cue, cells(x, z)),
+                    None => PlaySound::flat(cue),
+                }),
+        );
+    }
+    watch.seen = now;
+}
+
 /// A page turning as the message dialog opens [guess: which pages the original turns is not traced].
 fn dialog_sounds(
     map: Res<CurrentMap>,
@@ -346,6 +478,7 @@ impl Plugin for AudioMomentsPlugin {
                 refusal_sounds,
                 levelling_sounds,
                 cry_sounds,
+                crash_sounds,
                 dialog_sounds,
             )
                 .in_set(crate::menu::Gameplay),
@@ -409,6 +542,55 @@ mod tests {
         assert!(!levelling(&u));
         u.action = Action::BuildingSite(SiteBuildState::Levelling(Countdown::new(Ticks::new(3))));
         assert!(levelling(&u));
+    }
+
+    #[test]
+    fn a_tribe_out_a_bolt_landing_and_an_angel_gone_crash() {
+        let map = GameMap::sandbox_walk();
+        let mut late = map.clone();
+        late.now = Tick::ZERO + Ticks::new(100);
+        let was = standing(&map);
+        assert!(crashes(&was, &was, &late).is_empty());
+        let mut now = was.clone();
+        now.out.insert(TribeId::Red);
+        assert_eq!(
+            crashes(&was, &now, &late),
+            [(SoundCue::Thunder, None); 2],
+            "twice, flat"
+        );
+        assert!(crashes(&was, &now, &map).is_empty(), "not at the start");
+        let mut shot = was.clone();
+        shot.bolts.insert(9, (512, 1024));
+        let at = Some((512, 1024));
+        assert!(crashes(&was, &shot, &late).is_empty(), "still flying");
+        assert_eq!(crashes(&shot, &was, &late), [(SoundCue::BlastImpact, at)]);
+        let mut angel = was.clone();
+        angel.angels.insert(Id::from_raw(9), (512, 1024));
+        assert_eq!(crashes(&was, &angel, &late), [(SoundCue::BlastImpact, at)]);
+        assert_eq!(
+            crashes(&angel, &was, &late),
+            [(SoundCue::BlastImpact, None)]
+        );
+    }
+
+    #[test]
+    fn armageddon_rumbles_and_sweeps_the_wildmen_away() {
+        let map = GameMap::sandbox_walk();
+        let (mut was, mut now) = (Standing::default(), Standing::default());
+        was.wildmen.insert(Id::from_raw(9), (512, 1024));
+        now.armageddon = Some((0, 0));
+        assert_eq!(
+            crashes(&was, &now, &map),
+            [
+                (SoundCue::VolcanoRumble, Some((0, 0))),
+                (SoundCue::VolcanoRise, Some((0, 0))),
+                (SoundCue::GhostDie, Some((512, 1024))),
+            ]
+        );
+        assert!(
+            crashes(&was, &Standing::default(), &map).is_empty(),
+            "a wildman gone otherwise has its own sound"
+        );
     }
 
     #[test]
