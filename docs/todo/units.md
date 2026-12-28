@@ -49,11 +49,8 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Check a unit up a drum tower against a capture of the original (`PERCH_PULL` 0.55 cell: the near half of the
   parapet should cover its lower body, only the head and shoulders showing; rev/camera.md "Draw order: faces and
   sprites, and a person up a tower").
-- [ ] Unit views are indexed by position and rebuilt whenever a unit leaves the map: key them by unit id.
 - [ ] The shaman's climbing spirit pose (VSTART 45; she gets `Dead`, not `Spirit`, today); re-examine `DYING_TICKS`
   (the fall before the spirit).
-- [ ] Drowning splash leftovers: the splash on building debris landing in water (debris is client-only,
-  `explosion.rs`), the landing routine that picks dust or splash, the drowning cry (0x11) and splash sound (0x2C).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
 
 ## CC0 art (needs Blender authoring and `just bake-units`)

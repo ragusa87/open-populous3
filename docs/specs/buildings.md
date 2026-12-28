@@ -427,8 +427,8 @@ training units (not the temple), vehicle huts and the prison (`SANDBOX_BLASTS`, 
 stands 2 s, blows up, and is built again (new ids, so each round flies its own way) once the explosion is over.
 Started by that loop, the dev hook `EXPLODE=building:N`, and for real by a building's own foundation check
 shattering it on uneven ground ("Foundation" below).
-Up to 14 of an explosion's pieces [ours] raise a puff of dust and clatter (sound 0x13) where they land on ground. Not
-done: the splash of one landing in water.
+Up to 14 of an explosion's pieces [ours] raise a puff of dust and clatter (sound 0x13) where they land on ground,
+a pale spray and a splash (0x2C) at sea (`explosion::lands`).
 
 ### Damage and repair
 The level files store every building as a finished one (level-format.md, building union), but in level 10 the

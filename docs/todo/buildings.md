@@ -38,8 +38,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Building add-on, general 6/9 (same section): the level files' add-ons are skipped at load; a medium or large
   hut makes its own with chance 6/16 (one of objects 51-53 on a shape slot point, the hut's facing), built along
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
-- [ ] Building debris: the splash where a piece lands in water ([buildings.md
-  "Explosion"](../specs/buildings.md#explosion-drawn)).
 
 ## Damage
 - [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): flying faces by

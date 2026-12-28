@@ -14,7 +14,7 @@ use crate::object_light::ObjectMaterial;
 use crate::original_models::{MeshData, to_mesh};
 use crate::sim_time::SimNow;
 use crate::units::SimClock;
-use crate::units::dust::DustAt;
+use crate::units::dust::{DustAt, Look};
 use crate::world::CurrentMap;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, VertexAttributeValues};
@@ -254,6 +254,16 @@ fn mesh_data(mesh: &Mesh) -> Option<MeshData> {
     })
 }
 
+/// What a piece raises where it lands, and its sound: dust and a clatter, or a pale spray [ours: not the drowning's
+/// splash] and a splash `at_sea`.
+fn lands(at_sea: bool) -> (Look, SoundCue) {
+    if at_sea {
+        (Look::Mist, SoundCue::Splash)
+    } else {
+        (Look::Dust, SoundCue::DebrisLands)
+    }
+}
+
 /// Each exploded building's view copied into an explosion: its place, and its model's parts shattered, seen from
 /// both sides.
 #[allow(clippy::too_many_arguments)]
@@ -348,7 +358,7 @@ fn start_explosions(
     }
 }
 
-/// Poses each explosion's polygons at the drawn moment, dust and a clatter where one lands on ground; gone once over, or with its game.
+/// Poses each explosion's polygons at the drawn moment, what `lands` says where one comes down; gone once over, or with its game.
 fn fly(
     mut commands: Commands,
     now: Res<SimNow>,
@@ -373,14 +383,13 @@ fn fly(
         {
             explosion.landed += 1;
             let cell = (at.x.floor() as i32, at.y.floor() as i32);
-            if !game_core::unit::is_sea(&map.0.terrain, cell) {
-                dust.write(DustAt {
-                    at,
-                    born: now.tick,
-                    look: default(),
-                });
-                sounds.write(PlaySound::at(SoundCue::DebrisLands, at));
-            }
+            let (look, sound) = lands(game_core::unit::is_sea(&map.0.terrain, cell));
+            dust.write(DustAt {
+                at,
+                born: now.tick,
+                look,
+            });
+            sounds.write(PlaySound::at(sound, at));
         }
         for p in pieces.iter_many(children).matched() {
             let data = blown(&p.shards, explosion.seed, t);
@@ -462,6 +471,12 @@ fn sandbox_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_piece_splashes_at_sea_and_clatters_on_land() {
+        assert_eq!(lands(true), (Look::Mist, SoundCue::Splash));
+        assert_eq!(lands(false), (Look::Dust, SoundCue::DebrisLands));
+    }
 
     fn quad_and_triangle() -> MeshData {
         let positions = vec![
