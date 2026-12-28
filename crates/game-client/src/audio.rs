@@ -593,7 +593,7 @@ pub struct Family {
     pub clips: Vec<SoundClip>,
 }
 
-/// What can be played: filled from the install (`audio_load`), empty with `--no-original`.
+/// What can be played: filled from the install (`audio_load`), or from our own files without one (`audio_ours`).
 #[derive(Resource, Default, Debug)]
 pub struct SoundLibrary {
     pub sounds: HashMap<SoundCue, Family>,
@@ -1029,8 +1029,10 @@ const SINK_WAIT: u32 = 120;
 pub struct SoundPlugin {
     pub debug: bool,
     pub device_muted: bool,
-    /// The install's `Sound` folder; None with `--no-original`.
+    /// The install's `Sound` folder; None with `--no-original`: our own sounds then.
     pub original_dir: Option<std::path::PathBuf>,
+    /// Our own sounds' folder (`assets/sounds`).
+    pub our_dir: std::path::PathBuf,
 }
 
 impl Plugin for SoundPlugin {
@@ -1041,12 +1043,10 @@ impl Plugin for SoundPlugin {
         }
         app.insert_resource(AudioDebug(self.debug))
             .insert_resource(DeviceMuted(self.device_muted))
-            .insert_resource(
-                self.original_dir
-                    .as_deref()
-                    .map(crate::audio_load::load_original)
-                    .unwrap_or_default(),
-            )
+            .insert_resource(match &self.original_dir {
+                Some(dir) => crate::audio_load::load_original(dir),
+                None => crate::audio_ours::load(&self.our_dir, crate::audio_ours::ROLES),
+            })
             .init_resource::<ListenerState>()
             .init_resource::<CurrentMusic>()
             .init_resource::<Drums>()
@@ -2009,6 +2009,7 @@ mod tests {
                 debug: false,
                 device_muted: false,
                 original_dir: None,
+                our_dir: "/nonexistent-pop3-sounds".into(),
             });
         if device {
             app.insert_resource(AudioOut).init_asset::<PannedSound>();

@@ -89,7 +89,7 @@ runs, just with some original-only art/audio left.
 
 | Area | Status | Notes |
 |---|---|---|
-| Sound | Partial | With an install: the original music, drums and sound effects load and play (mixer channels, positional falloff, Audio page, saved settings), many game events wired. Missing: the fight sound bank, the remaining events, and any CC0 sound for `--no-original` (silent today). See [sound.md](specs/sound.md), [todo/sound.md](todo/sound.md). |
+| Sound | Partial | With an install: the original music, drums and sound effects load and play (mixer channels, positional falloff, Audio page, saved settings), many game events wired. Missing: some moments of sounds already wired elsewhere, and any sound of our own for `--no-original` (silent today). See [sound.md](specs/sound.md), [todo/sound.md](todo/sound.md). |
 | Non-original (CC0) assets | Partial, de-prioritized | Generated building kit, textures, and CC0 trees/unit sheets ship. Without an install: no sound, placeholder sky, wildmen, vehicles, reincarnation site and ritual scenery, no building icons, 6 spell icons missing, no plants. See [assets.md](specs/assets.md) (each family in both modes), [todo/art.md](todo/art.md). |
 | Original sprites / blending | Partial | Alpha sprite table and the ghost (see-through) table decoded and blended on GPU; the per-effect frame mapping is still open. See [sprites.md](specs/sprites.md). |
 

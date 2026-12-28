@@ -158,6 +158,8 @@ None of this persists across cloud sessions: put it in the environment's setup s
   levels. It reads the original files, so the rules on captures of such runs apply; nothing with `--no-original`.
 - `just make-levels`: writes our levels again from `crates/level-maker` (a test fails when the committed files differ).
 - `just level-info file.dat`: dump parsed level.
+- `just sprites`: `target/sprites.html` (every original sprite, needs an install) and `target/audio.html` (each sound our
+  code asks for, those we have none of our own for first; docs/specs/sound.md "Adding a sound"). Never commit them.
 - `--mute` (`=on`): no audio device opened for the run (not saved; the Audio page's Mute all is the saved
   setting). `--debug-audio`: one log line per sound/music request (channel, cue/variant, clip, position, gain or
   why skipped). Settings are JSON in the platform config dir (`~/.config/open-populous/settings.json` on Linux);

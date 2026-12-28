@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from sprite_catalog import (CATALOG, FLAG_MPEG, audio_page, duration, file_stem, parse_sdt, unplayable, wav, FLAG_FLIP, FLAG_SHADOW, HFX, POINT, alpha_colours, animation, anim_name,
+from sprite_catalog import (catalogue, id_entries, our_files, role_state, tsv, CATALOG, FLAG_MPEG, audio_page, duration, file_stem, parse_sdt, unplayable, wav, FLAG_FLIP, FLAG_SHADOW, HFX, POINT, alpha_colours, animation, anim_name,
                              compose_frame, element_shown, frame_elements, frame_loop, is_alpha, page, parse_elements,
                              parse_frames, parse_starts)
 
@@ -148,3 +148,30 @@ class AudioTest(unittest.TestCase):
     def test_file_stem_and_page(self):
         self.assertEqual(file_stem({"index": 7, "name": "a b/c"}), "007_a_b_c")
         self.assertIn('"name": "fire"', audio_page([{"name": "fire"}]))
+
+    def test_id_entries(self):
+        self.assertEqual(id_entries({"id": "0x01", "bank": "soundd2", "first": "15", "count": "3"}), ("soundd2.sdt", range(15, 18)))
+        self.assertEqual(id_entries({"id": "0x27", "bank": "fight", "first": "15", "count": "7"})[0], "popfightnew.sdt")
+        self.assertEqual(len(id_entries({"id": "0x07", "bank": "-", "first": "-", "count": "0"})[1]), 0)
+
+    def test_our_files_and_states(self):
+        files = our_files(["chop-10.ogg", "chop-2.ogg", "roles.tsv", "chop.ogg"])
+        self.assertEqual(files, {"chop": ["chop-2.ogg", "chop-10.ogg"]})
+        role = {"role": "chop", "reuse": "", "needed": "yes"}
+        self.assertEqual(role_state(role, files), "done")
+        self.assertEqual(role_state({**role, "role": "x", "reuse": "chop"}, files), "reused")
+        self.assertEqual(role_state({**role, "role": "x"}, files), "missing")
+        self.assertEqual(role_state({**role, "role": "x", "needed": "no"}, files), "not needed")
+
+    def test_catalogue(self):
+        roles = tsv("role\tid\twhat\tkind\treuse\tneeded\nmusic-menu\t\tm\tloop\t\tyes\nchop\t0x01\tc\tonce\t\tyes")
+        ids = tsv("id\tname\tbank\tfirst\tcount\tplayed\n0x01\ta\tsoundd2\t0\t2\tyes\n0x02\tb\tsoundd2\t2\t1\tyes\n0x03\tc\tsoundd2\t3\t1\tno")
+        rows = [{"file": "Soundd2.sdt", "index": i, "name": f"s{i}", "length": 1.0, "src": f"{i}.wav"} for i in range(4)]
+        rows.append({"file": "PopDrones22.SDT", "index": 0, "name": "d", "length": 2.0, "src": "d.mp3"})
+        out, gaps = catalogue(roles, ids, {"chop": ["chop-1.ogg"]}, rows, lambda n: "../" + n)
+        self.assertEqual([c["src"] for c in out[0]["original"]], ["d.mp3"])
+        self.assertEqual([c["src"] for c in out[1]["original"]], ["0.wav", "1.wav"])
+        self.assertEqual(out[1]["ours"], [{"src": "../chop-1.ogg", "label": "chop-1.ogg"}])
+        self.assertEqual([g["id"] for g in gaps], ["0x02"])
+        self.assertEqual([r["used"] for r in rows], [True, True, False, False, True])
+        self.assertNotIn("heard", rows[2])

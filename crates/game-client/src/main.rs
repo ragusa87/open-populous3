@@ -20,6 +20,7 @@ mod audio_ids;
 mod audio_load;
 mod audio_mix;
 mod audio_moments;
+mod audio_ours;
 mod audio_source;
 mod audio_space;
 mod audio_world;
@@ -187,6 +188,7 @@ fn main() {
             },
             audio::SoundPlugin {
                 debug: opts.debug_audio,
+                our_dir: dev::sounds_dir(),
                 device_muted: opts.mute,
                 original_dir: opts
                     .use_original

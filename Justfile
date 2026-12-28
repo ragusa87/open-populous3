@@ -74,7 +74,7 @@ model-mapping:
 spell-icons:
     uvx --with pillow python tools/spell_icons.py
 
-# Standalone page of every identified original sprite (target/sprites.html), plus target/audio.html of every sound extracted to target/audio/ (`--mp3`); original art: stays in target/
+# Standalone page of every identified original sprite (target/sprites.html), plus target/audio.html: the sounds our code asks for and those still to make, then every original one extracted to target/audio/ (`--mp3`); original art: stays in target/
 sprites *args:
     uvx --with pillow python tools/sprite_catalog.py {{args}}
 

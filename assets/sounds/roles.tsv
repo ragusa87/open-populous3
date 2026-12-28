@@ -1,0 +1,187 @@
+role	id	what	kind	reuse	needed
+music-menu		behind the menus: calm, some minutes long	loop		yes
+music-game		during a game, one of its variants picked at random: calm, drums play over it	loop		yes
+chop	0x01	an axe biting into a tree or into the wood of a building	once		yes
+stomp	0x02	a person jumping on earth to flatten it: a dull thud	once		yes
+eat	0x03	a person munching a fruit	once		yes
+drink	0x04	a person drinking from the water: a slurp or a gulp	once		yes
+convert	0x05	someone joins another tribe: a short bright chime	once		yes
+ground-fire	0x06	a fire on the grass: light crackling	variety		yes
+land	0x09	a person thrown in the air hits the ground: a grunt	once		yes
+pick-up-wood	0x0A	a person picks up a piece of wood	once	chop	yes
+drop-wood	0x0B	a piece of wood dropped on the ground	once		yes
+punch	0x0D	a hard blow with the fist in a fight	once		yes
+punch-trade	0x0E	a lighter blow in a fight	once	punch	yes
+shaman-dies	0x0F	the player's shaman dies: her cry	once		yes
+death	0x10	a person dies: a short cry	once		yes
+drown	0x11	a person drowns: a cry choked by the water	once		yes
+wood-crack	0x12	a storm tears a beam off a building: wood breaking	once		yes
+debris-lands	0x13	a piece of a destroyed building falls on the ground	once		yes
+hammer	0x14	a hammer on wood, a building going up	once		yes
+quake-crack	0x15	the ground splits open halfway through an earthquake: one huge crack	once		yes
+mutter	0x16	a wild person standing about: a small "oh" or a mumble	once		yes
+shaman-selected	0x18	the shaman answers as she is selected	once		no
+shaman-yes	0x19	the shaman agrees to an order	once		no
+shaman-scream	0x1A	the player's shaman is thrown in the air: her scream	once		yes
+shaman-lands	0x1B	a shaman hits the ground: her grunt	once	land	yes
+wildlife	0x1C	a bird or a small animal calls from the trees, now and then	once		yes
+bed-low-land	0x1D	near low grassland, under everything: soft insects and leaves	variety		yes
+bed-shore	0x1E	near a beach, under everything: small waves	variety		yes
+bed-high-land	0x1F	near hills, under everything: wind	variety		yes
+bed-sea	0x20	near open sea, under everything: swell	variety		yes
+bed-space	0x21	the planet seen from above, under everything: a deep empty hum	variety		yes
+ghost-dies	0x22	a ghost vanishes: a soft puff of air	once		yes
+fight-alarm	0x23	an enemy stands by one of the player's towers: a short alarm, repeated	once		yes
+plan-placed	0x24	a building plan is put on the ground: a firm stamp	once		yes
+plan-refused	0x25	a building plan cannot go there: a dull "no"	once		yes
+plan-turned	0x26	a building plan is turned: a short wooden click	once		yes
+sword-clash	0x27	two swords meet	once		yes
+birth	0x28	one of the player's huts has a new brave: a happy little sign	once		yes
+land-bridge	0x29	ground rises out of the sea: water pushed aside	once		yes
+hypnotism	0x2A	the hypnotism spell is cast: a slow wavering tone	once		yes
+sword-flash	0x2B	a sword cuts through the air	once		yes
+splash	0x2C	something falls in the water	once		yes
+battle-cry-1	0x2D	one person charges with a shout	once		yes
+battle-cry-2	0x2E	two people charge with a shout	once		yes
+battle-cry-3	0x2F	three people charge with a shout	once		yes
+battle-cry-4	0x30	a crowd shouts or cheers, in a charge and for a victory	once		yes
+invisible	0x31	people turn invisible: a shimmer fading out	once		yes
+hit-grunt	0x32	the grunt of someone struck by a sword	once		yes
+sermon	0x33	the player's preacher speaks to his listeners: a few words without meaning	once		yes
+creak	0x34	a tired wooden building creaks	once		yes
+visible-again	0x35	people can be seen again: the shimmer backwards	once		yes
+throw-torch	0x36	a spy throws a burning torch: a flame through the air	once		yes
+followers-ok	0x37	braves and warriors agree to an order	once		no
+spy-ok-1	0x3B	one spy agrees to an order	once		no
+spy-ok-2	0x3C	two spies agree to an order	once	spy-ok-1	no
+spy-ok-3	0x3D	three spies agree to an order	once	spy-ok-1	no
+spy-ok-4	0x3E	four spies or more agree to an order	once	spy-ok-1	no
+preacher-ok-1	0x3F	one preacher agrees to an order	once		no
+preacher-ok-2	0x40	two preachers agree to an order	once	preacher-ok-1	no
+preacher-ok-3	0x41	three preachers agree to an order	once	preacher-ok-1	no
+preacher-ok-4	0x42	four preachers or more agree to an order	once	preacher-ok-1	no
+followers-selected-2	0x43	two braves or warriors answer as selected	once	followers-selected-1	no
+followers-selected-3	0x44	three braves or warriors answer as selected	once	followers-selected-1	no
+followers-selected-4	0x45	four braves or warriors or more answer as selected	once	followers-selected-1	no
+spy-selected-2	0x46	two spies answer as selected	once	spy-selected-1	no
+spy-selected-3	0x47	three spies answer as selected	once	spy-selected-1	no
+spy-selected-4	0x48	four spies or more answer as selected	once	spy-selected-1	no
+preacher-selected-2	0x49	two preachers answer as selected	once	preacher-selected-1	no
+preacher-selected-3	0x4A	three preachers answer as selected	once	preacher-selected-1	no
+preacher-selected-4	0x4B	four preachers or more answer as selected	once	preacher-selected-1	no
+balloon-pops	0x4C	a balloon bursts	once		yes
+boat-breaks	0x4D	a boat blows apart: wood and water	once		yes
+balloon-flies	0x4E	a balloon under way: slow flames and wind	variety		yes
+boat-rows	0x4F	a boat under way: oars and water	variety		yes
+gulls	0x50	seagulls over the open sea, now and then	once		yes
+on-fire	0x51	a person burns or runs in panic: a scream	once		yes
+prayer	0x52	a person prays at a totem: a low hummed chant	once		yes
+building-fire	0x53	a building burns: heavy crackling	variety	ground-fire	yes
+space-call	0x54	the planet seen from above, now and then: a far strange tone	once		yes
+fireball-splash	0x55	a ball of fire falls in the sea: a big splash and steam	once		yes
+spy-selected-1	0x56	one spy answers as selected	once		no
+preacher-selected-1	0x57	one preacher answers as selected	once		no
+followers-selected-1	0x58	one brave or warrior answers as selected	once		no
+build-button	0x60	a building is picked on the panel: a wooden click	once		yes
+click	0x6A	a menu entry, an order or a button is picked: a clear click	once		yes
+shaman-back	0x6B	the player's shaman comes back to life: a warm sign	once		yes
+battle-crowd	0x6C	many fights at once: a far crowd fighting	loop		yes
+page-turn	0x6D	a page of the encyclopaedia or a message opens: paper	once		yes
+flyby-cancelled	0x6E	the player skips a camera flight: a quick whoosh back	once		yes
+flyby	0x6F	the camera starts a flight over the land: a long whoosh	once		yes
+discovery	0x70	the player's tribe wins a gift, a spell or a building: a sign of wonder	once		yes
+spell-flies	0x71	a won spell flies to the panel: a rising sparkle	once		yes
+spell-button	0x73	a spell is picked on the panel: a light magic click	once	click	yes
+shout-blast	0x76	the player's shaman shouts as she casts blast	once		no
+shout-lightning	0x77	the player's shaman shouts as she casts lightning	once		no
+shout-whirlwind	0x78	the player's shaman shouts as she casts whirlwind	once		no
+shout-swarm	0x79	the player's shaman shouts as she casts swarm	once		no
+shout-invisibility	0x7A	the player's shaman shouts as she casts invisibility	once		no
+shout-hypnotism	0x7B	the player's shaman shouts as she casts hypnotism	once		no
+shout-firestorm	0x7C	the player's shaman shouts as she casts firestorm	once		no
+shout-ghost-army	0x7D	the player's shaman shouts as she casts ghost army	once		no
+shout-erosion	0x7E	the player's shaman shouts as she casts erosion	once		no
+shout-swamp	0x7F	the player's shaman shouts as she casts swamp	once		no
+shout-land-bridge	0x80	the player's shaman shouts as she casts land bridge	once		no
+shout-angel-of-death	0x81	the player's shaman shouts as she casts angel of death	once		no
+shout-earthquake	0x82	the player's shaman shouts as she casts earthquake	once		no
+shout-flatten	0x83	the player's shaman shouts as she casts flatten	once		no
+shout-volcano	0x84	the player's shaman shouts as she casts volcano	once		no
+shout-convert	0x85	the player's shaman shouts as she casts convert	once		no
+shout-armageddon	0x86	the player's shaman shouts as she casts armageddon	once		no
+enemy-shaman-dies	0x88	another tribe's shaman dies	once	shaman-dies	yes
+enemy-shaman-scream	0x89	another tribe's shaman is thrown in the air	once	shaman-scream	yes
+enemy-shout-blast	0x8C	another tribe's shaman shouts as she casts blast	once	shout-blast	no
+enemy-shout-lightning	0x8D	another tribe's shaman shouts as she casts lightning	once	shout-lightning	no
+enemy-shout-whirlwind	0x8E	another tribe's shaman shouts as she casts whirlwind	once	shout-whirlwind	no
+enemy-shout-swarm	0x8F	another tribe's shaman shouts as she casts swarm	once	shout-swarm	no
+enemy-shout-invisibility	0x90	another tribe's shaman shouts as she casts invisibility	once	shout-invisibility	no
+enemy-shout-hypnotism	0x91	another tribe's shaman shouts as she casts hypnotism	once	shout-hypnotism	no
+enemy-shout-firestorm	0x92	another tribe's shaman shouts as she casts firestorm	once	shout-firestorm	no
+enemy-shout-ghost-army	0x93	another tribe's shaman shouts as she casts ghost army	once	shout-ghost-army	no
+enemy-shout-erosion	0x94	another tribe's shaman shouts as she casts erosion	once	shout-erosion	no
+enemy-shout-swamp	0x95	another tribe's shaman shouts as she casts swamp	once	shout-swamp	no
+enemy-shout-land-bridge	0x96	another tribe's shaman shouts as she casts land bridge	once	shout-land-bridge	no
+enemy-shout-angel-of-death	0x97	another tribe's shaman shouts as she casts angel of death	once	shout-angel-of-death	no
+enemy-shout-earthquake	0x98	another tribe's shaman shouts as she casts earthquake	once	shout-earthquake	no
+enemy-shout-flatten	0x99	another tribe's shaman shouts as she casts flatten	once	shout-flatten	no
+enemy-shout-volcano	0x9A	another tribe's shaman shouts as she casts volcano	once	shout-volcano	no
+enemy-shout-convert	0x9B	another tribe's shaman shouts as she casts convert	once	shout-convert	no
+enemy-shout-armageddon	0x9C	another tribe's shaman shouts as she casts armageddon	once	shout-armageddon	no
+site-prepared	0x9E	the ground is made flat round a shaman's stones: a low magic rumble	once		yes
+rock-rises	0x9F	a standing stone comes out of the ground: stone on earth	once		yes
+whoosh	0xA1	a ball of fire leaves a hand	once		yes
+thunder	0xA2	lightning strikes: a sharp clap, then rolling	once		yes
+wind	0xA3	a whirlwind: strong turning wind	variety		yes
+swarm	0xA4	a cloud of insects	variety		yes
+ghost-army	0xA8	an army of ghosts appears: many breaths	once		yes
+erosion	0xA9	the ground falls into the sea: a long rumble of earth	loop		yes
+swamp	0xAA	a swamp: slow thick bubbles	variety		yes
+land-bridge-2	0xAB	plays together with land-bridge: rock grinding upwards	once		yes
+angel-cast	0xAC	an angel of death is called: a dark sign	once		yes
+quake	0xAD	an earthquake: a deep rumble, about ten seconds	loop		yes
+flatten	0xAE	the flatten spell: ground pressed down	once	site-prepared	yes
+volcano	0xAF	a volcano: a deep rumble	loop	quake	yes
+volcano-rises	0xB0	the volcano's cone pushes up: rock breaking	once		yes
+explosion	0xB2	an explosion	once		yes
+fireball-falls	0xB3	a ball of fire falls from the sky	once		yes
+convert-spell	0xB4	the convert spell is cast: a warm swelling tone	once		yes
+lava	0xB5	lava flows: slow and heavy, hissing	loop		yes
+fire-catches	0xB6	the ground catches fire: a burst of flame	once		yes
+volcano-throws	0xBC	the volcano throws a ball of fire: a short burst	once		yes
+enemy-sermon	0xBD	another tribe's preacher speaks to his listeners	once	sermon	yes
+eat-2	0xBE	a person munching, another way	once	eat	yes
+drink-2	0xBF	a person drinking, another way	once	drink	yes
+camp-fire	0xC0	the player's camp fire burns: a small quiet fire	variety	ground-fire	yes
+stone-head	0xC1	a great stone head nods and speaks: stone grinding in a slow voice	once		yes
+wildlife-2	0xC2	wildlife of one kind of land (theme 22), now and then	once	wildlife	yes
+shield	0xC3	people under a magic shield are near: a steady hum	loop		yes
+into-the-air	0xC4	a person is thrown high: a scream going up	once		yes
+rock-sinks	0xC5	a standing stone goes under: stone on earth, going down	once	rock-rises	yes
+wildlife-hell	0xC6	something calls in the land of lava, now and then	once		yes
+bed-hell-low-land	0xC7	low ground in the land of lava, under everything	variety		yes
+bed-hell-shore	0xC8	the shore in the land of lava, under everything	variety	bed-hell-low-land	yes
+bed-hell-high-land	0xC9	high ground in the land of lava, under everything	variety	bed-hell-low-land	yes
+bed-hell-sea	0xCA	the sea in the land of lava, under everything	variety	bed-hell-low-land	yes
+building-circles	0xCB	a won building's pieces turn in the air, layered with the next two	once		yes
+building-bursts	0xCC	a won building bursts into pieces	once		yes
+building-arrives	0xCD	a won building's pieces fly to the panel	once		yes
+building-gathers	0xCE	a won building's pieces gather	once		yes
+low-health	0xCF	a person close to death: small birds turning round their head	loop		yes
+enemy-shaman-killed	0xD0	the player killed another tribe's shaman: her soul swirls away, good news	once		yes
+shaman-lost	0xD1	the player's shaman died: her soul swirls away, bad news	once		yes
+into-the-wind	0xD2	a person is taken by a whirlwind: a turning scream	once	into-the-air	yes
+branch-snaps	0xD4	a branch is torn off a tree	once		yes
+bed-sea-wind	0xD5	the sea of one kind of land (theme 16), windy, under everything	variety	bed-sea	yes
+building-done	0xD7	a building is finished: a bell	once		yes
+angel-voice	0xD8	an angel of death appears: its voice	once		yes
+angel-falls	0xD9	what brings the angel falls from the sky: a long falling howl	once		yes
+angel-lands	0xDA	it hits the ground: a deep blow that spreads	once		yes
+angel-flaps	0xDB	one beat of the angel's great wings	once		yes
+angel-roars	0xDC	the angel roars	once		yes
+view-kept	0xDD	the player keeps a point of view: a short click	once	click	yes
+view-back	0xDE	the camera jumps somewhere: a quick whoosh	once	flyby-cancelled	yes
+no-way	0xE1	people cannot get where they are sent: a surprised "huh?"	once		yes
+shaman-no-way	0xE2	the shaman cannot get where she is sent	once	no-way	yes
+message	0xE3	a new message drops into the column: a light knock	once		yes
+message-bounces	0xE4	the message bounces as it lands: the knock, softer	once	message	yes

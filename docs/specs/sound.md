@@ -161,7 +161,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   entry 0); the intensity comes from how many of the player's living people attack, challenge or are in a melee
   (`audio_drums::fight_intensity`): none calm, 1-4 attacking (entry 1), `MELEE_ARMY` (5) or more melee (entries
   2/3), instead of the original's attacking/in-a-melee flag.
-- Loaded from the install at startup (`audio_load.rs`, nothing with `--no-original`): `PopDrones22` entry 0 as
+- Loaded from the install at startup (`audio_load.rs`; without one, "Our own sounds" below): `PopDrones22` entry 0 as
   the Menu track and entries 1-4 as the Game variants, their raw Layer II streams decoded by symphonia; the ten
   drum banks, each entry as a WAV (entry 0 included, played as stored).
 - `Soundd2` cues through the sound id table ("Sound id table", `audio_ids.rs`): each `SoundCue` names its id
@@ -253,6 +253,40 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
   clicks of the panel, discoveries, the soul swirls). With `--no-original` nothing is loaded and the game is
   silent: no CC0 or own sound assets exist yet.
+
+## Our own sounds
+Without an install (or with `--no-original`) `audio_ours.rs` fills the library from `assets/sounds/`; with one the
+original's play, never a mix of both. A **role** is one of the original's sound ids under a name of ours (`chop` is `0x01`),
+or a music track. `assets/sounds/roles.tsv` has one row per role our code asks for and no other:
+
+| Column | Content |
+|---|---|
+| `role` | our name, the file name's start |
+| `id` | the original's sound id, or empty for the music tracks |
+| `what` | in our words: when it plays and what is heard |
+| `kind` | `once`, `loop` (the same clip again) or `variety` (a new variant each time one ends); for whoever makes the sound, the code does not read it |
+| `reuse` | another role whose files serve here while it has none of its own, or empty |
+| `needed` | `no` for what we do without for now (the voices answering a selection or an order, the spell shouts) |
+
+The files are `<role>-<n>.ogg` (Vorbis), `n` from 1, one per variant, found by name: a new one needs no code and no edit of the table.
+A role without a file, nor any in the role it reuses, stays silent; no drums. Volume and priority come from the id's record, as
+for the original's sounds. Tests in `audio_ours.rs` hold the table to `cues()`'s ids, and each file to a role, a number without a gap, a credit and
+a decoder that reads it. `just sprites` lists the roles in `target/audio.html`, those missing first, each next to the
+original's when there is an install.
+
+### Adding a sound
+What is needed: a file (WAV or any other), the role (`chop`, or "chopping wood"), who made it and with what, and its licence.
+1. Find the role in `roles.tsv`. None fits: our code never plays it; say so, and add a cue only if the user wants it.
+2. Check its origin: made by the user, or under a licence AGENTS.md accepts, not cut or altered from the
+   original's. Unclear: ask.
+3. Convert: `ffmpeg -i in.wav -map_metadata -1 -ac 1 -ar 44100 -c:a libvorbis assets/sounds/<role>-<n>.ogg`, `n` the next free
+   number. One channel for what plays at a place on the map; two (`-ac 2`) for music and the ambience beds. No silence at the start; a
+   `loop` must join end to start.
+4. Add its line to `assets/CREDITS.md`, the file as `sounds/<role>-<n>.ogg` (or `sounds/<role>-*` for all of a role's).
+5. `just test`, then `just sprites` and check in `target/audio.html` that the role is done.
+6. Commit the file and its credit together.
+
+All files are to be made equally loud, the record makes a faint one faint; how loud is to be settled with the first ones.
 
 ## PopSoundEditor discrepancies
 The editor works on its own exports but misreads parts of the format. Do not copy these:

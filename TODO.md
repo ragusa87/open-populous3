@@ -67,7 +67,7 @@ Nothing else waits on it and it pays off only once there is more to render and s
 AGENTS.md's bar is that everything shippable works with `--no-original`; [assets.md](docs/specs/assets.md) has
 each asset family's status in both modes. Independent of the other tiers, so it can run in parallel.
 
-- [Sound](docs/todo/sound.md): CC0 audio (silent without an install today), the fight bank, unwired events.
+- [Sound](docs/todo/sound.md): our own sounds (silent without an install today), the moments not wired.
 - [Art](docs/todo/art.md): building and 6 spell icons, ritual scenery, vehicles, worker clips, the effect sprite
   frame mapping.
 

@@ -20,7 +20,7 @@ after (not run), then delete the plan and its row.
 In this order unless the user says otherwise, each at its step 1:
 1. [custom-levels.md](custom-levels.md): levels of our own, needed before [campaign.md](campaign.md).
    `LevelList::original_files` now says whether the install is read, which its "In the code" section needs.
-2. [our-sounds.md](our-sounds.md): the loader, table and catalogue; the user makes the sounds.
+2. [our-sounds.md](our-sounds.md): all in place, waiting for the first sound the user makes.
 
 ## Small things seen, not done
 - Spell tiles: "paused" is cut to "pause" on a tile with four dots (`hud/spells.rs`, the badge). A pause mark beside

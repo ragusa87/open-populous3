@@ -199,7 +199,8 @@ Sound is client-only: the simulation never knows about it, so lockstep is untouc
   person's phase, effects and buildings appearing or gone, vehicles under way, fights and shields in reach).
   The third the rest: wood dropped, discoveries, refused moves, battle cries, crowds, the message dialog.
   `audio_ambience.rs`: the ambience bed and its random calls, from the ground around the camera.
-  `audio_load.rs` fills the library, each cue from its sound id's entries (`audio_ids.rs`, the id table).
+  `audio_load.rs` fills the library from an install, each cue from its sound id's entries (`audio_ids.rs`, the id table);
+  without one `audio_ours.rs` does from `assets/sounds` (sound.md "Our own sounds").
 - `savegame.rs`: quick save and load (docs/specs/savegame.md), the map's `game_core::save::Snapshot` plus the camera,
   speed, selection and tab, put in play through `world::MapInstall` (the one path a new game and a level switch take).
 - `user_settings.rs`: the volumes and Mute all, as JSON in the platform config dir

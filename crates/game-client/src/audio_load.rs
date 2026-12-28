@@ -1,6 +1,6 @@
 //! Fills the `SoundLibrary` from the player's own install (sound.md "Playback in the client"): the music
-//! (`PopDrones22`), the drum banks (`PopDrum0..922`) and the effects and voices (`Soundd2`). Nothing is read with
-//! `--no-original`.
+//! (`PopDrones22`), the drum banks (`PopDrum0..922`) and the effects and voices (`Soundd2`). Without one, `audio_ours`
+//! fills it instead.
 
 use crate::audio::{CueInfo, Family, MusicTrack, SoundClip, SoundCue, SoundLibrary};
 use crate::audio_ids::{self, SoundIdRecord};

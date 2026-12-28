@@ -5,8 +5,9 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Assets
-- [ ] CC0 (or our own) sounds for `--no-original`: none sourced yet; with `--no-original` the game is silent
-  (assets.md "Audio").
+- [ ] Our own sounds for `--no-original`: none yet, so it is silent; `just sprites` lists the missing ones in
+  `target/audio.html` (sound.md "Adding a sound").
+- [ ] The drums without an install: none can be added yet (`audio_ours.rs` reads no drum bank).
 
 ## Moments not wired
 Sounds we have, at moments the original also plays them (sound.md "Sound id table"), found by reading its "Use" column

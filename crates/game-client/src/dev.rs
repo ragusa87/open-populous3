@@ -70,6 +70,11 @@ fn assets_dir() -> String {
     )
 }
 
+/// Our own sounds (docs/specs/sound.md "Adding a sound").
+pub fn sounds_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(assets_dir()).join("sounds")
+}
+
 /// Our own levels, a folder each (docs/specs/level-format.md "Making a level").
 pub fn custom_levels_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(assets_dir()).join("levels")

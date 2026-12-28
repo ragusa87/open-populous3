@@ -5,6 +5,8 @@ person animation (docs/specs/animations.md, `pop3_format::anim`), composed from 
 original art: never commit it.
 Also target/audio.html: every sound of the `Sound/` banks (docs/specs/sound.md), extracted next to it into
 target/audio/ (wav, or mp3 with --mp3; the MPEG Layer II music always to mp3, needs ffmpeg). Never commit them either.
+Above them, every sound our code asks for (assets/sounds/roles.tsv) with the original's variants and ours next to each
+other: the list of sounds to make. Without an install the audio page still comes out, with ours only.
 
 uvx --with pillow python tools/sprite_catalog.py [install dir] [out.html] [--audio-out audio.html] [--mp3]
 """
@@ -14,6 +16,7 @@ import base64
 import io
 import json
 import os
+import pathlib
 import re
 import struct
 import subprocess
@@ -539,28 +542,67 @@ AUDIO_PAGE = r"""<!doctype html><meta charset="utf-8"><title>Audio catalog</titl
 <style>
 :root{--bg:#1d1a16;--fg:#eee3cf;--card:#2c2722;--mute:#a59783}
 body{font-family:sans-serif;background:var(--bg);color:var(--fg);margin:16px}
-header{position:sticky;top:0;background:var(--bg);padding:8px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:1}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 0}
+h2{font-size:16px;margin:28px 0 4px} p{margin:4px 0;color:var(--mute);font-size:13px}
 input,select{background:var(--card);color:var(--fg);border:1px solid #555;padding:4px}
 table{border-collapse:collapse;font-size:12px;width:100%}
-td,th{padding:3px 8px;text-align:left;border-bottom:1px solid var(--card)}
+td,th{padding:3px 8px;text-align:left;border-bottom:1px solid var(--card);vertical-align:top}
 th{color:var(--mute);font-weight:normal}
 .mute{color:var(--mute)} audio{height:28px;vertical-align:middle}
+.clip{white-space:nowrap;margin-bottom:3px}
+.state{font-weight:bold} .done,.reused{color:#8fc27a} .missing{color:#e8a05c}
 </style>
-<header>
+<h2 style="margin-top:0">Sounds our code asks for</h2>
+<p>From assets/sounds/roles.tsv; how to add one: docs/specs/sound.md "Adding a sound". "Try a file" plays a sound from this
+computer next to the others, without keeping it.</p>
+<div class="bar">
+<input id="rq" placeholder="search role, id, what" size="30">
+<select id="state"><option value="missing">missing</option><option value="done">done</option><option value="reused">reused</option>
+<option value="not needed">not needed</option><option value="">all states</option></select>
+<span id="rcount"></span>
+</div>
+<table><thead><tr><th>role</th><th>id</th><th>what it is</th><th>state</th><th>original</th><th>ours</th><th>try a file</th></tr></thead>
+<tbody id="roles"></tbody></table>
+<h2>Gaps in our code</h2>
+<p>Sounds the original plays and our code never asks for: each has its reason in the client's audio_load.rs (GAPS).</p>
+<table><thead><tr><th>id</th><th>name</th><th>original</th></tr></thead><tbody id="gaps"></tbody></table>
+<h2>Every entry of the banks</h2>
+<div class="bar">
 <input id="q" placeholder="search name, file:index" size="30">
 <select id="file"><option value="">all files</option></select>
+<label><input type="checkbox" id="unused"> unused too</label>
 <label><input type="checkbox" id="all"> unplayable too</label>
 <span id="count"></span>
-</header>
+</div>
 <table><thead><tr><th>file:index</th><th>name</th><th>format</th><th>length</th><th>loop (bytes)</th><th></th></tr></thead>
 <tbody id="rows"></tbody></table>
 <script>
-const SOUNDS = __DATA__;
+const SOUNDS = __DATA__, ROLES = __ROLES__, GAPS = __GAPS__;
 const $ = id => document.getElementById(id);
+const text = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const clips = list => list.map(c => `<div class="clip"><audio controls preload="none" src="${text(c.src)}"></audio>
+  <span class="mute">${text(c.label)}</span></div>`).join('') || '<span class="mute">none</span>';
 for (const v of [...new Set(SOUNDS.map(s => s.file))]) $('file').add(new Option(v, v));
+function renderRoles() {
+  const q = $('rq').value.toLowerCase(), state = $('state').value;
+  const shown = ROLES.filter(r => (!state || r.state === state) && (!q || `${r.role} ${r.id} ${r.what}`.toLowerCase().includes(q)));
+  $('roles').innerHTML = shown.map(r => `<tr><td><b>${text(r.role)}</b></td><td class="mute">${r.id}</td>
+    <td>${text(r.what)}<div class="mute">${r.kind}</div></td>
+    <td class="state ${r.state}">${r.state}${r.reuse ? `<div class="mute">same as ${text(r.reuse)}</div>` : ''}</td>
+    <td>${clips(r.original)}</td><td>${clips(r.ours)}</td><td><input type="file" accept="audio/*"></td></tr>`).join('');
+  $('rcount').textContent = `${shown.length} / ${ROLES.length}`;
+}
+$('roles').addEventListener('change', e => {
+  if (e.target.type !== 'file' || !e.target.files.length) return;
+  const cell = e.target.parentElement, a = cell.querySelector('audio') || cell.appendChild(document.createElement('audio'));
+  if (a.src) URL.revokeObjectURL(a.src);
+  a.controls = true;
+  a.src = URL.createObjectURL(e.target.files[0]);
+});
+$('gaps').innerHTML = GAPS.map(g => `<tr><td>${g.id}</td><td>${text(g.name)}</td><td>${clips(g.original)}</td></tr>`).join('');
 function render() {
   const q = $('q').value.toLowerCase(), file = $('file').value;
-  const shown = SOUNDS.filter(s => (s.src || $('all').checked) && (!file || s.file === file)
+  const shown = SOUNDS.filter(s => (s.src || $('all').checked) && (s.used || $('unused').checked) && (!file || s.file === file)
     && (!q || `${s.name} ${s.file}:${s.index}`.toLowerCase().includes(q)));
   $('rows').innerHTML = shown.map(s => `<tr><td>${s.file}:${s.index}</td><td>${s.name || '<span class="mute">(unnamed)</span>'}</td>
     <td class="mute">${s.format}</td><td>${s.length.toFixed(2)} s</td><td class="mute">${s.loop ? s.loop.join('-') : ''}</td>
@@ -568,14 +610,92 @@ function render() {
       : `<span class="mute">${s.why}</span>`}</td></tr>`).join('');
   $('count').textContent = `${shown.length} / ${SOUNDS.length}`;
 }
-for (const id of ['q', 'file', 'all']) $(id).addEventListener('input', render);
+for (const id of ['rq', 'state']) $(id).addEventListener('input', renderRoles);
+for (const id of ['q', 'file', 'all', 'unused']) $(id).addEventListener('input', render);
 document.addEventListener('play', e => { for (const a of document.querySelectorAll('audio')) if (a !== e.target) a.pause(); }, true);
+renderRoles();
 render();
 </script>"""
 
 
-def audio_page(rows):
-    return AUDIO_PAGE.replace("__DATA__", json.dumps(rows))
+def audio_page(rows, roles=(), gaps=()):
+    def data(value):
+        return json.dumps(value).replace("</", "<\\/")
+
+    return (AUDIO_PAGE.replace("__DATA__", data(rows)).replace("__ROLES__", data(list(roles)))
+            .replace("__GAPS__", data(list(gaps))))
+
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+OUR_SOUNDS = os.path.join(ROOT, "assets", "sounds")
+SOUND_IDS = os.path.join(ROOT, "docs", "specs", "sound-ids.tsv")
+MUSIC_BANK, SFX_BANK, FIGHT_BANK = "popdrones22.sdt", "soundd2.sdt", "popfightnew.sdt"
+
+
+def tsv(text):
+    """Rows of a tab-separated table as dicts, by its first line's names."""
+    lines = [line.split("\t") for line in text.splitlines()]
+    return [dict(zip(lines[0], line)) for line in lines[1:]]
+
+
+def id_entries(row):
+    """(bank, entry indexes) a row of sound-ids.tsv plays; no index for an id without a sample."""
+    bank = FIGHT_BANK if row["bank"] == "fight" else SFX_BANK
+    if not row["first"].isdigit():
+        return bank, range(0)
+    return bank, range(int(row["first"]), int(row["first"]) + int(row["count"]))
+
+
+def our_files(names):
+    """Each role's own files among `names`, by variant: `chop-2.ogg` is the second of `chop`."""
+    found = {}
+    for name in names:
+        m = re.fullmatch(r"(.+)-([1-9][0-9]*)\.ogg", name)
+        if m:
+            found.setdefault(m[1], []).append((int(m[2]), name))
+    return {role: [name for _, name in sorted(files)] for role, files in found.items()}
+
+
+def role_state(role, files):
+    """Done when it has a file, reused when the role it reuses has one (nothing says it anywhere else)."""
+    if role["role"] in files:
+        return "done"
+    if role["reuse"] in files:
+        return "reused"
+    return "missing" if role["needed"] == "yes" else "not needed"
+
+
+def catalogue(roles, ids, files, rows, ours_src):
+    """The page's roles and gaps, and each bank entry of `rows` marked used or not. `ours_src`: a file of ours as the
+    page's address."""
+    at = {(r["file"].lower(), r["index"]): r for r in rows}
+
+    def clips(bank, indexes):
+        entries = [r for i in indexes if (r := at.get((bank, i)))]
+        for r in entries:
+            r["heard"] = True
+        return [{"src": r["src"], "label": f"{r['name']} {r['length']:.1f} s"} for r in entries if r["src"]]
+
+    by_id = {row["id"]: row for row in ids}
+    music = {"music-menu": range(1), "music-game": range(1, 1 + max((r["index"] for r in rows), default=0))}
+    out = []
+    for role in roles:
+        source = (MUSIC_BANK, music.get(role["role"], range(0))) if not role["id"] else id_entries(by_id[role["id"]])
+        own = files.get(role["role"]) or files.get(role["reuse"]) or []
+        out.append({**role, "state": role_state(role, files), "original": clips(*source),
+                    "ours": [{"src": ours_src(name), "label": name} for name in own]})
+    for r in rows:
+        # The drum banks are played whole.
+        r["used"] = r.pop("heard", False) or r["file"].lower().startswith("popdrum")
+    asked = {role["id"] for role in roles}
+    gaps = []
+    for row in ids:
+        bank, indexes = id_entries(row)
+        if row["played"] == "yes" and len(indexes) and row["id"] not in asked:
+            gaps.append({"id": row["id"], "name": row["name"], "original": clips(bank, indexes)})
+    for r in rows:
+        r.pop("heard", None)
+    return out, gaps
 
 
 def audio_format(entry):
@@ -585,12 +705,12 @@ def audio_format(entry):
     return f"{entry['bits']}-bit {channels}, {entry['rate']} Hz"
 
 
-def write_audio(install, out, mp3):
-    """`out` and, next to it, an `audio/` folder with every playable sound of the install's `Sound/` banks."""
+def bank_rows(install, out, mp3):
+    """Every entry of the install's `Sound/` banks, the playable ones extracted to an `audio/` folder next to `out`."""
     sound_dir = next((os.path.join(install, d) for d in os.listdir(install) if d.lower() == "sound"), None)
     if sound_dir is None:
-        print(f"no Sound folder in {install}: {out} skipped")
-        return
+        print(f"no Sound folder in {install}: our own sounds only")
+        return []
     files_dir = os.path.join(os.path.dirname(out) or ".", "audio")
     rows = []
     for bank in sorted((f for f in os.listdir(sound_dir) if f.lower().endswith(".sdt")), key=str.lower):
@@ -611,24 +731,48 @@ def write_audio(install, out, mp3):
                     fh.write(raw)
             rows.append({"file": bank, "index": entry["index"], "name": entry["name"], "format": audio_format(entry),
                          "length": duration(entry), "loop": entry["loop"], "src": src, "why": why})
+    return rows
+
+
+def write_audio(install, out, mp3):
+    """The audio page: our roles against the original's sounds, then every bank entry (none without an install)."""
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    rows = bank_rows(install, out, mp3) if install else []
+    with open(os.path.join(OUR_SOUNDS, "roles.tsv")) as fh:
+        roles = tsv(fh.read())
+    with open(SOUND_IDS) as fh:
+        ids = tsv(fh.read())
+    here = os.path.dirname(os.path.abspath(out))
+
+    def src(name):
+        return pathlib.PurePath(os.path.relpath(os.path.join(OUR_SOUNDS, name), here)).as_posix()
+
+    roles, gaps = catalogue(roles, ids, our_files(os.listdir(OUR_SOUNDS)), rows, src)
     with open(out, "w") as fh:
-        fh.write(audio_page(rows))
-    print(f"{out}: {sum(1 for r in rows if r['src'])} sounds extracted to {files_dir}, {len(rows)} in all")
+        fh.write(audio_page(rows, roles, gaps))
+    missing = sum(1 for r in roles if r["state"] == "missing")
+    print(f"{out}: {len(roles)} roles, {missing} without a sound of ours; {len(rows)} bank entries")
 
 
 def main():
-    from model_mapping import find_install, read
-    from spell_icons import sprites
-
     parser = argparse.ArgumentParser(description="target/sprites.html and target/audio.html from the original files")
     parser.add_argument("install", nargs="?")
     parser.add_argument("out", nargs="?", default="target/sprites.html")
     parser.add_argument("--audio-out", default="target/audio.html")
     parser.add_argument("--mp3", action="store_true", help="extract the sounds as mp3 (ffmpeg) instead of wav")
     args = parser.parse_args()
-    install = args.install or find_install()
+    try:
+        # Both look for the install as they are loaded, and give up without one.
+        from model_mapping import find_install, read
+        from spell_icons import sprites
+        install = args.install or find_install()
+    except SystemExit:
+        install = None
     out = args.out
     write_audio(install, args.audio_out, args.mp3)
+    if not install:
+        print("no install found (give its path, or set POP3_INSTALL): sprites page skipped")
+        return
     data_dir = next((os.path.join(install, d) for d in os.listdir(install) if d.lower() == "data"), install)
     raw = read(data_dir, "pal0-0.dat")
     pal = [tuple(raw[i * 4:i * 4 + 3]) for i in range(256)]
