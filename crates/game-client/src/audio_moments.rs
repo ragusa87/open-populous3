@@ -1,6 +1,6 @@
 //! More game moments turned into sounds (sound.md "Sound id table"): wood dropped, a discovery claimed, a move
 //! refused, the reincarnation site's ground levelled, the battle cries of attack groups, a win and Armageddon's
-//! crowds, and the pages opening. Like `audio_world`: pure choices, thin systems that compare the map with what they
+//! crowds, a flooded building going under, and the pages opening. Like `audio_world`: pure choices, thin systems that compare the map with what they
 //! saw last.
 
 use crate::audio::{PlaySound, SoundCue};
@@ -453,6 +453,36 @@ fn crash_sounds(
     watch.seen = now;
 }
 
+/// Turns between two rumbles of a flooded building going under [exe], the first as it starts.
+pub const SINK_RUMBLE: u32 = 32;
+
+/// The buildings going under that rumble this turn, where they stand.
+pub fn sinking_rumbles(map: &GameMap) -> Vec<(u16, u16)> {
+    use game_core::foundation::{Collapse, SINK_TICKS};
+    map.buildings
+        .iter()
+        .filter(|b| match &b.collapse {
+            Some(Collapse::Sinking { left }) => {
+                (SINK_TICKS.get() - left.left().get()).is_multiple_of(SINK_RUMBLE)
+            }
+            _ => false,
+        })
+        .map(|b| b.centre())
+        .collect()
+}
+
+fn sinking_sounds(
+    map: Res<CurrentMap>,
+    mut last: Local<Option<Tick>>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    if advance(&mut last, &map.0).0 {
+        for (x, z) in sinking_rumbles(&map.0) {
+            sounds.write(PlaySound::at(SoundCue::StoneRise, cells(x, z)));
+        }
+    }
+}
+
 /// A page turning as the message dialog opens [guess: which pages the original turns is not traced].
 fn dialog_sounds(
     map: Res<CurrentMap>,
@@ -479,6 +509,7 @@ impl Plugin for AudioMomentsPlugin {
                 levelling_sounds,
                 cry_sounds,
                 crash_sounds,
+                sinking_sounds,
                 dialog_sounds,
             )
                 .in_set(crate::menu::Gameplay),
@@ -571,6 +602,22 @@ mod tests {
             crashes(&angel, &was, &late),
             [(SoundCue::BlastImpact, None)]
         );
+    }
+
+    #[test]
+    fn a_flooded_building_rumbles_every_32_turns() {
+        let mut map = GameMap::sandbox_buildings();
+        assert!(sinking_rumbles(&map).is_empty());
+        let mut left = game_core::time::Countdown::new(game_core::foundation::SINK_TICKS);
+        let mut heard = Vec::new();
+        for turn in 0..80 {
+            map.buildings[0].collapse = Some(game_core::foundation::Collapse::Sinking { left });
+            if !sinking_rumbles(&map).is_empty() {
+                heard.push(turn);
+            }
+            left.tick();
+        }
+        assert_eq!(heard, [0, 32, 64]);
     }
 
     #[test]

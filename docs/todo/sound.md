@@ -12,11 +12,10 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 ## Moments not wired
 Sounds we have, at moments the original also plays them (sound.md "Sound id table"), found by reading its "Use" column
 against our code on 2026-12-28:
-- [ ] `0x2C`, besides drowning and whirlwinds: a volcano's fireball and lava going into the sea.
-- [ ] `0x6A`: a building switched on or off.
 - [ ] `0x71`, `0x72`: the sparkle swirl of a discovery that is neither a spell nor a building, once it is drawn; `0x70` for
   those too (only spells and buildings leave a `Discovery` behind).
-- [ ] `0x9F`: a building or a burnt-out ground fire sinking, every 32 turns.
+- [ ] `0x2C` as lava bubbles (effect 0x40, "lava gloop") over the sea: no such bubbles drawn yet (hfx 1280-1287).
+- [ ] [spec] `0x9F` of "a burnt-out ground fire (scenery 11/12)" every 32 turns: which object that is and when it goes under.
 - [ ] `0xE1`: its advisor message (text 603) with it.
 - [ ] The angel's roar puffs smoke from its mouth each turn (`Angel::roar`, `angel_of_death::Mouth`; rev/angel-of-death.md
   "Visuals").
@@ -38,7 +37,6 @@ against our code on 2026-12-28:
   drink do not).
 - [ ] The cast shout as the cast starts, not at the spell's launch.
 - [ ] The shield hum within 48 cells of the listener for "drawn near the camera".
-- [ ] The lava loop runs to the effect's end (the original stops it once the flow stops growing).
 - [ ] The ambience bed's "near the camera" as 12 cells round the look-at point, its shore weight as a share, the
   random one-shots' per-frame odds counted at 30 frames a second.
 - [ ] The drums' fight intensity: scaled by the player's people engaged, calm silent (`audio_drums::fight_intensity`,

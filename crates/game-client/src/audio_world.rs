@@ -299,7 +299,7 @@ pub fn effect_cues(kind: &EffectKind) -> Vec<SoundCue> {
     match kind {
         EffectKind::Splash => vec![Splash],
         EffectKind::Explosion => vec![BlastImpact],
-        EffectKind::PanickingBlast(b) if b.wet => vec![FireballFalls, FireballSplash],
+        EffectKind::PanickingBlast(b) if b.wet => vec![FireballFalls, FireballSplash, Splash],
         EffectKind::PanickingBlast(_) => vec![FireballFalls, BlastImpact],
         EffectKind::SimpleBlast(_) => vec![Whoosh],
         EffectKind::Lightning(_) => vec![Thunder],
@@ -320,8 +320,8 @@ pub fn effect_cues(kind: &EffectKind) -> Vec<SoundCue> {
 pub const WIND_TAIL: u32 = 12;
 
 /// The loop an effect keeps going while it lives: a variety loop (a fresh variant each time) or the same sample.
-/// The whirlwind's wind stops once fewer than `WIND_TAIL` turns remain; the lava flow's goes on to its end here
-/// (the original stops it once the flow stops growing, not modelled).
+/// The whirlwind's wind stops once fewer than `WIND_TAIL` turns remain; the lava flow's once it
+/// stops growing (a fissure, which never grows, has none).
 pub fn effect_loop(kind: &EffectKind, left: u32) -> Option<(SoundCue, LoopKind)> {
     match kind {
         EffectKind::Whirlwind(_) if left >= WIND_TAIL => Some((SoundCue::Wind, LoopKind::Variety)),
@@ -331,7 +331,7 @@ pub fn effect_loop(kind: &EffectKind, left: u32) -> Option<(SoundCue, LoopKind)>
         EffectKind::Erode(_) => Some((SoundCue::ErodeRumble, LoopKind::Repeat)),
         EffectKind::Earthquake(_) => Some((SoundCue::QuakeRumble, LoopKind::Repeat)),
         EffectKind::Volcano(_) => Some((SoundCue::VolcanoRumble, LoopKind::Repeat)),
-        EffectKind::Lava(_) => Some((SoundCue::Lava, LoopKind::Repeat)),
+        EffectKind::Lava(l) if l.is_spreading() => Some((SoundCue::Lava, LoopKind::Repeat)),
         _ => None,
     }
 }
@@ -1393,6 +1393,29 @@ mod tests {
             Some((SoundCue::GroundFire, LoopKind::Variety))
         );
         assert_eq!(effect_loop(&EffectKind::Splash, 5), None);
+    }
+
+    #[test]
+    fn a_fireball_in_the_sea_splashes_twice() {
+        let ball =
+            game_core::panicking_blast::effect(game_core::tribes::TribeId::Blue, (0, 0), true);
+        assert_eq!(
+            effect_cues(&ball.kind),
+            [
+                SoundCue::FireballFalls,
+                SoundCue::FireballSplash,
+                SoundCue::Splash
+            ]
+        );
+    }
+
+    #[test]
+    fn lava_rumbles_while_it_spreads_only() {
+        let flow = game_core::lava::flowing(game_core::tribes::TribeId::Blue, (0, 0), 128);
+        assert!(effect_loop(&flow.kind, 200).is_some());
+        let fissure =
+            game_core::lava::effect(game_core::tribes::TribeId::Blue, (0, 0), vec![(1, 1)]);
+        assert_eq!(effect_loop(&fissure.kind, 30), None);
     }
 
     #[test]

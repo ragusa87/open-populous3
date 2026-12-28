@@ -215,6 +215,11 @@ impl Lava {
             .collect()
     }
 
+    /// Whether its flow still grows; never an earthquake's fissure.
+    pub fn is_spreading(&self) -> bool {
+        matches!(self.mode, Mode::Flowing(Phase::Growing { .. }))
+    }
+
     /// How far through its own fixed-length cooling fade the whole patch is right now, `0.0` the turn it starts to
     /// `1.0` the turn its cells disappear for good: `None` outside `Mode::Flowing(Phase::Fading)` (still growing,
     /// already gone, or `Mode::Static`, whose own `blend` already decays smoothly all the way down to `GONE_BLEND`

@@ -181,7 +181,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
   `hud/minimap.rs`), a camera point kept (`0xDD`) and gone back to (`0xDE`), a spell (`0x73`) or a building (`0x60`)
-  picked on the panel, an armed spell cast (`0x6A`), the menu click (`0x6A`;
+  picked on the panel, an armed spell cast and a tooltip's button, dismantle or unload (`0x6A`), the menu click (`0x6A`;
   the original's menus are silent, it plays 0x6A only in the Encyclopaedia and the message dialog:
   rev/menus.md "Front-end menus"), a reincarnation site's stones rising (`0x9F`, every second stone,
   "Pillars" [exe]) and each stone head talking once per nod as it tips forward (`0xC1`; the original on its
@@ -228,14 +228,15 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     ghost army, land bridge (two ids), the angel's cast and meteor launch, its shockwave (`0xDA`), flatten,
     convert, hypnotism, a spy's firebrand, a ground fire catching (`0xB6`). Loops while they live: variety for the
     whirlwind (stopped under 12 turns left), the swarm, the swamp, the ground fire; the same sample for erosion,
-    the earthquake, the volcano and the lava (the original stops the lava's once its flow stops growing: not
-    modelled). The earthquake cracks (`0x15`) halfway, the volcano's cone rising (`0xB0`) halfway.
+    the earthquake, the volcano and a lava flow while it spreads. The earthquake cracks (`0x15`) halfway, the volcano's cone rising (`0xB0`) halfway.
   - Wood lost by a standing building not burning: a crack under a whirlwind or earthquake within `STORM_REACH`
     (`0x12`, ours: the simulation does not say which took it), else a creak (`0x34`); one shaking under an attack creaks too, every 4 turns
     with 1 chance in 4 (`creaks`, rev/combat.md "What the owner is told"); half the branches a whirlwind
     tears off snap (`0xD4`).
   - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt. A volcano's fireball bursts out (`0xBC`);
-    each of Firestorm's falls with `0xB3`, one going into the sea with `0x55` as well.
+    each of Firestorm's falls with `0xB3`, one going into the sea with `0x55` and a splash (`0x2C`) as well; a volcano's makes no
+    splash there (rev/fire.md "Volcano fireballs").
+  - A flooded building going under rumbles (`0x9F`) as it starts and every 32 turns [exe; that it is this sinking: guess].
   - Vehicles: the moving loop from setting off to parking; going down or up wrecked, or gone without that,
     `boatexp`/`bloonpop`.
   - Buildings: the burning crackle while its countdown is above 79; the bell when one is finished.

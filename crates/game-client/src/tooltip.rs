@@ -1577,6 +1577,7 @@ fn press_toggle(
     mut schedule: ResMut<crate::units::GameSchedule>,
     map: Res<CurrentMap>,
     mut selection: ResMut<Selection>,
+    mut sounds: MessageWriter<crate::audio::PlaySound>,
 ) {
     for (interaction, button, image, bg) in &mut buttons {
         let Some(command) = button.toggle.command() else {
@@ -1597,6 +1598,7 @@ fn press_toggle(
             if let Some(everyone) = unloaded(&map.0, button.toggle) {
                 selection.units = everyone;
             }
+            sounds.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::Click));
             schedule.issue(command);
         }
     }
