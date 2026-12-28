@@ -4672,6 +4672,7 @@ dependencies = [
 name = "pop3-format"
 version = "0.2.0"
 dependencies = [
+ "pop3-ai-script",
  "serde",
 ]
 

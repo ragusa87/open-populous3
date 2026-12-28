@@ -1496,7 +1496,8 @@ end
 ## What this means here
 - `source.rs` compiles the source language above into a `cpscr` file laid out as the shipped ones, for our own levels
   (level-format.md "Making a level"): one dialect, braces; `ENDIF` and `SCRIPT_END` mandatory; `&&` after `||` in a condition is
-  refused, as the left-nested files would read it `(a || b) && c`.
+  refused, as the left-nested files would read it `(a || b) && c`. `source::print` is the way back (`$v0`... for the variables, whose
+  names are not in the file): `just level-info` prints a level's scripts with it, `ai_script_info <file> --source` one.
 - `crates/pop3-ai-script` parses `cpscr` into the statement tree above (`ast.rs`), folds a recognized
   `FLYBY_CREATE_NEW..=FLYBY_START` run into one `Stmt::Flyby` (`flyby.rs`), and runs the tree's control flow
   (`IF`/`EVERY`/`SET`/`INCREMENT`/`DECREMENT`/`MULTIPLY`/`DIVIDE`) through `interp::Interpreter`, which resolves

@@ -30,8 +30,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] Check that levels 2100/2110/2131 (no script file) fall back to no script cleanly end to end.
 
 ## Tooling
-- [ ] A decompiled-listing pretty-printer in `pop3-ai-script`, so `just level-info` prints the level's tribes' scripts
-  next to its things, triggers and markers.
 - [ ] `cpscr081`/`cpscr099`'s smaller layouts, only if ever needed (no level slot uses them).
 
 ## Flybys and camera

@@ -6,3 +6,7 @@ license.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+
+# The example `level_info` prints the level's scripts too.
+[dev-dependencies]
+pop3-ai-script = { path = "../pop3-ai-script" }

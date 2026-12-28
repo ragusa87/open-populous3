@@ -1,5 +1,6 @@
 //! `cargo run -p pop3-format --example level_info -- path/to/levl2001.dat [all]`
-//! Prints the header, version, map blocks and the first things (all of them with `all`).
+//! Prints the header, version, map blocks, the first things (all of them with `all`) and the computer tribes' scripts found
+//! beside the level, as source.
 use pop3_format::header::{LevelFlags, cell_of};
 use pop3_format::{Level, LevelHeader, LevelVersion, ThingData};
 
@@ -92,5 +93,16 @@ fn main() {
             t.x,
             t.z
         );
+    }
+    for (tribe, &n) in hdr.ai_scripts.iter().enumerate().filter(|s| *s.1 != 0) {
+        let file = std::path::Path::new(&path).with_file_name(format!("cpscr{n:03}.dat"));
+        let script = std::fs::read(&file)
+            .map_err(|e| e.to_string())
+            .and_then(|d| pop3_ai_script::RawScript::parse(&d).map_err(|e| e.to_string()))
+            .and_then(|raw| pop3_ai_script::source::print(&raw).map_err(|e| e.to_string()));
+        match script {
+            Ok(source) => println!("  tribe {tribe}, script {n}:\n{source}"),
+            Err(e) => println!("  tribe {tribe}, script {n}: {e}"),
+        }
     }
 }

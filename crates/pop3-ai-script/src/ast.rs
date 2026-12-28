@@ -359,13 +359,18 @@ impl<'a> Parser<'a> {
     }
 }
 
-pub fn parse(raw: &RawScript) -> Result<Script, AstError> {
+/// The statements one for one, no flyby folded.
+pub fn parse_plain(raw: &RawScript) -> Result<Script, AstError> {
     let mut parser = Parser {
         words: &raw.code,
         fields: &raw.fields,
         pos: 0,
     };
-    let mut script = parser.parse_script()?;
+    parser.parse_script()
+}
+
+pub fn parse(raw: &RawScript) -> Result<Script, AstError> {
+    let mut script = parse_plain(raw)?;
     flyby::reduce_flybys(&mut script.block);
     Ok(script)
 }

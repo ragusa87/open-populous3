@@ -1,10 +1,14 @@
-//! Script source to `cpscr` file: the community editor's dialect (docs/specs/ai-scripts.md "Source language"),
+//! Script source to `cpscr` file, and back: the community editor's dialect (docs/specs/ai-scripts.md "Source language"),
 //! compiled the way the shipped files look ("Writing scripts the way the originals look"). Our own levels' scripts are
 //! written in it.
 
+use crate::ast::{self, AssignOp, AstError, BinOp, Block, Cond, Stmt};
 use crate::field::{Field, INTERNAL_VAR_NAMES, InternalVar, UserVar};
 use crate::raw::{CODE_WORDS, FIELD_COUNT, RawField, RawScript, USER_VAR_COUNT};
-use crate::token::{CommandId, ParamKind, word};
+use crate::token::{
+    Arg, AttackType, CmpOp, CommandId, GuardType, OneShotType, ParamKind, TargetType, Team,
+    TeamColor, TeamWild, VehicleType, word,
+};
 use std::fmt;
 
 /// The format's version word.
@@ -402,11 +406,142 @@ pub fn compile(source: &str) -> Result<RawScript, SourceError> {
     })
 }
 
+/// `raw` as source `compile` reads, its variables named by their number (their names are not in the file). An internal
+/// variable without a known name is written `INT_<index>`, which does not compile.
+pub fn print(raw: &RawScript) -> Result<String, AstError> {
+    let mut out = String::from("{\n");
+    print_block(&ast::parse_plain(raw)?.block, 1, &mut out);
+    out.push_str("}\nSCRIPT_END\n");
+    Ok(out)
+}
+
+fn field_source(f: Field) -> String {
+    match f {
+        Field::Const(n) => n.to_string(),
+        Field::UserVar(v) => format!("$v{}", v.0),
+        Field::Internal(v) => v.name().map_or(format!("INT_{}", v.0), str::to_string),
+    }
+}
+
+fn team_source(t: Team) -> String {
+    match t {
+        Team::Color(TeamColor::Blue) => "BLUE".into(),
+        Team::Color(TeamColor::Red) => "RED".into(),
+        Team::Color(TeamColor::Yellow) => "YELLOW".into(),
+        Team::Color(TeamColor::Green) => "GREEN".into(),
+        Team::Field(f) => field_source(f),
+    }
+}
+
+fn arg_source(a: Arg) -> String {
+    match a {
+        Arg::Field(f) => return field_source(f),
+        Arg::VarField(v) => return field_source(Field::UserVar(v)),
+        Arg::Team(t) | Arg::TeamWild(TeamWild::Team(t)) => return team_source(t),
+        Arg::TeamWild(TeamWild::Wild) => "COUNT_WILD",
+        Arg::OnOff(true) => "ON",
+        Arg::OnOff(false) => "OFF",
+        Arg::TargetType(TargetType::Marker) => "ATTACK_MARKER",
+        Arg::TargetType(TargetType::Building) => "ATTACK_BUILDING",
+        Arg::TargetType(TargetType::Person) => "ATTACK_PERSON",
+        Arg::AttackType(AttackType::Normal) => "ATTACK_NORMAL",
+        Arg::AttackType(AttackType::ByBoat) => "ATTACK_BY_BOAT",
+        Arg::AttackType(AttackType::ByBalloon) => "ATTACK_BY_BALLOON",
+        Arg::GuardType(GuardType::Normal) => "GUARD_NORMAL",
+        Arg::GuardType(GuardType::WithGhosts) => "GUARD_WITH_GHOSTS",
+        Arg::OneShotType(OneShotType::Spell) => "SPELL_TYPE",
+        Arg::OneShotType(OneShotType::Building) => "BUILDING_TYPE",
+        Arg::VehicleType(VehicleType::Boat) => "BOAT_TYPE",
+        Arg::VehicleType(VehicleType::Balloon) => "BALLOON_TYPE",
+    }
+    .into()
+}
+
+/// The chain read from the left, as the shipped files nest it; a comparison group on the right, which none has, in
+/// brackets.
+fn cond_source(c: &Cond) -> String {
+    let joined = |a: &Cond, join: &str, b: &Cond| {
+        let right = match b {
+            Cond::Cmp { .. } => cond_source(b),
+            _ => format!("({})", cond_source(b)),
+        };
+        format!("{} {join} {right}", cond_source(a))
+    };
+    match c {
+        Cond::Cmp { op, a, b } => {
+            let op = match op {
+                CmpOp::Eq => "==",
+                CmpOp::Ne => "!=",
+                CmpOp::Gt => ">",
+                CmpOp::Lt => "<",
+                CmpOp::Ge => ">=",
+                CmpOp::Le => "<=",
+            };
+            format!("{} {op} {}", field_source(*a), field_source(*b))
+        }
+        Cond::And(a, b) => joined(a, "&&", b),
+        Cond::Or(a, b) => joined(a, "||", b),
+    }
+}
+
+fn print_block(block: &Block, depth: usize, out: &mut String) {
+    let line = |out: &mut String, text: &str| {
+        out.push_str(&"  ".repeat(depth));
+        out.push_str(text);
+        out.push('\n');
+    };
+    for stmt in &block.0 {
+        match stmt {
+            Stmt::Do(call) => {
+                let mut words = vec!["DO".to_string(), call.id.name().to_string()];
+                words.extend(call.args.iter().map(|&a| arg_source(a)));
+                line(out, &words.join(" "));
+            }
+            Stmt::Every {
+                period,
+                offset,
+                block,
+            } => {
+                let offset = offset.map_or(String::new(), |o| format!("{o} "));
+                line(out, &format!("EVERY {period} {offset}{{"));
+                print_block(block, depth + 1, out);
+                line(out, "}");
+            }
+            Stmt::Assign { op, dest, src } => {
+                let op = match op {
+                    AssignOp::Set => "SET",
+                    AssignOp::Increment => "INCREMENT",
+                    AssignOp::Decrement => "DECREMENT",
+                };
+                let [dest, src] = [*dest, *src].map(field_source);
+                line(out, &format!("{op} {dest} {src}"));
+            }
+            Stmt::AssignBinary { op, dest, a, b } => {
+                let op = match op {
+                    BinOp::Multiply => "MULTIPLY",
+                    BinOp::Divide => "DIVIDE",
+                };
+                let [dest, a, b] = [*dest, *a, *b].map(field_source);
+                line(out, &format!("{op} {dest} {a} {b}"));
+            }
+            Stmt::If { cond, then_, else_ } => {
+                line(out, &format!("IF ({}) {{", cond_source(cond)));
+                print_block(then_, depth + 1, out);
+                if let Some(block) = else_ {
+                    line(out, "} ELSE {");
+                    print_block(block, depth + 1, out);
+                }
+                line(out, "} ENDIF");
+            }
+            Stmt::Flyby(_) => unreachable!("not folded by `parse_plain`"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::{AssignOp, Block, Call, Cond, Stmt, parse};
-    use crate::token::{Arg, AttackType, CmpOp, TargetType, Team, TeamColor, TeamWild};
+    use crate::ast::{Call, parse};
 
     const SCRIPT: &str = "
 // the shape every script has
@@ -495,6 +630,22 @@ whatever";
         };
         assert_eq!(args[0], Arg::TeamWild(TeamWild::Wild));
         assert_eq!(args[3], Arg::VarField(UserVar(1)), "by order of first use");
+    }
+
+    #[test]
+    fn a_printed_script_compiles_back_to_the_same_file() {
+        let calls = "{ DO FLYBY_CREATE_NEW DO FLYBY_SET_EVENT_POS 1 2 3 4 DO FLYBY_START
+            DO GUARD_AT_MARKER 1 2 3 4 5 GUARD_WITH_GHOSTS DO I_HAVE_ONE_SHOT BUILDING_TYPE 3 $x
+            DO VEHICLE_PATROL 1 2 3 4 5 BALLOON_TYPE DO GIVE_ONE_SHOT 3 GREEN DO GIVE_ONE_SHOT 3 $x
+            EVERY 2 { DIVIDE $x 3 $y DECREMENT INT_ATTR_EXPANSION -1 } } SCRIPT_END";
+        for source in [SCRIPT, calls] {
+            let raw = compile(source).unwrap();
+            let printed = print(&raw).unwrap();
+            assert_eq!(compile(&printed).unwrap(), raw, "{printed}");
+        }
+        let printed = print(&compile(SCRIPT).unwrap()).unwrap();
+        assert!(printed.starts_with("{\n  IF (INT_GAME_TURN == 0) {\n    DO STATE_"));
+        assert!(printed.contains("\n    EVERY 256 12 {\n"), "{printed}");
     }
 
     #[test]

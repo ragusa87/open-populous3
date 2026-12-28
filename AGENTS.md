@@ -160,7 +160,7 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - `--open-graphics`: the original's levels, texts, balance and sounds with our own graphics, to judge our art on real
   levels. It reads the original files, so the rules on captures of such runs apply; nothing with `--no-original`.
 - `just make-levels`: writes our levels again from `crates/level-maker` (a test fails when the committed files differ).
-- `just level-info file.dat`: dump parsed level.
+- `just level-info file.dat`: dump parsed level, its computer tribes' scripts as source.
 - `just sprites`: `target/sprites.html` (every original sprite, needs an install) and `target/audio.html` (each sound our
   code asks for, those we have none of our own for first; docs/specs/sound.md "Adding a sound"). Never commit them.
 - `--mute` (`=on`): no audio device opened for the run (not saved; the Audio page's Mute all is the saved
