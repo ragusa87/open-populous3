@@ -140,7 +140,7 @@ pub(crate) fn original_material(
     images: &mut Assets<Image>,
     mats: &mut Assets<StandardMaterial>,
 ) -> Option<Handle<StandardMaterial>> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let load = || -> Result<_, pop3_format::LevelError> {

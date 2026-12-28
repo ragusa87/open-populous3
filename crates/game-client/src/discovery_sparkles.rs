@@ -167,7 +167,7 @@ fn original_images(data_dir: &Path, images: &mut Assets<Image>) -> Result<SparkI
 
 fn load_images(levels: Res<LevelList>, mut images: ResMut<Assets<Image>>, mut commands: Commands) {
     let original = levels
-        .original
+        .original_art
         .then(|| {
             original_images(&levels.data_dir, &mut images)
                 .map_err(|e| warn!("discovery sparkles: {e}"))

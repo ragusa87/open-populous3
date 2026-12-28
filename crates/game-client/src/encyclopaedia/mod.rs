@@ -84,7 +84,7 @@ pub struct QueryButton {
 }
 
 fn load_texts(levels: Res<LevelList>, mut pages: ResMut<Pages>) {
-    let Some(install) = levels.data_dir.parent().filter(|_| levels.original) else {
+    let Some(install) = levels.data_dir.parent().filter(|_| levels.original_files) else {
         return;
     };
     let dir = pop3_format::install::subdir(install, "language");

@@ -116,7 +116,7 @@ fn original_art(
     images: &mut Assets<Image>,
     mats: &mut Assets<StandardMaterial>,
 ) -> Option<FireArt> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let obj = objects.0.as_ref()?.get(CAMP_FIRE)?;

@@ -128,7 +128,7 @@ fn load_frames(
 ) {
     let mut load = |range, what| {
         let frames = levels
-            .original
+            .original_art
             .then(|| {
                 original_sprites(&levels.data_dir, range)
                     .map_err(|e| warn!("original {what}: {e}"))

@@ -72,7 +72,7 @@ fn load_sprites(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
-    if !levels.original {
+    if !levels.original_art {
         return;
     }
     let frames: Result<Vec<Frame>, String> = PLANT_SPRITES

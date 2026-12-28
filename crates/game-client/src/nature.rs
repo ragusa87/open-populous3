@@ -145,7 +145,7 @@ fn original_trees(
     images: &mut Assets<Image>,
     mats: &mut Assets<StandardMaterial>,
 ) -> Option<(Vec<(Handle<Mesh>, f32)>, Handle<StandardMaterial>)> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let bank = objects.0.as_ref()?;
@@ -226,7 +226,7 @@ fn load_models(
     mut models: ResMut<TreeModels>,
     mut tracked: ResMut<crate::boot::TrackedAssets>,
 ) {
-    if levels.original && objects.0.is_some() {
+    if levels.original_art && objects.0.is_some() {
         return;
     }
     tracked
@@ -267,7 +267,7 @@ fn respawn_trees(
     }
     let key = (
         clock.game,
-        levels.original,
+        levels.original_art,
         map.0.theme,
         map.0.object_bank,
         tree_layout(&map.0),

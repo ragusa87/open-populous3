@@ -336,7 +336,7 @@ pub(super) struct ChargeBar(pub usize);
 struct SpellInfo;
 
 /// The panel's icons without the original files (`generated_glyph_asset`), loaded once: whichever of this
-/// and `IconImages`'s original sprites applies to `LevelList.original` is the one with anything in it.
+/// and `IconImages`'s original sprites applies to `LevelList.original_art` is the one with anything in it.
 #[derive(Resource, Default)]
 struct GeneratedSpellIcons(HashMap<SpellKind, Handle<Image>>);
 
@@ -345,7 +345,7 @@ fn load_generated_icons(
     assets: Res<AssetServer>,
     mut icons: ResMut<GeneratedSpellIcons>,
 ) {
-    if levels.original {
+    if levels.original_art {
         return;
     }
     icons.0 = SpellKind::ALL

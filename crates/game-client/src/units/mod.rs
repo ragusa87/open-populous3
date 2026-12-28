@@ -478,7 +478,7 @@ impl crate::boot::BootJob for UnitSpritesJob {
     fn input(world: &World) -> UnitArtSource {
         let levels = world.resource::<LevelList>();
         UnitArtSource {
-            original: levels.original.then(|| levels.data_dir.clone()),
+            original: levels.original_art.then(|| levels.data_dir.clone()),
         }
     }
 

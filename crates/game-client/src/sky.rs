@@ -278,7 +278,7 @@ fn respawn_sky(
     mut mats: ResMut<Assets<SkyMaterial>>,
     mut drawn: Local<Option<(Option<u8>, Landscape, bool)>>,
 ) {
-    let key = (map.0.theme, map.0.landscape, levels.original);
+    let key = (map.0.theme, map.0.landscape, levels.original_art);
     if *drawn == Some(key) {
         return;
     }
@@ -289,7 +289,7 @@ fn respawn_sky(
     let p = map
         .0
         .theme
-        .filter(|_| levels.original)
+        .filter(|_| levels.original_art)
         .and_then(|t| original_pictures(&levels, t))
         .unwrap_or_else(|| own_pictures(map.0.landscape));
     // One triangle over the whole view, already where it shows.

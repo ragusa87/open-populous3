@@ -208,7 +208,7 @@ pub fn crossed_boards_at(bases: &[[f32; 3]], size: f32) -> MeshData {
 /// The flame picture (RGBA) of `theme`: the original tile through its alpha table, None without
 /// the original files.
 fn original_picture(levels: &LevelList, theme: u8) -> Option<Vec<u8>> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let load = || -> Result<_, pop3_format::LevelError> {
@@ -277,11 +277,11 @@ impl FlameFrames {
         images: &mut Assets<Image>,
         mats: &mut Assets<StandardMaterial>,
     ) -> &[Handle<StandardMaterial>] {
-        if self.made_for != Some((theme, levels.original)) {
+        if self.made_for != Some((theme, levels.original_art)) {
             let picture = original_picture(levels, theme)
                 .unwrap_or_else(|| flame_rgba(&generated_tile(), &fallback_alpha_rgba()));
             self.frames = frame_materials(&picture, images, mats);
-            self.made_for = Some((theme, levels.original));
+            self.made_for = Some((theme, levels.original_art));
         }
         &self.frames
     }

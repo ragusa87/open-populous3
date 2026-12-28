@@ -177,7 +177,7 @@ fn load_assets(
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let frames = levels
-        .original
+        .original_art
         .then(|| {
             original_cloud(&levels.data_dir)
                 .map_err(|e| warn!("original dust cloud: {e}"))

@@ -294,7 +294,7 @@ fn original_material(
     images: &mut Assets<Image>,
     mats: &mut Assets<StandardMaterial>,
 ) -> Option<Handle<StandardMaterial>> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let load = || -> Result<_, pop3_format::LevelError> {
@@ -353,7 +353,7 @@ fn respawn_totems(
     }
     let key = (
         clock.game,
-        levels.original,
+        levels.original_art,
         map.0.theme,
         totem_layout(&map.0),
     );

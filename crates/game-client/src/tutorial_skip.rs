@@ -35,7 +35,7 @@ fn skip(
     let level = levels
         .files
         .get(levels.index)
-        .filter(|_| levels.original)
+        .filter(|_| levels.original_files)
         .map(|f| crate::levels::kind(f));
     if lesson(at.as_deref(), level, map.0.now) != Some("blast") {
         return;

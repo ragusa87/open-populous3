@@ -403,7 +403,7 @@ fn load_assets(
         ..default()
     });
     let puffs = levels
-        .original
+        .original_art
         .then(|| {
             original_puffs(&levels.data_dir)
                 .map_err(|e| warn!("original smoke puffs: {e}"))

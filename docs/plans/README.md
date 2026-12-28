@@ -5,7 +5,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 
 | Plan | Stage | Next, or waiting on |
 |---|---|---|
-| [Original levels with our graphics](open-graphics.md) | ready | step 1, once the user's uncommitted work has landed |
+| [Original levels with our graphics](open-graphics.md) | in progress | step 2 |
 | [Saves that keep loading](savegame-compat.md) | ready | built just before v1 |
 | [Custom levels with their own texts](custom-levels.md) | ready | step 1 |
 | [Sounds the original plays and ours does not](sound-gaps.md) | ready | step 1 |

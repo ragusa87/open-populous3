@@ -417,7 +417,7 @@ pub fn frame_new_map(
     let level = levels
         .files
         .get(levels.index)
-        .filter(|_| levels.original)
+        .filter(|_| levels.original_files)
         .map(|f| crate::levels::kind(f));
     rig.frame_start(opens_in_world_view(level, map.0.now), yaw);
 }

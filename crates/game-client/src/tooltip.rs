@@ -810,7 +810,7 @@ pub struct IconImages {
 }
 
 pub(crate) fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>) {
-    if !levels.original {
+    if !levels.original_art {
         return;
     }
     let load = || -> Result<_, pop3_format::LevelError> {

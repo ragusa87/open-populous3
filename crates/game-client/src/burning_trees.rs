@@ -81,7 +81,7 @@ impl WorldView for BurningTreeView {
             frame,
             offset,
             Some(smoke_pattern(
-                levels.original,
+                levels.original_art,
                 ticks_f32(VISUAL_TICKS) * TICK_SECS,
             )),
         )))

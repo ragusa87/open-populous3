@@ -92,7 +92,7 @@ fn load_front_end(levels: Option<Res<LevelList>>, mut look: ResMut<OriginalLook>
         return;
     }
     look.tried = true;
-    if !levels.original {
+    if !levels.original_art {
         return;
     }
     match FrontEnd::load(&levels.data_dir, 0, LANGUAGE) {

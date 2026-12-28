@@ -1,7 +1,6 @@
 # Original levels drawn with our own graphics (`--open-graphics`)
 
-**Status (2026-12-27):** ready, nothing done. Next: step 1. Start once the user's uncommitted work has landed: step 1
-touches about 35 client files, a line or two each.
+**Status (2026-12-28):** step 1 done. Next: step 2.
 
 ## Context
 Our art is only ever seen on generated maps: `--no-original` reads nothing from the install, so no original level
@@ -39,7 +38,7 @@ directories come from `Options::use_original` and are not concerned.
   `hud/panel_tooltip.rs`, `messages/view.rs`, `virtual_cursor.rs`, `menu/original_view.rs`.
 
 ## Steps
-- [ ] 1. Split the flag, no change in behaviour: replace `LevelList::original` by `original_files` and `original_art`
+- [x] 1. Split the flag, no change in behaviour: replace `LevelList::original` by `original_files` and `original_art`
   (art implies files). Renaming it, rather than adding a second one, makes the compiler list every use, so each
   is sorted by the lists above. `LevelList::discover` sets both. Existing tests pass unchanged but for the names.
 - [ ] 2. The flag: `Options::open_graphics` (`main.rs`), passed to `WorldPlugin`, which clears `original_art`. With

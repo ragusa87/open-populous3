@@ -87,7 +87,7 @@ impl Plugin for PanelTooltipPlugin {
 }
 
 fn load_texts(levels: Res<LevelList>, look: Res<super::PanelLook>, mut texts: ResMut<Texts>) {
-    if !levels.original || *look != super::PanelLook::Original {
+    if !levels.original_art || *look != super::PanelLook::Original {
         return;
     }
     let Some(install) = levels.data_dir.parent() else {

@@ -190,7 +190,7 @@ fn load_assets(
         ..default()
     };
     if let Some((icons, glow)) = levels
-        .original
+        .original_art
         .then(|| {
             original_frames(&levels.data_dir)
                 .map_err(|e| warn!("original vault icons: {e}"))

@@ -37,8 +37,10 @@ pub struct LevelList {
     pub data_dir: PathBuf,
     /// Original `objects/` dir (3D models), `$POP3_OBJECTS` or the levels dir's sibling `objects`.
     pub objects_dir: PathBuf,
-    /// false with `--no-original`: never read any original file.
-    pub original: bool,
+    /// The original files may be read (levels, texts, balance); false with `--no-original`: never any of them.
+    pub original_files: bool,
+    /// Draw with the original's art (terrain, models, sprites, panel); only ever with `original_files`.
+    pub original_art: bool,
     pub files: Vec<PathBuf>,
     pub index: usize,
 }
@@ -129,7 +131,8 @@ impl LevelList {
         LevelList {
             data_dir,
             objects_dir,
-            original: true,
+            original_files: true,
+            original_art: true,
             files,
             index,
         }
@@ -341,7 +344,7 @@ impl Plugin for WorldPlugin {
             LevelList::generated_only()
         };
         let map = levels.load_current();
-        let objects = if levels.original {
+        let objects = if levels.original_art {
             crate::original_models::OriginalObjects::load(&levels.objects_dir)
         } else {
             crate::original_models::OriginalObjects::default()
@@ -426,9 +429,9 @@ pub fn next_index(index: usize, files: usize, forward: bool) -> usize {
     }
 }
 
-/// The original theme to read, if any: never without original files, even if the map names one.
-pub fn original_theme(theme: Option<u8>, original: bool) -> Option<u8> {
-    theme.filter(|_| original)
+/// The original theme to draw with, if any: never without the original's art, even if the map names one.
+pub fn original_theme(theme: Option<u8>, original_art: bool) -> Option<u8> {
+    theme.filter(|_| original_art)
 }
 
 /// Whether `rebuild_terrain` has anything to do this frame: a forced rebuild (`dirty`), new patches
@@ -517,7 +520,7 @@ fn rebuild_terrain(
             }
         }
         None => {
-            let original = original_theme(map.0.theme, levels.original).and_then(|t| {
+            let original = original_theme(map.0.theme, levels.original_art).and_then(|t| {
                 Theme::load(&levels.data_dir, t)
                     .map_err(|e| warn!("theme {t}: {e}"))
                     .ok()
@@ -600,7 +603,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn original_theme_only_with_original_files() {
+    fn original_theme_only_with_original_art() {
         assert_eq!(original_theme(Some(3), true), Some(3));
         assert_eq!(original_theme(Some(3), false), None);
         assert_eq!(original_theme(None, true), None);
@@ -680,7 +683,7 @@ mod tests {
     #[test]
     fn generated_only_lists_nothing() {
         let l = LevelList::generated_only();
-        assert!(l.files.is_empty() && !l.original);
+        assert!(l.files.is_empty() && !l.original_files && !l.original_art);
     }
 
     #[test]

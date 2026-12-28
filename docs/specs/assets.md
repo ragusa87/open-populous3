@@ -12,11 +12,11 @@ When the user's install is present, original 3D objects and their atlas are read
 
 `just run-generated` passes `--no-original`; `POP3_NO_ORIGINAL=1` does the same.
 `main.rs::Options` sets `use_original=false`. `world.rs::WorldPlugin` then uses
-`LevelList::generated_only()` instead of install discovery: empty paths/list, `original=false`,
+`LevelList::generated_only()` instead of install discovery: empty paths/list, `original_files` and `original_art` false,
 generated map/terrain theme and no `OriginalObjects` bank. Explicit level arguments are ignored.
 Buildings, trees, sites, unit sheets, wood and cursors each have independent fallback paths.
 Sky uses a plain clear colour without an original theme. Terrain now explicitly checks
-`levels.original` too, even if a future generated map supplies a theme number.
+`levels.original_art` too, even if a future generated map supplies a theme number.
 
 Generated maps contain no village; use **Sandbox > Buildings** to see buildings and their stages:
 

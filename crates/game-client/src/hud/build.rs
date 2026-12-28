@@ -275,7 +275,7 @@ fn load_generated_pictures(
     assets: Res<AssetServer>,
     mut pictures: ResMut<GeneratedPictures>,
 ) {
-    if levels.original {
+    if levels.original_art {
         return;
     }
     pictures.0 = LAYOUT

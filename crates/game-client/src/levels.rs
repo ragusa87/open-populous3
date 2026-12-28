@@ -329,7 +329,7 @@ fn merge_original(
     mut progress: ResMut<Progress>,
     mut file: ResMut<OriginalCampaign>,
 ) {
-    if !levels.original {
+    if !levels.original_files {
         return;
     }
     let Some(path) = levels
@@ -606,7 +606,7 @@ mod tests {
         let levels = LevelList {
             files: files(&["levl2001.dat", "levl2079.dat"]),
             index: 0,
-            original: true,
+            original_files: true,
             ..LevelList::default()
         };
         assert_eq!(playing_campaign(&levels, Some(Start::NewGame)), Some(1));
@@ -623,7 +623,7 @@ mod tests {
         let levels = LevelList {
             files: files(&["levl2001.dat", "levl2079.dat"]),
             index: 0,
-            original: true,
+            original_files: true,
             ..LevelList::default()
         };
         let kept = game_core::campaign::Abilities {

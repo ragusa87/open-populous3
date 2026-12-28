@@ -93,7 +93,7 @@ pub fn bundled_frame() -> Option<Frame> {
 /// A piece of wood's picture: the original pile when allowed, else the bundled one.
 pub fn wood_frame(levels: &LevelList) -> Option<Frame> {
     let original = levels
-        .original
+        .original_art
         .then(|| {
             original_frame(&levels.data_dir)
                 .map_err(|e| warn!("original wood sprite: {e}"))

@@ -461,7 +461,7 @@ pub(super) fn load_dialog_assets(
         return;
     }
     assets.theme = Some(theme);
-    if !levels.original {
+    if !levels.original_art {
         assets.art = None;
         return;
     }

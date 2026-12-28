@@ -296,7 +296,7 @@ fn load_art(
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let original = levels
-        .original
+        .original_art
         .then(|| {
             original_frames(&levels.data_dir)
                 .map_err(|e| warn!("original status markers: {e}"))

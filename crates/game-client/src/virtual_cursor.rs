@@ -330,7 +330,7 @@ struct PointerSource(Option<(pop3_format::SpriteBank, Vec<[u8; 3]>)>);
 
 impl PointerSource {
     fn load(levels: &LevelList) -> Self {
-        if !levels.original {
+        if !levels.original_art {
             return PointerSource(None);
         }
         let load = || -> Result<_, pop3_format::LevelError> {

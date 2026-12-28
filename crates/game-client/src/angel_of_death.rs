@@ -317,7 +317,7 @@ impl AngelLook {
         if self.morphs.is_none() {
             self.morphs = Some(
                 levels
-                    .original
+                    .original_art
                     .then(|| {
                         Morphs::load(&levels.objects_dir, 0)
                             .map_err(|e| warn!("angel of death morphs: {e}"))
@@ -362,7 +362,7 @@ impl AngelLook {
 
 /// The theme's atlas as a texture, None without original files.
 fn angel_atlas(levels: &LevelList, theme: u8, images: &mut Assets<Image>) -> Option<Handle<Image>> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let load = || -> Result<_, pop3_format::LevelError> {

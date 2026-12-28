@@ -77,7 +77,7 @@ fn clean(raw: &str) -> String {
 }
 
 pub(super) fn load(levels: Res<crate::world::LevelList>, mut book: ResMut<MessageBook>) {
-    if !levels.original {
+    if !levels.original_files {
         return;
     }
     let Some(install) = levels.data_dir.parent() else {

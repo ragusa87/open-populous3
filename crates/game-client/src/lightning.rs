@@ -540,7 +540,7 @@ fn load_assets(
     let quad = meshes.add(Rectangle::new(1.0, 1.0));
     let mut frames = |range, what, ours: Vec<u8>| {
         let originals = levels
-            .original
+            .original_art
             .then(|| {
                 original_sprites(&levels.data_dir, range)
                     .map_err(|e| warn!("original {what}: {e}"))

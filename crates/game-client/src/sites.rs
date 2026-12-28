@@ -154,7 +154,7 @@ fn original_stone<'a>(
     objects: &'a OriginalObjects,
     theme: u8,
 ) -> Option<(&'a Object, Image)> {
-    if !levels.original {
+    if !levels.original_art {
         return None;
     }
     let stone = objects.0.as_ref()?.get(REINCARNATION_STONE)?;
@@ -202,7 +202,7 @@ fn respawn_markers(
     }
     let key = (
         clock.game,
-        levels.original,
+        levels.original_art,
         map.0.theme,
         site_layout(&map.0),
     );
