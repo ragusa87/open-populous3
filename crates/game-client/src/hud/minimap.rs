@@ -280,10 +280,12 @@ fn draw(
         return;
     }
     *last = Some((key, turn, view));
-    let Some(mut image) = images.get_mut(&node.image) else {
+    let Some((w, h)) = images
+        .get(&node.image)
+        .map(|i| (i.width() as usize, i.height() as usize))
+    else {
         return;
     };
-    let (w, h) = (image.width() as usize, image.height() as usize);
     let mut px = draw_view(&cache.as_ref().unwrap().1, m.terrain.size(), &view, (w, h));
     let dots = super::minimap_marks::dots(m, PLAYER, turn);
     let mut canvas = super::minimap_marks::Canvas {
@@ -293,7 +295,13 @@ fn draw(
         k: w as f32 / WINDOW.0 as f32,
     };
     super::minimap_marks::paint(&mut canvas, &view, &dots, PLAYER);
-    image.data = Some(px);
+    // Sent to the GPU again only when it looks different: nobody may have moved this turn.
+    let same = |i: &Image| i.data.as_ref() == Some(&px);
+    if !images.get(&node.image).is_some_and(same)
+        && let Some(mut image) = images.get_mut(&node.image)
+    {
+        image.data = Some(px);
+    }
 }
 
 #[cfg(test)]

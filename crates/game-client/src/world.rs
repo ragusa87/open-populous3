@@ -766,10 +766,10 @@ fn animate_water(
     material: Res<TerrainMaterial>,
     mut mats: ResMut<Assets<GroundMaterial>>,
 ) {
-    if let Some(mut m) = mats.get_mut(&material.0) {
-        crate::ground_material::set_turn(&mut m, map.0.now.to_wire());
-        crate::ground_material::set_height_scale(&mut m, curve.0.height_scale);
-    }
+    crate::ground_material::set_uniforms(&mut mats, &material.0, |m| {
+        crate::ground_material::set_turn(m, map.0.now.to_wire());
+        crate::ground_material::set_height_scale(m, curve.0.height_scale);
+    });
 }
 
 #[cfg(test)]

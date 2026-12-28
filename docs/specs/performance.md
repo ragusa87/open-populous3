@@ -8,7 +8,8 @@ Measured with `just profile` (units sandbox, dev build, headless, tracing on): a
 (`run_ticks`) takes 0.014 ms a frame and all our systems together about 1 ms: the time goes to Bevy's own CPU work
 around rendering (render app about 43 ms, extract and asset preparation about 10 ms, transform propagation in
 PostUpdate about 5 ms), driven by how we hand it the world. Other costs seen in that trace:
-`prepare_assets<GpuImage>` about 3 ms (its extract 1.6 ms: some image prepared again every frame, not identified),
+`prepare_assets<GpuImage>` about 3 ms (its extract 1.6 ms: some image prepared again every frame, see "Assets
+changed for nothing"),
 the mesh allocator about 3 ms (meshes rewritten every frame).
 
 Caveat on `just profile`: a `POP3_START=sandbox-units` capture's top entries are dominated by the headless
@@ -92,6 +93,14 @@ Two unyielded main-thread stalls froze the loading screen near its end:
   stones and totems all at once when their list's layout changes (`views::layout_changed` on `nature::tree_layout`,
   `sites::site_layout`, `totems::totem_layout`, with the theme and the game): a new map, a tree or totem added,
   a site turned off.
+
+### Assets changed for nothing
+Logging the asset events of each frame (level two-shores, headless, 2026-12-28) showed what was sent again: one image, the
+minimap (200 x 192), redrawn once a turn, and on every frame the ground's material, twice (the terrain's, then the
+globe's copy), which binds its 9 textures anew. `minimap::draw` now keeps the image when the picture is the same, and
+`ground_material::set_uniforms` changes the material only for another turn, height scale or highlighted cell. While the
+ground glides after a spell, its two per-cell textures and the terrain mesh still go each frame, as they must. Whether the
+minimap was all of the 3 ms measured above (units sandbox, a slow frame per turn) was not measured again.
 
 ## Route searches (done)
 A search that finds no route floods all the ground its walker can reach, twice (gentle ground first, `path.rs`), and

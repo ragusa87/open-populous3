@@ -123,6 +123,25 @@ pub fn highlight_uniform(cell: Option<(i32, i32)>) -> Vec4 {
     }
 }
 
+/// Changes the uniforms of the material `id`, telling Bevy only when they are not already so: a material said to be
+/// changed is prepared for the GPU again, all its textures bound anew.
+pub fn set_uniforms(
+    mats: &mut Assets<GroundMaterial>,
+    id: impl Into<AssetId<GroundMaterial>>,
+    set: impl Fn(&mut GroundMaterial),
+) {
+    let id = id.into();
+    let uniforms = |m: &GroundMaterial| (m.params, m.highlight, m.water_params);
+    let changes = mats.get(id).is_some_and(|m| {
+        let mut after = m.clone();
+        set(&mut after);
+        uniforms(&after) != uniforms(m)
+    });
+    if changes && let Some(mut m) = mats.get_mut(id) {
+        set(&mut m);
+    }
+}
+
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct GroundMaterial {
     #[uniform(0)]
@@ -511,6 +530,33 @@ mod tests {
         );
         set_turn(&mut material, 5 + 256);
         assert_eq!(material.params.w, 5.0, "wraps every 256 turns");
+    }
+
+    #[test]
+    fn uniforms_already_so_leave_the_material_unchanged() {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<GroundMaterial>();
+        let handle = app
+            .world_mut()
+            .resource_mut::<Assets<GroundMaterial>>()
+            .add(test_material());
+        let mut changed = |turn: u32| {
+            app.update();
+            let mut mats = app.world_mut().resource_mut::<Assets<GroundMaterial>>();
+            set_uniforms(&mut mats, &handle, |m| set_turn(m, turn));
+            app.world_mut()
+                .resource_mut::<Messages<AssetEvent<GroundMaterial>>>()
+                .clear();
+            app.update();
+            let events = app
+                .world()
+                .resource::<Messages<AssetEvent<GroundMaterial>>>();
+            events.iter_current_update_messages().count()
+        };
+        changed(1);
+        assert_eq!(changed(2), 1);
+        assert_eq!(changed(2), 0, "the same turn again");
     }
 
     #[test]

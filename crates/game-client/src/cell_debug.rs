@@ -89,12 +89,9 @@ fn sync_highlight(
     material: Res<TerrainMaterial>,
     mut mats: ResMut<Assets<GroundMaterial>>,
 ) {
-    if let Some(mut m) = mats.get_mut(&material.0) {
-        let want = highlight_uniform(hovered.0);
-        if m.highlight != want {
-            m.highlight = want;
-        }
-    }
+    crate::ground_material::set_uniforms(&mut mats, &material.0, |m| {
+        m.highlight = highlight_uniform(hovered.0);
+    });
 }
 
 fn spawn_readout(mut commands: Commands) {

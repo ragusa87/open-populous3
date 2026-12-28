@@ -8,8 +8,6 @@ undone.
   quad with a per-instance UV attribute (a custom instanced `Material`) instead of `animate_views`/`sync_unit_views`
   swapping `Mesh3d`/`MeshMaterial3d` handles every frame. Judged risky for a gain not yet measurable
   (performance.md "Unit sprites: shared atlases"); needs a steadier capture than `just profile`'s video path first.
-- [ ] Find the image prepared again every frame (`prepare_assets<GpuImage>` about 3 ms, its extract 1.6 ms): the UI
-  text atlas of readouts changing every frame? the cursor? the offscreen target?
 - [ ] Terrain mesh: the 129 x 129 mesh is rebuilt on every camera move (`world::rebuild_terrain`); rewrite only on a
   real change, or move the planet curve to the vertex shader over a static grid (the mesh allocator's remaining
   ~3 ms share).
