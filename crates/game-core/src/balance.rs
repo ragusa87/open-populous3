@@ -324,6 +324,51 @@ impl Wood {
     }
 }
 
+/// The trees' wood, by the scenery model they come from (1-6; the generated maps' other types take one of these in
+/// turn): our defaults are the original's own numbers, how fast wood comes back being no economy of ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Trees {
+    /// Pieces a full tree gives (`TREE<N>_WOOD_VALUE` over `WOOD_PIECE`).
+    full: [u8; 6],
+    /// Wood regained every 16 turns, out of `WOOD_PIECE` a piece (`TREE<N>_WOOD_GROW`).
+    grow: [u16; 6],
+}
+
+impl Default for Trees {
+    fn default() -> Trees {
+        Trees::defaults()
+    }
+}
+
+impl Trees {
+    const fn defaults() -> Trees {
+        Trees {
+            full: [crate::tree::MAX_SIZE; 6],
+            grow: [crate::tree::WOOD_GROW; 6],
+        }
+    }
+
+    pub fn full(&self, variant: u8) -> u8 {
+        self.full[variant as usize % self.full.len()]
+    }
+
+    pub fn grow(&self, variant: u8) -> u16 {
+        self.grow[variant as usize % self.grow.len()]
+    }
+
+    fn apply_constants(&mut self, raw: &pop3_format::Constants) {
+        for (k, (full, grow)) in self.full.iter_mut().zip(&mut self.grow).enumerate() {
+            let read = |what: &str| raw.get(&format!("TREE{}_WOOD_{what}", k + 1));
+            if let Some(v) = read("VALUE").map(|v| v / WOOD_PIECE).filter(|&v| v > 0) {
+                *full = v.min(u8::MAX as u32) as u8;
+            }
+            if let Some(v) = read("GROW") {
+                *grow = v.min(WOOD_PIECE) as u16;
+            }
+        }
+    }
+}
+
 /// A blow's strength at full life by kind (`FIGHT_DAMAGE_<P>`, constants.md "Units"; `KindStats::fight_damage`, our
 /// defaults already the real numbers). No entry for a wildman or the Angel: they never fight in a melee.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -398,6 +443,8 @@ pub struct Balance {
     pub fight_damage: FightDamage,
     pub speeds: Speeds,
     pub wood: Wood,
+    #[serde(default)]
+    pub trees: Trees,
     pub spies: Spies,
     pub angels: Angels,
     pub detection: Detection,
@@ -462,6 +509,7 @@ impl Balance {
             fight_damage: FightDamage::from_stats(),
             speeds: Speeds::defaults(),
             wood: Wood::defaults(),
+            trees: Trees::defaults(),
             spies: Spies {
                 disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()),
             },
@@ -545,6 +593,7 @@ impl Balance {
             }
         }
         self.wood.apply_constants(raw);
+        self.trees.apply_constants(raw);
         for (key, radius) in Detection::KEYS.iter().zip(self.detection.fields()) {
             if let Some(v) = raw.get(&format!("{key}_DT_RADIUS")) {
                 *radius = v.min(u8::MAX as u32) as u8;
@@ -709,6 +758,21 @@ mod tests {
         assert_eq!(w.vehicle(VehicleKind::Boat), 6);
         assert_eq!(w.building(BuildingKind::Temple), 8, "a zero is ignored");
         assert_eq!(w.building(BuildingKind::Reconversion), 0);
+    }
+
+    #[test]
+    fn apply_constants_reads_the_trees_by_model() {
+        let mut balance = Balance::ours();
+        let file = b"P3CONST_TREE2_WOOD_VALUE = 600\nP3CONST_TREE2_WOOD_GROW = 5\nP3CONST_TREE3_WOOD_VALUE = 0\nP3CONST_TREE3_WOOD_GROW = 0\n";
+        balance.apply_constants(&pop3_format::Constants::parse(file).unwrap());
+        let read = |variant| (balance.trees.full(variant), balance.trees.grow(variant));
+        assert_eq!(read(0), (4, 2), "not in the file");
+        assert_eq!((read(1), read(7)), ((6, 5), (6, 5)));
+        assert_eq!(
+            read(2),
+            (4, 0),
+            "no tree of nothing, one that never grows back"
+        );
     }
 
     #[test]

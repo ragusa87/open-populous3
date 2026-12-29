@@ -45,6 +45,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 
 ## `constant.dat`
 - [ ] The rest of `constant.dat` through `Constants`, one group at a time like `SpellStats` (constants.md "Use here"):
-  the trees' wood (`TREE*_WOOD_VALUE`/`_GROW`) and `WOOD_<P>`, key names in constants.md "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
+  `WOOD_<P>` (the wood carried), key names in constants.md "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").

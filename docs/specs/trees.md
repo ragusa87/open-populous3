@@ -11,6 +11,8 @@
   turn divisible by 16 (the same turns for every tree), one size per 100 wood, so one size takes `GROW_TICKS`
   (800 turns, 67 s). A tree at size 0 stays in place, invisible, and grows back. `Tree::cut` takes one piece
   (size - 1) and keeps the wood regained toward the next size. `TREE<N>_DORMANT_TIME` is ignored.
+  How big a tree gets and what it regains are the install's `constant.dat` numbers for its model (`balance::Trees`), these ones
+  without it.
 - Submersion (`[ours]`, reported, not traced): every tick, a tree whose cell has become open sea (land bridge,
   flatten, erosion, earthquake, a reincarnation site's own re-levelling...) drops to size 0 at once and stops
   regrowing - the same dormant look as a burnt one - resuming its ordinary growth once dry again. A direct

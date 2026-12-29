@@ -442,14 +442,11 @@ impl GameMap {
                 .things
                 .iter()
                 .filter_map(|t| {
-                    Some(
-                        Tree::new(
-                            ((t.x as u32 / 512) as i32, (t.z as u32 / 512) as i32),
-                            t.tree_type()?,
-                            crate::tree::MAX_SIZE,
-                        )
-                        .with_angle(t.angle()?),
-                    )
+                    let (cell, kind) = (
+                        ((t.x as u32 / 512) as i32, (t.z as u32 / 512) as i32),
+                        t.tree_type()?,
+                    );
+                    Some(Tree::new(cell, kind, balance.trees.full(kind)).with_angle(t.angle()?))
                 })
                 .collect(),
             buildings: Vec::new(),
@@ -2593,7 +2590,8 @@ impl GameMap {
         {
             return false;
         }
-        self.trees.push(Tree::new(cell, 0, tree::MAX_SIZE));
+        let full = self.balance.trees.full(0);
+        self.trees.push(Tree::new(cell, 0, full));
         true
     }
 
@@ -2851,10 +2849,11 @@ impl GameMap {
         self.messages.tick();
         self.update_walls();
         let (buildings, now, terrain) = (&self.buildings, self.now, &self.terrain);
+        let wood = &self.balance.trees;
         self.trees
             .iter_mut()
             .filter(|t| !buildings.iter().any(|b| b.covers((t.x, t.z), 0)))
-            .for_each(|t| t.tick(now, crate::unit::is_sea(terrain, t.cell())));
+            .for_each(|t| t.tick(now, crate::unit::is_sea(terrain, t.cell()), wood));
         self.tend_reloads();
         let hits = self.tend_bolts();
         dirty.extend(self.apply_events(hits));

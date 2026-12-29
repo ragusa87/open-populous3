@@ -4,16 +4,18 @@
 //! before the fire itself goes out. Integer state, ticked with the map; placed deterministically in
 //! groves (`scatter`).
 
+use crate::balance::Trees;
 use crate::map::Lcg;
 use crate::path::Mobility;
 use crate::terrain::Heightmap;
 use crate::time::{Countdown, Every, Tick, Ticks};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
+/// A full tree's size, unless the player's `constant.dat` says otherwise (`balance::Trees`).
 pub const MAX_SIZE: u8 = 4;
-/// A tree regains `TREE<N>_WOOD_GROW` (file 2) every 16 turns (rev/economy.md "Regrowth").
+/// A tree regains `TREE<N>_WOOD_GROW` (file 2, `balance::Trees`) every 16 turns (rev/economy.md "Regrowth").
 const GROW_EVERY: Every = Every::new(16);
-const WOOD_GROW: u16 = 2;
+pub const WOOD_GROW: u16 = 2;
 /// Wood in one size: `TREE<N>_WOOD_VALUE` 400 over `MAX_SIZE` pieces, a load of `WOOD_BRAVE` 100.
 pub const WOOD_PER_SIZE: u16 = 100;
 /// To grow one size: 800 turns.
@@ -59,7 +61,7 @@ impl Tree {
             x,
             z,
             variant: variant % VARIANTS,
-            size: size.min(MAX_SIZE),
+            size,
             angle: scattered_angle(x, z),
             growth: 0,
             burning: None,
@@ -123,7 +125,7 @@ impl Tree {
     /// One turn: its fire burns on, burning it to nothing when out; else, if its cell has become open sea (a land
     /// bridge, flatten, erosion, earthquake...), it drops to size 0 at once and stays dormant, like a burnt one -
     /// `[ours]`, reported but not traced; else on the original's growth turns, `grow`.
-    pub fn tick(&mut self, now: Tick, submerged: bool) {
+    pub fn tick(&mut self, now: Tick, submerged: bool, balance: &Trees) {
         if let Some(fire) = self.burning.as_mut() {
             self.burn_stock = self.burn_stock.saturating_sub(BURN_DRAIN);
             self.size = if self.burn_stock <= WOOD_PER_SIZE {
@@ -137,17 +139,17 @@ impl Tree {
         } else if submerged {
             (self.size, self.growth) = (0, 0);
         } else if GROW_EVERY.fires(now, 0) {
-            self.grow();
+            self.grow(balance.full(self.variant), balance.grow(self.variant));
         }
     }
 
-    /// Below full size: regains `WOOD_GROW`, one size per `WOOD_PER_SIZE`.
-    fn grow(&mut self) {
-        if self.size >= MAX_SIZE {
+    /// Below its `full` size: regains `wood`, one size per `WOOD_PER_SIZE`.
+    fn grow(&mut self, full: u8, wood: u16) {
+        if self.size >= full {
             self.growth = 0;
             return;
         }
-        self.growth += WOOD_GROW;
+        self.growth += wood;
         if self.growth >= WOOD_PER_SIZE {
             self.growth -= WOOD_PER_SIZE;
             self.size += 1;
@@ -247,7 +249,7 @@ mod tests {
 
     fn run(t: &mut Tree, turns: std::ops::RangeInclusive<u32>) {
         for n in turns {
-            t.tick(Tick::from_wire(n), false);
+            t.tick(Tick::from_wire(n), false, &Trees::default());
         }
     }
 
@@ -264,6 +266,19 @@ mod tests {
         assert_eq!(t.size, MAX_SIZE);
         run(&mut t, 3201..=6400);
         assert_eq!((t.size, t.growth), (MAX_SIZE, 0));
+    }
+
+    #[test]
+    fn a_file_s_own_numbers_decide_how_far_and_how_fast_it_grows() {
+        let file = b"P3CONST_TREE1_WOOD_VALUE = 200\nP3CONST_TREE1_WOOD_GROW = 50\n";
+        let mut balance = crate::balance::Balance::ours();
+        balance.apply_constants(&pop3_format::Constants::parse(file).unwrap());
+        let mut t = Tree::new((5, 5), 0, 0);
+        let mut run = |turns: std::ops::RangeInclusive<u32>| {
+            turns.for_each(|n| t.tick(Tick::from_wire(n), false, &balance.trees));
+            t.size
+        };
+        assert_eq!([run(1..=31), run(32..=64), run(65..=800)], [0, 2, 2]);
     }
 
     #[test]
@@ -292,14 +307,14 @@ mod tests {
     #[test]
     fn a_submerged_tree_drops_to_size_0_at_once_and_does_not_regrow_while_wet() {
         let mut t = Tree::new((5, 5), 0, MAX_SIZE);
-        t.tick(Tick::from_wire(1), true);
+        t.tick(Tick::from_wire(1), true, &Trees::default());
         assert_eq!(
             (t.size, t.growth, t.cell()),
             (0, 0, (5, 5)),
             "dormant at once, same spot"
         );
         for n in 2..=800 {
-            t.tick(Tick::from_wire(n), true);
+            t.tick(Tick::from_wire(n), true, &Trees::default());
         }
         assert_eq!(
             t.size, 0,
