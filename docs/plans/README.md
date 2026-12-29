@@ -7,7 +7,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 |---|---|---|
 | [Saves that keep loading](savegame-compat.md) | ready | built just before v1 |
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
-| [Our own campaign](campaign.md), levels made with AI | in progress | the trends of the original's levels, on the user's machine, and the brainstorm of the story (steps 3, 4) |
+| [Our own campaign](campaign.md), levels made with AI | in progress | the trends of the original's levels, on the user's machine, and a page for each level, level 1 first (steps 3, 6) |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
 | Lighter character sprites | idea | the user's choice of style (note below) |
 | Community map packs | idea | a talk with the user |

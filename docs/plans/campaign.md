@@ -1,8 +1,9 @@
 # Our own campaign
 
-**Status (2026-12-28):** the tools are there: levels from code, scripts from source, levels played in order, the skill and the
-design pages (steps 1, 2, 5). Next, both with the user: the trends (step 3) and the brainstorm (step 4). The story and the list
-of levels are **not decided**: they come from a brainstorm with the user, "Suggestions" being its starting point.
+**Status (2026-12-29):** the tools are there: levels from code, scripts from source, levels played in order, the skill and the
+design pages (steps 1, 2, 5). The story and the list of nine levels are agreed (step 4), in
+[campaign/README.md](../campaign/README.md). Next: a page for each level with its map and numbers, level 1 first (step 6); the trends
+(step 3), on the user's machine.
 
 ## Decided
 - 8 to 10 levels, playable with `--no-original`.
@@ -89,11 +90,13 @@ To do before the levels are designed in detail.
 - [x] 1. Custom levels, done first (left: the user playing Two shores, docs/todo/level-data.md).
 - [x] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
 - [ ] 3. The trends, with an install, on the user's machine.
-- [ ] 4. The brainstorm with the user: the story, the list of levels.
+- [x] 4. The brainstorm with the user: the story, the list of levels.
 - [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
 - [ ] 6. The levels, one at a time, by the loop above. Then archive this plan.
 
 ## Suggestions, to discuss
+The first ideas; the list agreed since is in [campaign/README.md](../campaign/README.md).
+
 | # | Idea | New | Goal |
 |---|---|---|---|
 | 1 | Tutorial: the tribe lands on an empty island | moving, huts, wood, Convert | reach a population |
