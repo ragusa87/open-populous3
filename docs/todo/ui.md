@@ -6,7 +6,8 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
-- [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
+- [ ] [spec] When a battle alert's right click goes back to the view it was made at rather than to its place (rev/people.md,
+  the "return zoom" flag): ours goes back on a second click.
 - [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
 
 ## Panel

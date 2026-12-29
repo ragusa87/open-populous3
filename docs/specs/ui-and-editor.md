@@ -291,7 +291,9 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   the one before, dropped from the top under the original's per-frame gravity and bounce (`stack.rs`, stepped 35
   times a second, the frame rate it was measured at), sounds 0xE3 on a new icon and 0xE4 on a bounce. Left click
   opens its text (OK if it is the open one), or looks at the place of one with no text (an alert) [ours], right
-  click looks at its place, Shift + right click deletes it (`messages::icon_action`); tooltips 954-960 with the
+  click looks at its place, a second click on an alert whose place is in view (8 cells) goes back to the view before
+  (`messages::alert_view`) [ours: the original's battle alerts have a right-click flag going back to the view of when
+  they were made, set when is not traced], Shift + right click deletes it (`messages::icon_action`); tooltips 954-960 with the
   original files (their "R" read as the right mouse button [guess]), ours name the clicks.
 - **Dialog**: OK (narrative, or delete-on-OK), OK + Delete, or OK + Save + Exit; Return is OK, every button plays
   0x6A. While it is open no game turn runs and input goes only to it (`Messages::holds_turn`: the client's

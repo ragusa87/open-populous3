@@ -272,6 +272,11 @@ impl CameraRig {
         });
     }
 
+    /// Where it looks, or will once the flight under way is over.
+    pub fn bound_for(&self) -> Vec2 {
+        self.flight.map_or(self.focus, |f| f.to)
+    }
+
     /// Moves a flight under way on by `dt` seconds.
     pub fn advance_flight(&mut self, dt: f32) {
         let Some(mut f) = self.flight else { return };

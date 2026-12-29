@@ -69,7 +69,25 @@ impl Falling {
     }
 }
 
-/// Where the camera was before a message zoomed it, for `return_on_ok`.
+/// Where a message's zoom looks, cells.
+fn place(m: &Message) -> Option<Vec2> {
+    m.zoom
+        .map(|z| Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32)
+}
+
+/// Where an alert's click takes a camera that looks at `focus` or is on its way there: to its place, or, already there,
+/// back to the view it was looked at from (`back`).
+fn alert_view(m: &Message, back: Option<(MessageId, Vec2)>, focus: Vec2) -> Option<Vec2> {
+    let at = place(m)?;
+    let there = crate::camera::torus_delta(focus, at).length() < IN_SIGHT;
+    let from = back.filter(|b| m.text.is_none() && there && b.0 == m.id);
+    Some(from.map_or(at, |(_, from)| from))
+}
+
+/// How near its place (cells) counts as looking at it.
+const IN_SIGHT: f32 = 8.0;
+
+/// Where the camera was before a message zoomed it, for `return_on_ok` and an alert's second click.
 #[derive(Resource, Default)]
 struct ReturnPoint(Option<(MessageId, Vec2)>);
 
@@ -78,12 +96,7 @@ struct ReturnPoint(Option<(MessageId, Vec2)>);
 fn in_sight(m: &game_core::message::Message, focus: Vec2) -> bool {
     use game_core::message::MessageKind as K;
     let battle = matches!(m.kind, K::BattleAlert | K::PreachAlert | K::FireboltAlert);
-    battle
-        && m.zoom.is_some_and(|z| {
-            let at =
-                Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
-            crate::camera::torus_delta(focus, at).length() < 8.0
-        })
+    battle && place(m).is_some_and(|at| crate::camera::torus_delta(focus, at).length() < IN_SIGHT)
 }
 
 fn fall(
@@ -253,12 +266,11 @@ fn icon_clicks(
         });
     }
     if action.zoom
-        && let Some(z) = m.zoom
+        && let Some(to) = alert_view(m, back.0, rig.bound_for())
     {
-        back.0 = Some((m.id, rig.focus));
-        rig.fly_to(
-            Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32,
-        );
+        // Gone back: the next click looks at the place again.
+        back.0 = (Some(to) == place(m)).then_some((m.id, rig.focus));
+        rig.fly_to(to);
     }
 }
 
@@ -378,6 +390,27 @@ mod tests {
             icon_action(m, Some(Dialog::Plain(MessageText::Tip(1))), true, false),
             IconAction::default(),
             "not while a dialog is open"
+        );
+    }
+
+    #[test]
+    fn a_second_click_on_an_alert_goes_back_to_the_view_before() {
+        let mut messages = battle_alert();
+        let m = messages.last_mut().unwrap();
+        let (at, home) = (Vec2::ONE, Vec2::new(60.0, 60.0));
+        assert_eq!(alert_view(m, None, home), Some(at));
+        assert_eq!(alert_view(m, Some((m.id, home)), at), Some(home));
+        let away = Vec2::new(30.0, 60.0);
+        assert_eq!(
+            alert_view(m, Some((m.id, home)), away),
+            Some(at),
+            "moved on meanwhile: looks there again"
+        );
+        m.text = Some(MessageText::Script(1));
+        assert_eq!(
+            alert_view(m, Some((m.id, home)), at),
+            Some(at),
+            "alerts only"
         );
     }
 

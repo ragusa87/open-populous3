@@ -60,12 +60,14 @@ fn ours(kind: MessageKind) -> &'static str {
         MessageKind::Objective => "Objective",
         MessageKind::Information => "Information",
         MessageKind::SpellCastAlert => {
-            "Spell cast\nClick: look there. Shift + right click: delete."
+            "Spell cast\nClick: look there, again: come back. Shift + right click: delete."
         }
         MessageKind::BattleAlert | MessageKind::PreachAlert | MessageKind::FireboltAlert => {
-            "Battle\nClick: look there. Shift + right click: delete."
+            "Battle\nClick: look there, again: come back. Shift + right click: delete."
         }
-        MessageKind::WorshipAlert => "Worship\nClick: look there. Shift + right click: delete.",
+        MessageKind::WorshipAlert => {
+            "Worship\nClick: look there, again: come back. Shift + right click: delete."
+        }
         MessageKind::ReturnZoom => "Go back",
     }
 }
