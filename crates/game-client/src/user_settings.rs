@@ -241,6 +241,7 @@ mod tests {
                     buildings: 2,
                     vehicles: 0,
                 }),
+                marks: std::array::from_fn(|i| if i == 1 { 0x208 } else { 0 }),
             }),
             health_bars: true,
             tooltips_off: true,

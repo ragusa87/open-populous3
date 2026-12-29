@@ -60,6 +60,9 @@ pub struct Progress {
     /// The campaign's abilities, kept from the last level won (`game_core::campaign`); None: a new campaign's.
     #[serde(default)]
     pub abilities: Option<game_core::campaign::Abilities>,
+    /// What else each level's record says (`LevelFlags::MARKS`): fought on, its bonus objectives met.
+    #[serde(default)]
+    pub marks: [u16; SLOTS],
 }
 
 impl Default for Progress {
@@ -69,6 +72,7 @@ impl Default for Progress {
             won: 0,
             reached: 1,
             abilities: None,
+            marks: [0; SLOTS],
         }
     }
 }
@@ -103,6 +107,16 @@ impl Progress {
             self.reach(n);
         }
         self.reach_joins();
+    }
+
+    /// Campaign level `level` left with these record flags (`GameMap::record_flags`).
+    pub fn mark(&mut self, level: u8, flags: u16) {
+        if let Some(m) = (level as usize)
+            .checked_sub(1)
+            .and_then(|i| self.marks.get_mut(i))
+        {
+            *m |= flags & LevelFlags::MARKS;
+        }
     }
 
     fn reach(&mut self, level: u8) {
@@ -176,6 +190,7 @@ impl Progress {
             won: self.won | other.won,
             reached: self.reached | other.reached,
             abilities: self.abilities.or(other.abilities),
+            marks: std::array::from_fn(|i| self.marks[i] | other.marks[i]),
         }
     }
 
@@ -193,6 +208,7 @@ impl Progress {
             won: 0,
             reached: 0,
             abilities: None,
+            ..Progress::default()
         };
         for (slot, f) in c.flags.iter().enumerate() {
             let b = 1 << slot;
@@ -202,6 +218,7 @@ impl Progress {
             if f.reached() {
                 p.reached |= b;
             }
+            p.marks[slot] = f.0 & LevelFlags::MARKS;
         }
         p
     }
@@ -211,7 +228,7 @@ impl Progress {
         let mut out = c.clone();
         for (slot, flags) in out.flags.iter_mut().enumerate().take(SLOTS) {
             let b = 1 << slot;
-            let mut f = flags.0;
+            let mut f = flags.0 | self.marks[slot];
             if self.won & b != 0 {
                 f |= LevelFlags::WON;
             }
@@ -611,6 +628,7 @@ mod tests {
             won: 0b111,
             reached: 0b111,
             abilities: None,
+            ..Progress::default()
         };
         assert_eq!(
             all_won.focus(&[1, 2, 3]),
@@ -625,6 +643,7 @@ mod tests {
             won: levels.iter().map(|&l| bit(l)).sum(),
             reached: 1,
             abilities: None,
+            ..Progress::default()
         };
         let mut p = won(&(1..=14).collect::<Vec<_>>());
         p.win(15);
@@ -665,18 +684,21 @@ mod tests {
             won: 0b1,
             reached: 0b10,
             abilities: None,
+            ..Progress::default()
         };
         let b = Progress {
             won: 0b0,
             reached: 0b101,
             abilities: None,
+            ..Progress::default()
         };
         assert_eq!(
             a.merge(b),
             Progress {
                 won: 0b1,
                 reached: 0b111,
-                abilities: None
+                abilities: None,
+                ..Progress::default()
             }
         );
     }
@@ -692,14 +714,16 @@ mod tests {
             Progress {
                 won: 0b1,
                 reached: 0b10000,
-                abilities: None
+                abilities: None,
+                marks: std::array::from_fn(|i| if i == 0 { 0x208 } else { 0 }),
             }
         );
         let mut more = p;
         more.win(5);
+        more.mark(5, 0x1408);
         let out = more.onto(&c);
         assert_eq!(out.flags[0], LevelFlags(0x209));
-        assert_eq!(out.flags[4], LevelFlags(0x7));
+        assert_eq!(out.flags[4], LevelFlags(0x40F), "only the bits known");
         assert_eq!(out.flags[5], LevelFlags(0x4));
         assert_eq!(out.current, 5, "the first available level not won");
     }

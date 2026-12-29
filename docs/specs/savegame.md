@@ -70,7 +70,8 @@ leaving the level and writes it when the next starts; ours at once. Kept in two 
 - ours: `campaign` in `settings.json` (user_settings.rs);
 - the original's running campaign `save/SAVGAM00.HDR` (`pop3_format::campaign`): 5016 bytes, an 88-byte header,
   then 30 records of 164 bytes; level slot i's flags are the u16 at `88 + 164 i + 8` (`0x1` won, `0x2` saved in
-  the level, `0x4` reached, other bits unknown), byte 5014 the current slot. Written in place, only those 30
+  the level, `0x4` reached, `0x8` the player's people fought there, `0x200` `0x400` `0x800` its bonus objectives met, other bits
+  unknown), byte 5014 the current slot. Written in place, only those 30
   words (our bits or-ed in, the others kept) and the current slot (the first level reached and not won); never
   created when missing, never by a headless run, never with `--no-original`.
 A save's header holds the progress when saved; loading merges it in. The original copies a loaded save's header
@@ -85,11 +86,12 @@ turn 16, single player only, each one not met yet is tested: 1 tribe a - 1 has n
 3 the player's kills of opponents' people reach a, 4 the player's built buildings within c cells of cell a (half
 cells: x byte 0, z byte 1) include a drum tower and hold b people [guess: a straight-line distance], 5 no opponent
 people and no wildman, 6 the player has a people, 7 no opponent people and the player never ordered an attack this
-level (`GameMap::fought` [guess: what counts as a fight order]), 8 b built buildings of model a. A met one sets its
+level (`GameMap::fought`: any of the player's
+people attacking, challenged or in a melee, by an order or not, or an attack order given), 8 b built buildings of model a. A met one sets its
 flag (`bonus_flags`: 0x200, 0x400, 0x800) and grants its reward at once: the spell known or the building available
 for the rest of the level, no charge added [ours: a vehicle reward is only recorded, there is no vehicle mask in
-play]. Nothing on screen marks it. Not yet: the flags in the campaign record ([todo](../todo/menu.md) "Campaign
-progress leftovers").
+play]. Nothing on screen marks it. The flags go into the campaign record at the end of the level, won or lost
+(`Progress::mark`; the original sets them there as they happen).
 
 ## Campaign abilities
 The campaign carries the player's learned spells, buildings and vehicles masks from level to level

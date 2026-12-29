@@ -400,6 +400,12 @@ fn record_win(
     } else {
         LastWin::Nothing
     };
+    if let LoadTarget::Game { start, .. } = &*target
+        && map.0.outcome.is_some()
+        && let Some(n) = playing_campaign(&levels, Some(*start))
+    {
+        progress.mark(n, map.0.record_flags());
+    }
     if let Some(folder) = custom {
         if custom_won.0.insert(folder.to_string()) {
             save.write_default();

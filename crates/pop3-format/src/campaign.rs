@@ -19,7 +19,7 @@ pub fn slot0_path(install: &Path) -> PathBuf {
     crate::find_file(&dir, "SAVGAM00.HDR").unwrap_or_else(|| dir.join("SAVGAM00.HDR"))
 }
 
-/// A level record's flags word; only `WON` and `REACHED` are understood, the other bits are kept as read.
+/// A level record's flags word; `WON`, `REACHED` and `MARKS` are written, the other bits are kept as read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LevelFlags(pub u16);
 
@@ -27,6 +27,8 @@ impl LevelFlags {
     pub const WON: u16 = 0x1;
     pub const SAVED: u16 = 0x2;
     pub const REACHED: u16 = 0x4;
+    /// The player's people fought on the level, and its three bonus objectives met.
+    pub const MARKS: u16 = 0x8 | 0xE00;
 
     pub fn won(self) -> bool {
         self.0 & Self::WON != 0

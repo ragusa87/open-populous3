@@ -23,8 +23,7 @@ undone.
 - [ ] [spec] Star map, the rest: what is told of the chosen planet (text numbers), its sounds and music, what plays
   between choosing a level and its start, and on coming back from one.
 - [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,
-  savegame.md "Campaign progress"): record flag 0x8 = fought (`GameMap::fought`) and 0x200/0x400/0x800 =
-  bonus objectives met (`GameMap::bonus_flags`) written into the level's record in `SAVGAM00.HDR`; F8/Shift+F8 load slots 9/10, F9 saves slot 9.
+  savegame.md "Campaign progress"): F8/Shift+F8 load slots 9/10, F9 saves slot 9.
 
 - [ ] Human check with an install: meet a bonus objective, win, start the next level from the star map and look
   for the reward on the panel (static reading only so far).

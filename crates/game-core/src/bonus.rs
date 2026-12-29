@@ -8,13 +8,15 @@ use crate::map::GameMap;
 use crate::outcome::tribe_out_check_at;
 use crate::spell_book::{Availability, SpellKind};
 use crate::tribes::TribeId;
-use crate::unit::UnitKind;
+use crate::unit::{Action, UnitKind};
 use pop3_format::objectives::ObjectiveRow;
 
 /// The player: the local tribe.
 const PLAYER: TribeId = TribeId::Blue;
 /// A level's first objective slot's campaign record flag; the next ones are the bits after it.
 pub const FIRST_FLAG: u16 = 0x200;
+/// The record flag of a level the player's people fought on (same file, "Campaign progress and the tutorial flag").
+pub const FOUGHT_FLAG: u16 = 0x8;
 
 /// What meeting an objective gives the player (`reward_kind`, `reward_bit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -85,6 +87,24 @@ impl GameMap {
             .enumerate()
             .filter(|(_, o)| o.is_some_and(|o| o.met))
             .fold(0, |f, (i, _)| f | FIRST_FLAG << i)
+    }
+
+    /// The campaign record flags this level gives (rev/levels.md "Campaign progress and the tutorial flag"): that the
+    /// player's people fought, and the objectives met.
+    pub fn record_flags(&self) -> u16 {
+        self.bonus_flags() | if self.fought { FOUGHT_FLAG } else { 0 }
+    }
+
+    /// `fought` from the first of the player's people going to attack or fighting, on an order or on their own.
+    pub(crate) fn note_fights(&mut self) {
+        self.fought = self.fought
+            || self.units.iter().any(|u| {
+                u.owner == TribeId::Blue
+                    && matches!(
+                        u.action,
+                        Action::Attacking { .. } | Action::Challenge { .. } | Action::Melee { .. }
+                    )
+            });
     }
 
     /// The rewards of the objectives met.
@@ -287,6 +307,22 @@ mod tests {
         assert!(!map.objective_met(&row(4, a, 2, 3)), "one place only");
         assert!(!map.objective_met(&row(4, 60 | 60 << 8, 1, 3)), "far");
         assert!(map.objective_met(&row(8, 4, 1, 0)) && !map.objective_met(&row(8, 4, 2, 0)));
+    }
+
+    #[test]
+    fn someone_defending_themselves_has_fought_too() {
+        let mut map = map();
+        map.spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 40 * 512));
+        map.spawn(TribeId::Yellow, UnitKind::Warrior, (11 * 512, 40 * 512));
+        // Red is still there after that fight.
+        map.spawn(TribeId::Red, UnitKind::Brave, (55 * 512, 55 * 512));
+        map.spawn(TribeId::Blue, UnitKind::Brave, (40 * 512, 10 * 512));
+        map.run(Ticks::new(100));
+        assert!(!map.fought, "others do");
+        assert_eq!(map.record_flags(), 0);
+        map.spawn(TribeId::Red, UnitKind::Warrior, (41 * 512, 10 * 512));
+        map.run(Ticks::new(100));
+        assert_eq!(map.record_flags(), FOUGHT_FLAG);
     }
 
     #[test]

@@ -198,7 +198,7 @@ pub struct GameMap {
     #[serde(default)]
     pub bonus: [Option<crate::bonus::Objective>; 3],
     /// One of the player's people took a fight order this level (campaign record flag 0x8, rev/levels.md "Campaign
-    /// progress and the tutorial flag"): the player's attack commands [guess: what counts as a fight order].
+    /// progress and the tutorial flag"): `bonus::note_fights`, and the player's attack commands.
     #[serde(default)]
     pub fought: bool,
     /// Ticks run since the map was made (`tick`).
@@ -3161,6 +3161,7 @@ impl GameMap {
         }
         self.dismiss_gods_shamans();
         self.check_elimination();
+        self.note_fights();
         self.tend_bonus();
         self.decay_gone_tribes();
         self.shield_everyone_once_ended();
