@@ -288,18 +288,21 @@ the building shows it at once.
   1. Carrying wood: walks to the door (`Building::door`, `DOOR_GAP` past the middle of the local -z side) and
      holds it `HAND_OVER` turns once within a cell of it (`Action::Building`, the carrying pose), then it is `stock`,
      built in at once where the building is made (`build_in`).
-  2. Plan (not flat): gathers and idles first (`Gather`, below). Then while wood is wanted (`wood_wanted`: 1 piece before
-     flat, as in the game, then the rest of the cost) and fewer braves bring wood than missing pieces, fetches wood
-     (`Order::FetchWood`'s rule). Else walks to the nearest footprint height point off the site's level that no other
+  2. Plan (not flat): gathers and idles first (`Gather`, below). Then he waits for a job, handed out every 16 turns
+     (`PLAN_JOBS`, rev/buildings.md "Flattening jobs, levelling and plans" [exe]). While wood is wanted (`wood_wanted`: 1 piece before
+     flat, as in the game, then the rest of the cost) and fewer braves bring wood than missing pieces, he fetches wood
+     (`Order::FetchWood`'s rule). Else, unless `most_levellers` of its kind do already (6 at a small hut, 11 at a warrior hut...
+     [exe]), he levels it until no point is left, then gathers again: walks to the nearest footprint height point off the site's level that no other
      brave is on or going to, and jumps on it (`Action::Flattening`, the jump pose: original anim 12). With nothing to do
      he idles where he stands by the site (`wait_at_site`: within `AROUND` of the footprint or a cell of the door, else
-     walks back to the door). With no point left and the first wood there, the plan is flat: the ring around is blended
+     walks back to the door). With no point left and the first wood there, those standing on the footprint, the workers too, step off it
+     (`footprint_held`) and the plan is flat: the ring around is blended
      (`Building::flatten`) and it is under construction: walled (see "Walking around buildings"). Wood lying in
      its walls is moved out in front of its door (`clear_wood_under`); braves never go for wood or trees
      behind walls (`GameMap::behind_walls`). Walls going up stop anyone walking to a spot behind them (they go
      on with their next order or task); a walk whose target is behind walls ends idle, never stranded.
   3. Under construction: fetches wood under the dispatch rule below (out by the door first); with nothing to fetch,
-     hammers by it, or walks in by the door and hammers there when away from it (`Action::Hammering`, open-ended, free for
+     hammers where he stands by it, facing it, or walks in by the door and hammers there when away from it (`Action::Hammering`, open-ended, free for
      the next step). No brave stands idle.
   4. Built: the moment the last piece is in, the braves who worked on it (`GameMap::release_builders`: whoever is
      inside AND still assigned, `work == Some(site)`) walk out by the door to a free spot around it
@@ -366,7 +369,7 @@ jobs, levelling and plans"): a 3-turn wait, a 4-turn jump (4 frames, one a turn)
 turns a pull, as ours (`JUMP_TICKS` 8; the shaman's and a wood carrier's 6-turn wait and one-turn hop also come
 to 8, ours draws them all the same jump). Once every point is level and the first wood has
 come, the building is made, unless someone is in the way (`footprint_held`, the same section's jobs 4 to 6 [exe]): its
-tribe's people who do not work on it are sent to the nearest free spot off it, an enemy or a vehicle on its cells is
+tribe's people, its own workers too, are sent to the nearest free spot off it, an enemy or a vehicle on its cells is
 waited for, 8 to 15 turns at a time; allies, wild people and whoever prays or keeps to a guard ring there do not count
 [ours]. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
 crowded door.

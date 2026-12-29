@@ -2,9 +2,9 @@
 //! (`Order::Build`), and what each assigned brave does when it is free, every tick:
 //! - carrying wood: takes it to the door, holds it `HAND_OVER` turns, then it is part of the building;
 //! - new to a plan not flat yet: walks up to its middle and idles a while (`Gather`);
-//! - plan not flat yet: one brave fetches the first piece, the others jump on the footprint's height points off the
-//!   site's level, nearest first, one brave per point, until each is there; once all are and the first piece has come the
-//!   ring around is blended (`Building::flatten`) and it is under construction;
+//! - plan not flat yet, a job every `PLAN_JOBS`: one brave fetches the first piece, others (`most_levellers`) jump on the
+//!   footprint's height points off the site's level, nearest first, one brave per point, until each is there; once all are,
+//!   the first piece has come and its own workers have stepped off it, the ring around is blended (`Building::flatten`) and it is under construction;
 //! - under construction (walled, `GameMap::update_walls`): fetches wood while less is delivered and on the way than
 //!   needed, else hammers by it;
 //! - built: released.
@@ -68,8 +68,10 @@ pub enum Gather {
     Walking,
     /// Idling there.
     Waiting(Countdown),
-    /// Done: ready for a job.
+    /// Done: ready for a job, handed out every `PLAN_JOBS`.
     Ready,
+    /// Levelling the ground, point after point until none is left; then he gathers again.
+    Levelling,
 }
 
 /// How far from a plan's middle its braves gather, world units: half its kind's work radius.
@@ -79,6 +81,21 @@ pub fn gather_radius(kind: BuildingKind) -> i32 {
         DrumTower | WallPiece => 16,
         Temple | SpyTraining | WarriorTraining | FirewarriorTraining | Reconversion => 256,
         _ => 128,
+    }
+}
+
+/// How many braves at most level a plan of `kind` at once (rev/buildings.md "Flattening jobs, levelling and plans"
+/// [exe]); the guard post's and what nobody builds are not in the list [guess].
+pub fn most_levellers(kind: BuildingKind) -> usize {
+    use BuildingKind::*;
+    match kind {
+        Hut { size: 1 } => 6,
+        Hut { size: 2 } => 8,
+        Hut { .. } => 10,
+        DrumTower | Gate | BoatHut | AirshipHut => 8,
+        SpyTraining | WarriorTraining | FirewarriorTraining => 11,
+        WallPiece => 1,
+        _ => 16,
     }
 }
 
@@ -107,6 +124,9 @@ pub const JUMP_RADIUS: i64 = 256;
 pub fn fetch_budget(assigned: usize, needed: usize) -> usize {
     (assigned / 2).max(1).min(needed)
 }
+
+/// How often a plan hands out its jobs (rev/buildings.md "Flattening jobs, levelling and plans" [exe]).
+const PLAN_JOBS: crate::time::Every = crate::time::Every::new(16);
 
 /// How often a plan's workers are looked for, and after how many looks in vain it goes.
 const PLAN_CHECK: crate::time::Every = crate::time::Every::new(128);
@@ -506,13 +526,7 @@ impl GameMap {
         let wanted = fetch_budget(assigned, building.wood_wanted() as usize)
             > self.wood_on_the_way(site, id);
         if !building.flat {
-            if wanted {
-                self.fetch_wood(i);
-                if !self.units[i].is_free() {
-                    return None;
-                }
-            }
-            return self.flatten_step(i, b);
+            return self.plan_job(i, b, wanted);
         }
         if building.burning.is_some() {
             if wanted {
@@ -654,7 +668,7 @@ impl GameMap {
                     Gather::Waiting(left)
                 };
             }
-            Gather::New | Gather::Ready => {
+            Gather::New | Gather::Ready | Gather::Levelling => {
                 let to = self.point_around(b).or(crew_point(b)).unwrap_or(b.door());
                 self.units[i].start(Order::MoveTo { x: to.0, z: to.1 });
                 self.units[i].gather = Gather::Walking;
@@ -707,7 +721,7 @@ impl GameMap {
                 };
                 done
             }
-            Gather::Ready => true,
+            Gather::Ready | Gather::Levelling => true,
         }
     }
 
@@ -726,10 +740,62 @@ impl GameMap {
         self.terrain.get(p.0, p.1).abs_diff(b.level) <= LEVEL_SLACK
     }
 
+    /// The height points of plan `b` still off its level.
+    fn uneven(&self, b: &Building) -> Vec<(i32, i32)> {
+        let mut points = b.ground_points();
+        points.retain(|&p| !self.ground_done(b, p));
+        points
+    }
+
+    /// Brave `i`, gathered at plan `b`, goes on levelling it, else takes the next job handed out: the first piece of
+    /// wood when it is `wanted`, levelling unless enough do already, then, once the ground is level, the wood there
+    /// and nobody in the way, the building's creation.
+    fn plan_job(&mut self, i: usize, b: usize, wanted: bool) -> Option<DirtyRect> {
+        if self.units[i].gather == Gather::Levelling {
+            self.level_step(i, b);
+            return None;
+        }
+        if !PLAN_JOBS.fires(self.now, 0) {
+            self.units[i].action = Action::Idle;
+            return None;
+        }
+        if wanted && self.went_for_wood(i) {
+            return None;
+        }
+        let building = self.buildings[b].clone();
+        if !self.uneven(&building).is_empty() {
+            let levelling = self
+                .workers(building.id)
+                .filter(|u| u.gather == Gather::Levelling)
+                .count();
+            if levelling < most_levellers(building.kind) {
+                self.units[i].gather = Gather::Levelling;
+                self.level_step(i, b);
+            } else {
+                self.wait_at_site(i, &building);
+            }
+            return None;
+        }
+        if building.wood_wanted() > 0 || self.footprint_held(&building) {
+            // Unless he was sent off the footprint himself.
+            if self.units[i].is_free() {
+                self.wait_at_site(i, &building);
+            }
+            return None;
+        }
+        self.buildings[b].flat = true;
+        let dirty = self.buildings[b].flatten(&mut self.terrain);
+        self.update_walls();
+        self.clear_wood_under(&self.buildings[b].clone());
+        self.clear_plants_under(b);
+        self.build_in(b);
+        Some(dirty)
+    }
+
     /// Brave `i` jumps on the nearest height point of plan `b` still off its level that no other
-    /// brave is on or going to from nearer, walking there first; with none left, and its first wood there, the plan is flat. A farther walker's
+    /// brave is on or going to from nearer, walking there first; with none left he gathers again. A farther walker's
     /// claim does not count: on a crowded site it may never reach a point another brave stands on.
-    fn flatten_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
+    fn level_step(&mut self, i: usize, b: usize) {
         let building = self.buildings[b].clone();
         let site = building.id;
         let (me, id) = ((self.units[i].x, self.units[i].z), self.units[i].id);
@@ -740,28 +806,6 @@ impl GameMap {
                 (z.rem_euclid(size) * 512) as u16,
             )
         };
-        let uneven: Vec<(i32, i32)> = building
-            .ground_points()
-            .into_iter()
-            .filter(|&p| !self.ground_done(&building, p))
-            .collect();
-        if uneven.is_empty() {
-            if building.wood_wanted() > 0 {
-                self.wait_at_site(i, &building);
-                return None;
-            }
-            if self.footprint_held(&building) {
-                self.wait_at_site(i, &building);
-                return None;
-            }
-            self.buildings[b].flat = true;
-            let dirty = self.buildings[b].flatten(&mut self.terrain);
-            self.update_walls();
-            self.clear_wood_under(&self.buildings[b].clone());
-            self.clear_plants_under(b);
-            self.build_in(b);
-            return Some(dirty);
-        }
         let claimed = |p: (i32, i32)| {
             self.workers(site).any(|u| {
                 u.id != id
@@ -775,13 +819,15 @@ impl GameMap {
                     }
             })
         };
-        let Some(point) = uneven
+        let Some(point) = self
+            .uneven(&building)
             .into_iter()
             .filter(|&p| !claimed(p))
             .min_by_key(|&p| torus_dist2(me, world(p)))
         else {
-            self.wait_at_site(i, &building);
-            return None;
+            self.units[i].gather = Gather::New;
+            self.gathered(i, &building);
+            return;
         };
         let at = world(point);
         if torus_dist2(me, at) <= JUMP_RADIUS * JUMP_RADIUS {
@@ -792,7 +838,6 @@ impl GameMap {
         } else {
             self.units[i].start(Order::MoveTo { x: at.0, z: at.1 });
         }
-        None
     }
 
     /// The plants under building `b`, trodden down as its ground was flattened [ours].
@@ -803,8 +848,8 @@ impl GameMap {
     }
 
     /// Whether someone in the way keeps plan `b`'s building from being created (rev/buildings.md "Flattening jobs,
-    /// levelling and plans" [exe]): an enemy or a vehicle on its cells is waited for, its tribe's people who do not
-    /// work on it are sent off it. Whoever is neither walking nor idle there (praying, in a guard ring...) does not
+    /// levelling and plans" [exe]): an enemy or a vehicle on its cells is waited for, its tribe's people, its workers
+    /// included, are sent off it. Whoever is neither walking nor idle there (praying, in a guard ring...) does not
     /// count, nor do wildmen [ours].
     fn footprint_held(&mut self, b: &Building) -> bool {
         let cells = b.walled_cells(self.terrain.size() as i32);
@@ -815,7 +860,6 @@ impl GameMap {
                 u.is_person()
                     && u.owner != Owner::Wild
                     && u.in_the_open()
-                    && u.work != Some(b.id)
                     && on(u.x, u.z)
                     && (u.owner != b.owner
                         || matches!(u.action, Action::Idle | Action::Walking { .. }))
@@ -1263,7 +1307,8 @@ mod tests {
         assert!(!map.footprint_held(&b), "nobody's");
         map.units[i].owner = Owner::Tribe(TribeId::Blue);
         map.units[i].work = Some(b.id);
-        assert!(!map.footprint_held(&b), "one of its workers");
+        assert!(map.footprint_held(&b), "one of its workers");
+        assert!(!map.units[i].is_free(), "sent off it");
         map.add_vehicle(crate::vehicle::Vehicle::new(
             crate::vehicle::VehicleKind::Balloon,
             TribeId::Blue,
@@ -1761,13 +1806,15 @@ mod tests {
             &units,
         );
         run_until(&mut map, 5000, |m| {
-            m.buildings[site].flat
-                && m.units.iter().any(|u| {
-                    units.contains(&u.id) && u.inside.is_some() && u.action == Action::Hammering
-                })
+            m.buildings[site].flat && m.units.iter().any(|u| u.action == Action::Hammering)
         })
-        .expect("flat and someone hammering inside");
-        let door = map.buildings[site].door();
+        .expect("flat and someone hammering");
+        let (door, building) = (map.buildings[site].door(), map.buildings[site].id);
+        let inside = work_point(&map.buildings[site], units[0]);
+        let worker = map.units.iter_mut().find(|u| u.action == Action::Hammering);
+        let worker = worker.unwrap();
+        (worker.x, worker.z) = inside;
+        worker.inside = Some(Inside { building, door });
         let door_cell = (crate::unit::cell_of(door.0), crate::unit::cell_of(door.1));
         assert!(map.walls.at(door_cell).is_none(), "the door is still open");
 
@@ -1852,11 +1899,22 @@ mod tests {
             map.terrain.set(x, z, 64 + 30 * (k as u16 % 4));
         }
         assert!(map.workers(map.buildings[site].id).count() >= 16);
-        let flat = run_until(&mut map, 3000, |m| m.buildings[site].flat).expect("flattened");
+        let mut most = 0;
+        let level = (0..3000)
+            .find(|_| {
+                map.tick();
+                let b = &map.buildings[site];
+                let levelling = |u: &&Unit| u.gather == Gather::Levelling;
+                most = most.max(map.workers(b.id).filter(levelling).count());
+                b.flat || map.uneven(b).is_empty()
+            })
+            .expect("levelled");
         assert!(
-            flat < 200,
-            "a brave standing on the last point jumps it, not one walking there from further: {flat}"
+            level < 200,
+            "a brave standing on the last point jumps it, not one walking there from further: {level}"
         );
+        assert!((2..=most_levellers(BuildingKind::WarriorTraining)).contains(&most));
+        run_until(&mut map, 300, |m| m.buildings[site].flat).expect("they step off, it is made");
     }
 
     #[test]
@@ -1941,7 +1999,7 @@ mod tests {
     }
 
     #[test]
-    fn six_braves_on_a_hut_never_stand_idle_once_flat_the_waiting_ones_hammer_inside() {
+    fn six_braves_on_a_hut_never_stand_idle_once_flat_the_waiting_ones_hammer_by_it() {
         let mut map = sandbox();
         for k in 0..2u16 {
             map.spawn(
@@ -1965,9 +2023,11 @@ mod tests {
             map.tick();
             for (k, id) in units.iter().enumerate() {
                 let u = map.units.iter().find(|u| u.id == *id).unwrap();
-                hammered |=
-                    u.action == Action::Hammering && u.inside.is_some_and(|i| i.building == at);
-                let building = map.buildings[site].flat;
+                let b = &map.buildings[site];
+                hammered |= u.action == Action::Hammering
+                    && u.work == Some(at)
+                    && b.covers((u.x, u.z), RESERVE_AROUND);
+                let building = b.flat;
                 idle[k] = if building && u.action == Action::Idle {
                     idle[k] + 1
                 } else {
