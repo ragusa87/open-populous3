@@ -4,11 +4,12 @@
 design pages (steps 1, 2, 5). The story, the 12 levels and the rules for attacks are agreed (step 4), in
 [campaign/README.md](../campaign/README.md). All 12 are made
 (2026-12-29, asked by the user in one go), a page each there. Next: the user plays them in order
-([level-data.md](../todo/level-data.md) "Our own levels") and says what to change. The three questions below stay open; the levels stand
-on guesses until then.
+([level-data.md](../todo/level-data.md) "Our own levels") and says what to change. The two questions below stay open; the levels
+stand on guesses until then.
+
+The statistics of the original's levels are done: [level-design.md](../specs/level-design.md).
 
 Waiting on a spec session (`just spec-queue`):
-- the statistics of the original's levels ([level-data.md](../todo/level-data.md)): the numbers of every level;
 - the smoking holes of a lava level ([triggers.md](../todo/triggers.md)): level 5;
 - what Magical Shield protects from ([spells.md](../todo/spells.md)): level 5, and whether the shield has a use in 8.
 
@@ -76,7 +77,7 @@ Only if that proves too slow, not planned: a dev key opening a text field on the
 with its cell to a text file the session reads. No chat inside the game.
 
 ## Trends of the original's levels
-Wanted by the user, asked of a spec session ([level-data.md](../todo/level-data.md)): numbers showing what works and how hard the levels feel, to give ours the same curve.
+**Done 2026-12-29: [level-design.md](../specs/level-design.md).** Wanted by the user: numbers showing what works and how hard the levels feel, to give ours the same curve.
 To do before the levels are designed in detail.
 - **At the start of a level:** tribes and alliances; people of each kind, the player's and the enemies'; wildmen;
   buildings standing; trees; land area, islands, distance to the nearest enemy; spells and buildings available, new ones
@@ -98,7 +99,7 @@ To do before the levels are designed in detail.
 ## Order of work
 - [x] 1. Custom levels, done first (left: the user playing Two shores, docs/todo/level-data.md).
 - [x] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
-- [ ] 3. The trends and the two other questions, by a spec session with an install, on the user's machine.
+- [ ] 3. The trends (done, level-design.md) and the two other questions, by a spec session with an install, on the user's machine.
 - [x] 4. The brainstorm with the user: the story, the list of levels.
 - [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
 - [x] 5b. The tools for the land (level-format.md "Shaping the land"); Two shores made again with them.

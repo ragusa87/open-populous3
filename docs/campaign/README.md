@@ -78,7 +78,7 @@ Agreed with the user (2026-12-29). How the commands behave: ai-scripts.md "Attac
 - Before an attack: `NAV_CHECK`, so that nobody leaves without a way; by boat or balloon, vehicles ready, or the attack is dropped.
 - A force sets off with whoever is free, fewer than asked if need be: the script tests its own numbers first.
 - A warning, a message from the shaman, when the first attack of a level leaves; none for the later ones.
-- Numbers (peace, sizes, pauses) come from the statistics of the original's levels ([level-data.md](../todo/level-data.md)), then from the
+- Numbers (peace, sizes, pauses) come from the statistics of the original's levels ([level-design.md](../specs/level-design.md)), then from the
   user's play. The numbers given for a level below are first guesses until then.
 
 ## Levels

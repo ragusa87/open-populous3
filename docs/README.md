@@ -8,6 +8,7 @@
 - [campaign/](campaign/README.md): the design of our own levels: story, order, one page each.
 - specs/
   - [level-format.md](specs/level-format.md): original `.dat`/`.hdr` layout (what we know).
+  - [level-design.md](specs/level-design.md): the original's campaign in numbers (land, people, attacks), as ranges, to size our levels.
   - [ai-scripts.md](specs/ai-scripts.md): PopScript, the original computer-player scripts (`cpscr`/`cpatr`): language, execution, commands, Lua successor. Implemented by `crates/pop3-ai-script`.
   - [terrain.md](specs/terrain.md): heightmap, wrapping, curvature rendering, brushes.
   - [terrain-textures.md](specs/terrain-textures.md): original theme files and the texture bake.
