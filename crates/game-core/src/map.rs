@@ -2812,10 +2812,13 @@ impl GameMap {
         // tick-returned event, so there is no single call site to hook a "just died" check into instead.
         // A ghost shaman's own death never drives reincarnation (docs/plans/ghost.md: never cached as "the
         // tribe's shaman" either).
-        let shamans_alive: Vec<bool> = self
+        // By id, as everything held through the turn: a ghost killed on the way leaves the list at once
+        // (`destroy_ghost`), moving those after it.
+        let shamans_alive: Vec<UnitId> = self
             .units
             .iter()
-            .map(|u| u.kind == UnitKind::Shaman && !u.statuses.ghost && u.is_alive())
+            .filter(|u| u.kind == UnitKind::Shaman && !u.statuses.ghost && u.is_alive())
+            .map(|u| u.id)
             .collect();
         // The computer tribes first, before anything of the turn itself, as the original runs their commands and
         // native AI ahead of its turn (rev/turn.md "Order of work inside a turn").
@@ -2924,10 +2927,11 @@ impl GameMap {
         if crate::unit::HEAL_EVERY.fires(now, 0) {
             self.units.iter_mut().for_each(Unit::heal);
         }
-        let arriving: Vec<bool> = self
+        let arriving: Vec<UnitId> = self
             .units
             .iter()
-            .map(|u| matches!(u.action, Action::Walking { .. } | Action::Landing))
+            .filter(|u| matches!(u.action, Action::Walking { .. } | Action::Landing))
+            .map(|u| u.id)
             .collect();
         let (mut events, mut gone, mut levelling) = (Vec::new(), vanished, Vec::new());
         let peopled: Vec<Owner> = self
@@ -3003,7 +3007,7 @@ impl GameMap {
                     levelling.extend(site.map(|s| (s.owner, done, crate::site::Levelling::Build)));
                 }
                 Some(UnitEvent::Gone) => gone.push(unit.id),
-                Some(event) => events.push((i, event)),
+                Some(event) => events.push((unit.id, event)),
                 None => {}
             }
         }
@@ -3011,7 +3015,10 @@ impl GameMap {
             let swept = self.sweep_levelling(owner, done, by);
             dirty.extend(self.apply_events(swept));
         }
-        for (i, event) in events {
+        for (id, event) in events {
+            let Some(i) = self.unit_index(id) else {
+                continue;
+            };
             match event {
                 UnitEvent::Jumped { .. } | UnitEvent::Built => {
                     dirty.extend(self.work_event(i, event))
@@ -3044,9 +3051,9 @@ impl GameMap {
             }
         }
         dirty.extend(self.cast_when_in_range());
-        for (i, &arrived) in arriving.iter().enumerate() {
+        for id in arriving {
             // Not a builder on his job: he would never get his wood to a crowded door.
-            if arrived
+            if let Some(i) = self.unit_index(id)
                 && self.units[i].action == Action::Idle
                 && self.units[i].in_the_open()
                 && self.units[i].work.is_none()
@@ -3069,8 +3076,8 @@ impl GameMap {
             self.drop_wood();
         }
         self.count_inside();
-        for (i, &was_alive) in shamans_alive.iter().enumerate() {
-            if was_alive && !self.units[i].is_alive() {
+        for id in shamans_alive {
+            if let Some(i) = self.unit_index(id).filter(|&i| !self.units[i].is_alive()) {
                 self.shaman_died(i);
             }
         }
@@ -5787,6 +5794,42 @@ mod tests {
             map.mana_held(TribeId::Blue).0 < before.0,
             "caught within the same tick she died"
         );
+    }
+
+    #[test]
+    fn a_shamans_death_is_caught_in_the_turn_a_ghost_before_her_ends() {
+        let mut map = poured_into_swarm();
+        let old = map.shaman_of(TribeId::Blue).unwrap();
+        let (at, off) = ((old.x, old.z), (old.x.wrapping_add(12 * 512), old.z));
+        let away = (old.x, old.z.wrapping_add(8 * 512));
+        map.units.clear();
+        let ghost = map.spawn(TribeId::Blue, UnitKind::Brave, off).id;
+        map.unit_mut(ghost).unwrap().statuses.ghost = true;
+        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, at).id;
+        map.spawn(TribeId::Blue, UnitKind::Brave, away);
+        map.add_effect(crate::lightning::effect(TribeId::Red, at));
+        let dead = |map: &GameMap| !map.unit(shaman).unwrap().is_alive();
+        let after_a_turn = |map: &GameMap| {
+            let mut next = map.clone();
+            next.tick();
+            next
+        };
+        let mut next = after_a_turn(&map);
+        while !dead(&next) {
+            assert!(
+                map.now.to_wire() < 50,
+                "test setup: the lightning kills her"
+            );
+            map = next;
+            next = after_a_turn(&map);
+        }
+        map.add_effect(crate::blast::effect(TribeId::Red, off));
+        assert!(map.unit(ghost).is_some(), "test setup: still there");
+        let before = map.mana_held(TribeId::Blue);
+        map.tick();
+        assert!(dead(&map), "test setup: her");
+        assert!(map.unit(ghost).is_none(), "test setup: the ghost");
+        assert!(map.mana_held(TribeId::Blue).0 < before.0);
     }
 
     #[test]
