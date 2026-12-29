@@ -63,12 +63,12 @@ audio-off = Audio désactivé
 levels-shown = Afficher : { $which }
 save-over = Remplacer { $save }
 credits-lines =
-    Open Populous, par ses contributeurs
+    POP: Priestess Of Plenty, par ses contributeurs
     Code : AGPL-3.0-or-later
     Personnages, arbres : Quaternius, CC0 1.0
-    Bâtiments, niveaux : contributeurs d'Open Populous, CC0 1.0
-    Mer, nuages, tas de bois : contributeurs d'Open Populous, CC0 1.0
-    Image du menu, icônes : contributeurs d'Open Populous, LGPL-2.1
+    Bâtiments, niveaux : contributeurs de POP: Priestess Of Plenty, CC0 1.0
+    Mer, nuages, tas de bois : contributeurs de POP: Priestess Of Plenty, CC0 1.0
+    Image du menu, icônes : contributeurs de POP: Priestess Of Plenty, LGPL-2.1
     Police : Fira Mono de Mozilla, OFL 1.1
     Fait avec Bevy et Rust
     Un projet de fans, sans lien avec les auteurs de l'original

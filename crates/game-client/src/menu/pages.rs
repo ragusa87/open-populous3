@@ -237,7 +237,7 @@ pub const SAVES_SHOWN: usize = 12;
 
 pub fn title(page: Page) -> &'static str {
     match page {
-        Page::Main => "Open Populous",
+        Page::Main => "POP: Priestess Of Plenty",
         Page::Levels => t("new-game"),
         Page::Sandbox => t("sandbox"),
         Page::Paused => t("paused"),
@@ -515,7 +515,7 @@ mod tests {
         );
         assert_eq!(e.last().unwrap().1, Action::Back);
         let file = include_str!("../../../../assets/CREDITS.md");
-        for author in ["Quaternius", "Open Populous contributors"] {
+        for author in ["Quaternius", "POP: Priestess Of Plenty contributors"] {
             assert!(file.contains(author) && credits().any(|l| l.contains(author)));
         }
     }

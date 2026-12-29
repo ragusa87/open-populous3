@@ -59,7 +59,7 @@ fn lines() -> Vec<(Size, &'static str)> {
         None => vec![(Size::Role, ""), (Size::Line, l)],
     });
     [
-        (Size::Title, "Open Populous"),
+        (Size::Title, "POP: Priestess Of Plenty"),
         (Size::Role, t("by-contributors")),
     ]
     .into_iter()

@@ -1,9 +1,15 @@
-# Open Populous (POC)
+# POP: Priestess Of Plenty (POC)
 
 An open-source, clean-room reimplementation of *Populous: The Beginning* (Bullfrog, 1998) in Rust
 and Bevy 0.20. The goal is a faithful simulation of the original's rules, written entirely from
 reverse-engineered documentation and our own open assets — never from the original's code, art or
 data — so the result can be built, run and shared under the AGPLv3 licence.
+
+> **Disclaimer:** to play the original's levels, with its art and sounds, you need your own legitimate copy of
+> *Populous: The Beginning*: this project reads its files at runtime but never ships or replaces them (see
+> [Assets](#assets-original-today-open-source-growing-in) below). You can buy it on GOG:
+> <https://www.gog.com/en/game/populous>. Without it, the game runs on our own levels and assets (`just run-generated`);
+> what is still missing there is tracked in [docs/specs/assets.md](docs/specs/assets.md).
 
 ## Clean room & original data
 
