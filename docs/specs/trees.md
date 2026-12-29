@@ -73,8 +73,14 @@ shadow under them (`hfx0-0.dat` 22, unconfirmed); ours draws none.
 A level's scenery 7 and 8 (`GameMap::plants`, `plant::plants_from_level`): decoration only, nothing ticks them,
 wildmen do not eat by them yet (units.md). Each is one camera-facing sprite of `hfx0-0.dat` (`PLANT_SPRITES`): 2
 a tuft of dry reeds, 3 reeds with flower heads, bottom-centred on it like the volcano's rocks, never turning nor
-moving (rev/camera.md "Scenery looks: plants and prayer heads" [exe]). With the original files only: our
-own maps have none.
+moving (rev/camera.md "Scenery looks: plants and prayer heads" [exe]). Without the original files, a small model of
+ours (`plant_kit.rs`): each of the two kinds in 3 variants for each of the 6 landscapes, a tuft, flowers, a fern, a cactus or
+stones on open ground, bulrushes (charred stalks on lava) by the water; which one, and its turn, go by its place.
+
+Generated maps have them too [ours] (`plant::scatter`): 160 patches of up to 5 plants within 2 cells, on ground units can walk,
+off the trees and 3 cells clear of the sites; bulrushes next to the sea, the other kind elsewhere. Two shores has none (its file
+places none). A plant goes when its cell burns, stones included, or when a building is started on it [ours]: trodden down with
+its ground (`GameMap::clear_plants_under`).
 
 ## On screen (client, `nature.rs`)
 Drawn as 3D models standing on the terrain (`Grounded`, trunk footprint 0.15 cell), turned by a fixed per-tree

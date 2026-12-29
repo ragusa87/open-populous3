@@ -91,6 +91,7 @@ mod object_scale;
 mod open_url;
 mod original_models;
 mod planet_view;
+mod plant_kit;
 mod plants;
 mod procedural_theme;
 mod progress_bar;

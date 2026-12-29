@@ -1,14 +1,18 @@
 //! A level's plants (`GameMap::plants`, rev/camera.md "Scenery looks: plants and prayer heads"): each one
 //! camera-facing sprite from `hfx0-0.dat` (`PLANT_SPRITES`), bottom-centred on it like the volcano's rocks, never
-//! turning nor moving. Only with the original files: our own maps have no plants.
+//! turning nor moving. Without the original files, small models of ours for the landscape (`plant_kit`).
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{Grounded, render_pos};
+use crate::plant_kit::{self, VARIANTS};
+use crate::sim_time::seed;
 use crate::units::art::{Frame, picture_frame};
 use crate::units::{FrameAsset, toward_eye, upload_frame};
 use crate::world::{CurrentMap, LevelList};
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use game_core::plant::PlantKind;
+use game_core::landscape::Landscape;
+use game_core::plant::{Plant, PlantKind};
 use pop3_format::catalog::{EFFECT_SPRITE_FILE, PLANT_SPRITES};
 use pop3_format::{Picture, SpriteBank, Theme, WORLD_UNITS_PER_CELL};
 use std::path::Path;
@@ -27,6 +31,10 @@ struct PlantView;
 
 #[derive(Component)]
 struct PlantBody;
+
+/// A plant drawn with our own model.
+#[derive(Component)]
+struct OwnPlant;
 
 pub struct PlantsPlugin;
 
@@ -89,31 +97,83 @@ fn load_sprites(
     }
 }
 
-/// One view per plant, redone when a map loads or a plant burns away (`GameMap::burn_cell_at`).
+/// What the drawn plants came from: the game, the landscape and the plants.
+type PlantsDrawn = (u32, Landscape, bool, Vec<Plant>);
+
+/// Which of our variants a plant is, and its turn about itself (radians), fixed by its place.
+fn own_look(p: &Plant) -> (usize, f32) {
+    let place = (p.x as u32) << 16 | p.z as u32;
+    (
+        (seed(place) * VARIANTS as f32) as usize,
+        seed(place ^ 0x55AA) * std::f32::consts::TAU,
+    )
+}
+
+/// One view per plant, redone when a map loads or a plant goes (burnt, `GameMap::burn_cell_at`, or built on): its sprite
+/// with the original files, else a model of ours (`plant_kit`).
+#[allow(clippy::too_many_arguments)]
 fn respawn_views(
     mut commands: Commands,
     map: Res<CurrentMap>,
+    clock: Res<crate::units::SimClock>,
     sprites: Option<Res<PlantSprites>>,
-    existing: Query<Entity, With<PlantView>>,
-    mut shown: Local<usize>,
+    existing: Query<Entity, Or<(With<PlantView>, With<OwnPlant>)>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut drawn: Local<Option<PlantsDrawn>>,
 ) {
-    let Some(sprites) = sprites else { return };
-    if !map.is_changed() && !sprites.is_added() && *shown == map.0.plants.len() {
+    let key = (
+        clock.game,
+        map.0.landscape,
+        sprites.is_some(),
+        map.0.plants.clone(),
+    );
+    if !crate::views::layout_changed(&mut drawn, key) {
         return;
     }
-    *shown = map.0.plants.len();
     for e in &existing {
         commands.entity(e).despawn();
     }
     let cell = WORLD_UNITS_PER_CELL as f32;
+    let at = |p: &Plant| Vec2::new(p.x as f32, p.z as f32) / cell;
+    let scaled = crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery);
+    let Some(sprites) = sprites else {
+        let material = mats.add(StandardMaterial {
+            perceptual_roughness: 0.95,
+            cull_mode: None,
+            ..default()
+        });
+        let mut made: HashMap<(PlantKind, usize), Handle<Mesh>> = HashMap::default();
+        for p in &map.0.plants {
+            let (variant, turn) = own_look(p);
+            let mesh = made
+                .entry((p.kind, variant))
+                .or_insert_with(|| meshes.add(plant_kit::mesh(p.kind, map.0.landscape, variant)));
+            commands.spawn((
+                OwnPlant,
+                scaled,
+                Grounded {
+                    at: at(p),
+                    half: HALF,
+                },
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_rotation(Quat::from_rotation_y(turn)),
+                Visibility::Hidden,
+            ));
+        }
+        return;
+    };
     for p in &map.0.plants {
         let sprite = &sprites.0[sprite_index(p.kind)];
-        let at = Vec2::new(p.x as f32, p.z as f32) / cell;
         commands
             .spawn((
                 PlantView,
-                crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
-                Grounded { at, half: HALF },
+                scaled,
+                Grounded {
+                    at: at(p),
+                    half: HALF,
+                },
                 Transform::default(),
                 Visibility::Hidden,
             ))

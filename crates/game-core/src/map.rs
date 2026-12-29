@@ -702,6 +702,14 @@ impl GameMap {
         self
     }
 
+    /// Patches of plants from `seed`, clear of the sites and trees.
+    fn with_plants(mut self, seed: u32, patches: usize) -> Self {
+        let sites: Vec<(i32, i32)> = self.sites.iter().map(|s| s.cell()).collect();
+        let trees: Vec<(i32, i32)> = self.trees.iter().map(|t| t.cell()).collect();
+        self.plants = crate::plant::scatter(&self.terrain, seed, patches, &sites, &trees);
+        self
+    }
+
     /// Load `levlXXXX.dat`, picking the name from the sibling `.hdr` if present.
     pub fn load_original(dat: &Path) -> Result<Self, pop3_format::LevelError> {
         Self::load_level(dat, is_tutorial_level(dat))
@@ -863,6 +871,7 @@ impl GameMap {
         }
         .with_shamans()
         .with_trees(seed, 60)
+        .with_plants(seed, 160)
         .with_shading()
     }
 

@@ -758,6 +758,7 @@ impl GameMap {
             let dirty = self.buildings[b].flatten(&mut self.terrain);
             self.update_walls();
             self.clear_wood_under(&self.buildings[b].clone());
+            self.clear_plants_under(b);
             self.build_in(b);
             return Some(dirty);
         }
@@ -792,6 +793,13 @@ impl GameMap {
             self.units[i].start(Order::MoveTo { x: at.0, z: at.1 });
         }
         None
+    }
+
+    /// The plants under building `b`, trodden down as its ground was flattened [ours].
+    pub(crate) fn clear_plants_under(&mut self, b: usize) {
+        let cells = self.buildings[b].walled_cells(self.terrain.size() as i32);
+        self.plants
+            .retain(|p| !cells.contains(&crate::tree::cell_at((p.x, p.z))));
     }
 
     /// Whether someone in the way keeps plan `b`'s building from being created (rev/buildings.md "Flattening jobs,
