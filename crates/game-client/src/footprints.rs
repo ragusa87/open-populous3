@@ -1,9 +1,9 @@
-//! Footprints (rev/terrain.md "Terrain shading, footprints, sky and water scroll" [exe]): everyone walking on land leaves
-//! marks that lighten the ground, 4 a step, kept until `MARKS` newer ones have been made. Drawn only, from where the
+//! Footprints (rev/terrain.md "Terrain shading, footprints, sky and water scroll" [exe]): whoever walks on land leaves
+//! marks that lighten the ground, a small blot each turn, kept until `MARKS` newer ones have been made. Drawn only, from where the
 //! simulation has people walk: a loaded or rejoined game starts without any.
 //!
 //! The marks are counted per texel of a map-wide texture (`ground.wesl` lightens the land by it), far too large to send
-//! again at each step: only the cells stepped on are, written straight into the texture in the render world.
+//! again each turn: only the cells walked on are, written straight into the texture in the render world.
 
 use crate::ground_material::{GroundMaterial, marks_image};
 use crate::units::SimClock;
@@ -16,7 +16,7 @@ use bevy::render::renderer::RenderQueue;
 use bevy::render::texture::GpuImage;
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use game_core::map::GameMap;
-use game_core::unit::{Unit, UnitId, UnitKind, torus_delta};
+use game_core::unit::{Action, Unit, UnitId, UnitKind, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 use pop3_format::level::MAP_SIZE;
 use std::collections::VecDeque;
@@ -33,14 +33,13 @@ const CELL_MARKS: u16 = 1500;
 /// Fade levels a mark adds to its texel, and the most a texel gets.
 const MARK_LEVELS: u8 = 3;
 const MAX_LEVELS: u8 = 12;
-/// A step's marks, in texels from the foot.
-const FOOT: [(i32, i32); 4] = [(0, 0), (-1, 0), (0, -1), (1, 0)];
-/// World units from one step to the next, and how far aside of its way each foot falls [ours: the original steps on
-/// a frame of the walk].
-const STRIDE: f32 = 110.0;
-const ASIDE: f32 = 22.0;
-/// Someone further than this from its last step (world units) was moved, not walking.
-const JUMP: f32 = 2048.0;
+/// The marks left at once, in texels from the walker: a square, 16 units on by -x, -z and +x in turn [exe].
+const BLOT: [(i32, i32); 4] = [(0, 0), (-1, 0), (-1, -1), (0, -1)];
+/// The original marks on every drawn frame, at a place that changes once a turn: this many times a turn [ours: its frame
+/// rate is not in the docs, 30 a second would be 2 or 3].
+const TIMES: usize = 2;
+/// Someone further than this from where it was a turn ago (world units) was moved, not walking.
+const JUMP: f32 = 512.0;
 
 /// The marks on the ground.
 #[derive(Default)]
@@ -85,10 +84,10 @@ impl Marks {
         self.changed.insert(cell);
     }
 
-    /// A foot put down at a world point.
-    fn step(&mut self, (x, z): (u16, u16)) {
+    /// A turn's marks of a walker at a world point.
+    fn tread(&mut self, (x, z): (u16, u16)) {
         let at = |c: u16| (c as usize / TEXEL_UNITS) as i32;
-        for (dx, dz) in FOOT {
+        for (dx, dz) in BLOT.into_iter().cycle().take(BLOT.len() * TIMES) {
             self.mark((at(x) + dx, at(z) + dz));
         }
     }
@@ -112,48 +111,35 @@ impl Marks {
     }
 }
 
-/// Someone's last step: where, and which foot.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Step {
-    at: (u16, u16),
-    left: bool,
-}
-
-/// Where the feet of someone now at `to` fell since its `last` step, one each `STRIDE` and to either side of its way
-/// in turn.
-fn steps(last: &mut Step, to: (u16, u16)) -> Vec<(u16, u16)> {
+/// Where someone was at each of the last `turns` turns, now at `to` and `from` before them, as if at an even pace; nothing
+/// for who stood still or was moved.
+fn trail(from: (u16, u16), to: (u16, u16), turns: u32) -> Vec<(u16, u16)> {
     let way = Vec2::new(
-        torus_delta(last.at.0, to.0) as f32,
-        torus_delta(last.at.1, to.1) as f32,
+        torus_delta(from.0, to.0) as f32,
+        torus_delta(from.1, to.1) as f32,
     );
-    let length = way.length();
-    if length > JUMP {
-        last.at = to;
+    if way == Vec2::ZERO || way.length() > JUMP * turns as f32 {
         return Vec::new();
     }
-    let along = way.normalize_or_zero();
-    let moved = |from: (u16, u16), by: Vec2| {
-        (
-            from.0.wrapping_add_signed(by.x.round() as i16),
-            from.1.wrapping_add_signed(by.y.round() as i16),
-        )
-    };
-    let mut feet = Vec::new();
-    for _ in 0..(length / STRIDE) as usize {
-        last.at = moved(last.at, along * STRIDE);
-        last.left = !last.left;
-        let aside = along.perp() * if last.left { ASIDE } else { -ASIDE };
-        feet.push(moved(last.at, aside));
-    }
-    feet
+    (1..=turns)
+        .map(|k| {
+            let by = way * k as f32 / turns as f32;
+            (
+                from.0.wrapping_add_signed(by.x.round() as i16),
+                from.1.wrapping_add_signed(by.y.round() as i16),
+            )
+        })
+        .collect()
 }
 
-/// Whether `u` is on its feet on land.
+/// Whether `u` leaves a trail as it moves: on its feet on land, not a shaman nor running from bees, whose animations
+/// leave none [exe].
 fn walks(map: &GameMap, u: &Unit) -> bool {
     let cell = |c: u16| (c / WORLD_UNITS_PER_CELL as u16) as i32;
     u.is_alive()
         && u.in_the_open()
-        && u.kind != UnitKind::AngelOfDeath
+        && !matches!(u.kind, UnitKind::AngelOfDeath | UnitKind::Shaman)
+        && !matches!(u.action, Action::Panicking { .. })
         && !u.motion.airborne()
         && !game_core::unit::is_sea(&map.terrain, (cell(u.x), cell(u.z)))
 }
@@ -162,7 +148,7 @@ fn walks(map: &GameMap, u: &Unit) -> bool {
 #[derive(Resource, Default)]
 struct Footprints {
     marks: Marks,
-    last: HashMap<UnitId, Step>,
+    last: HashMap<UnitId, (u16, u16)>,
     game: u32,
     texture: Option<Handle<Image>>,
     tiles: Vec<Tile>,
@@ -175,8 +161,8 @@ struct Tile {
     levels: Vec<u8>,
 }
 
-/// Follows everyone's steps after the ticks of the frame.
-fn tread(map: Res<CurrentMap>, clock: Res<SimClock>, mut prints: ResMut<Footprints>) {
+/// Follows everyone after the ticks of the frame.
+fn follow(map: Res<CurrentMap>, clock: Res<SimClock>, mut prints: ResMut<Footprints>) {
     let prints = &mut *prints;
     if prints.game != clock.game {
         prints.game = clock.game;
@@ -187,15 +173,12 @@ fn tread(map: Res<CurrentMap>, clock: Res<SimClock>, mut prints: ResMut<Footprin
         let mut last = HashMap::default();
         for u in map.0.units.iter().filter(|u| walks(&map.0, u)) {
             let at = (u.x, u.z);
-            let mut step = prints
-                .last
-                .get(&u.id)
-                .copied()
-                .unwrap_or(Step { at, left: false });
-            for foot in steps(&mut step, at) {
-                prints.marks.step(foot);
+            if let Some(&from) = prints.last.get(&u.id) {
+                for there in trail(from, at, clock.ran) {
+                    prints.marks.tread(there);
+                }
             }
-            last.insert(u.id, step);
+            last.insert(u.id, at);
         }
         prints.last = last;
     }
@@ -275,7 +258,7 @@ impl Plugin for FootprintsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Footprints>().add_systems(
             Update,
-            (tread, lay_texture).chain().after(crate::units::run_ticks),
+            (follow, lay_texture).chain().after(crate::units::run_ticks),
         );
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
@@ -295,21 +278,26 @@ mod tests {
     }
 
     #[test]
-    fn a_step_leaves_4_marks_and_the_oldest_go_once_there_are_65536() {
+    fn a_turn_leaves_a_square_and_the_oldest_marks_go_once_there_are_65536() {
         let mut m = Marks::default();
-        m.step((512, 512));
-        assert_eq!(total(&m), 4);
+        m.tread((512, 512));
+        assert_eq!(total(&m), 4 * TIMES);
+        let marked = |x: usize, z: usize| m.count[z * SIDE + x] as usize;
         assert_eq!(
-            m.changed.len(),
-            3,
-            "the foot on the corner of a cell, marks on the next ones"
+            [
+                marked(32, 32),
+                marked(31, 32),
+                marked(31, 31),
+                marked(32, 31)
+            ],
+            [TIMES; 4]
         );
-        for k in 0..MARKS / 4 {
+        for k in 0..MARKS / (4 * TIMES) {
             let (x, z) = (k % 1024, k / 1024);
-            m.step((x as u16 * 64, 30_000 + z as u16 * 64));
+            m.tread((x as u16 * 64, 30_000 + z as u16 * 64));
         }
         assert_eq!(total(&m), MARKS);
-        assert_eq!(m.tile(MAP_SIZE + 1)[0], 0, "the first step forgotten");
+        assert_eq!(m.tile(MAP_SIZE + 1)[0], 0, "the first forgotten");
         assert!(m.per_cell.iter().all(|&n| n <= CELL_MARKS));
     }
 
@@ -333,33 +321,28 @@ mod tests {
     }
 
     #[test]
-    fn feet_fall_each_stride_to_either_side_and_not_where_someone_is_moved() {
-        let mut last = Step {
-            at: (65_500, 1000),
-            left: false,
-        };
-        assert!(
-            steps(&mut last, (65_530, 1000)).is_empty(),
-            "not a stride yet"
+    fn a_trail_has_a_place_a_turn_across_the_edge_and_none_for_who_stays_or_is_moved() {
+        assert_eq!(trail((65_500, 1000), (24, 1000), 1), [(24, 1000)]);
+        assert_eq!(
+            trail((65_500, 1000), (24, 1000), 2),
+            [(65_530, 1000), (24, 1000)]
         );
-        let feet = steps(&mut last, (200, 1000));
-        assert_eq!(feet.len(), 2, "across the edge of the map");
-        assert_eq!(feet[0].0, 74);
-        assert_eq!(feet[0].1.abs_diff(1000), ASIDE as u16);
-        assert_eq!(feet[0].1 + feet[1].1, 2000, "one foot, then the other");
-        assert!(steps(&mut last, (30_000, 1000)).is_empty());
-        assert_eq!(last.at, (30_000, 1000), "from there on");
+        assert!(trail((5, 5), (5, 5), 4).is_empty());
+        assert!(trail((0, 0), (9000, 0), 4).is_empty());
     }
 
     #[test]
     fn only_people_on_foot_on_land_leave_any() {
         let map = GameMap::sandbox_units();
         let mut u = map.units[0].clone();
+        u.kind = UnitKind::Brave;
         assert!(walks(&map, &u));
         u.motion.height = Some(900);
         assert!(!walks(&map, &u), "in the air");
         u.motion.height = None;
-        u.kind = UnitKind::AngelOfDeath;
-        assert!(!walks(&map, &u));
+        for kind in [UnitKind::AngelOfDeath, UnitKind::Shaman] {
+            u.kind = kind;
+            assert!(!walks(&map, &u), "{kind:?}");
+        }
     }
 }

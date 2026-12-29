@@ -196,14 +196,15 @@ war (not yet traced), a separate open item ([todo/terrain.md](../todo/terrain.md
 "Terrain shading, footprints, sky and water scroll").
 
 ## Footprints
-Everyone on foot on land leaves them (`footprints.rs`, drawn only: a loaded game starts without any). A step makes 4 marks (the foot
-point and 16 units -x, -z and +x of it), each on a texel of 1/32 cell; a mark adds 3 fade levels to its texel, 12 at most,
-which lightens the land there. 65 536 marks are kept, the oldest forgotten first, 1500 at most on a cell. All of this as the
-original. Ours: a step every 110 units (`STRIDE`), each foot 22 units aside of the way in turn; a level is 3.5 % brighter
-(`FADE_LEVEL` in `ground.wesl`, from the table's rows above), instead of a lookup in `fade0-X.dat`.
+Whoever walks on land leaves them, but the shaman and people running from bees (`footprints.rs`, drawn only: a loaded game starts
+without any). As the original (rev/terrain.md "Terrain shading, footprints, sky and water scroll"): no feet nor steps, but 4 marks at
+the walker's own place, a square of 2 x 2 texels of 1/32 cell, so a trail is a blot a turn. A mark adds 3 fade levels to its
+texel, 12 at most, which lightens the land there. 65 536 marks are kept, the oldest forgotten first, 1500 at most on a cell.
+Ours: the original marks on each drawn frame, ours twice a turn (`TIMES`) whatever the frame rate, and not while standing still;
+a level is 3.5 % brighter (`FADE_LEVEL` in `ground.wesl`, from the table's rows above), instead of a lookup in `fade0-X.dat`.
 
-The levels are a 4096 x 4096 texture on the GPU, made once someone walks; only the cells stepped on are written into it
-(`footprints::write`, in the render world), as sending it whole at each step would cost 16 MB.
+The levels are a 4096 x 4096 texture on the GPU, made once someone walks; only the cells walked on are written into it
+(`footprints::write`, in the render world), as sending it whole each turn would cost 16 MB.
 
 ## cliff
 `cliff[level * 128 + colour]`, colour = a land colour (bigfade output, < 128). Row 0 is the identity,
