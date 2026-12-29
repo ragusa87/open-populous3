@@ -352,12 +352,12 @@ pub struct Bored {
 impl Bored {
     /// The frame it shows: one loop of the animation, not repeated.
     pub fn frame(self, kind: UnitKind) -> usize {
-        (self.elapsed / bored_turns_per_frame(kind)) as usize
+        (self.elapsed / turns_per_frame(kind)) as usize
     }
 }
 
-/// Turns per frame of the bored animation: 2 for a firewarrior, 1 for the others ("Bored poses").
-fn bored_turns_per_frame(kind: UnitKind) -> u32 {
+/// Turns per frame of an animation played once: 2 for a firewarrior, 1 for the others ("Bored poses").
+fn turns_per_frame(kind: UnitKind) -> u32 {
     if kind == UnitKind::Firewarrior { 2 } else { 1 }
 }
 
@@ -366,9 +366,7 @@ fn bored_turns_per_frame(kind: UnitKind) -> u32 {
 /// warrior (91) or a firewarrior (90) does push-ups (14 frames). The spy has none: its juggling (92) is never played
 /// by the original.
 fn bored_pose(kind: UnitKind) -> Option<(Pose, u32)> {
-    let timer = |frames: u32| {
-        (frames * bored_turns_per_frame(kind)).min(12 * bored_turns_per_frame(kind) + 1)
-    };
+    let timer = |frames: u32| (frames * turns_per_frame(kind)).min(12 * turns_per_frame(kind) + 1);
     match kind {
         UnitKind::Brave => Some((Pose::Scratch, timer(12))),
         UnitKind::Warrior | UnitKind::Firewarrior => Some((Pose::Pushup, timer(14))),
@@ -384,6 +382,18 @@ pub fn bored(kind: UnitKind, id: UnitId, now: Tick) -> Option<Bored> {
     let elapsed = now.since(check) as u32;
     (elapsed < length && idle::roll(id, check) == Some(idle::Fidget::Bored))
         .then_some(Bored { pose, elapsed })
+}
+
+/// The frame of `Pose::Jump` a guard shows as the dance goes round its post's ring, `danced` turns after its go
+/// (`GameMap::guard_dance`): the jump once, a firewarrior's half as fast; none for a wood carrier nor the shaman, who just
+/// stand (rev/orders.md "Guard posts (the camp fire)" [exe]).
+pub fn dance_frame(kind: UnitKind, carrying: bool, danced: Option<u8>) -> Option<usize> {
+    const FRAMES: usize = 4;
+    if carrying || kind == UnitKind::Shaman {
+        return None;
+    }
+    let frame = danced? as usize / turns_per_frame(kind) as usize;
+    (frame < FRAMES).then_some(frame)
 }
 
 /// The pose for an action; `carrying` wood changes standing and walking, `airborne` (lift above

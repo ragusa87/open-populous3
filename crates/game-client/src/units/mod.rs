@@ -318,6 +318,7 @@ impl UnitSprites {
         clock: &SimClock,
         now: SimNow,
         celebrating: bool,
+        danced: Option<u8>,
         alone: impl Fn(&Unit) -> bool,
     ) -> Option<&UnitFrame> {
         let shown = unit.shown_kind(PLAYER);
@@ -327,6 +328,10 @@ impl UnitSprites {
             });
         if pose == Pose::Pushup && !alone(unit) {
             pose = Pose::Idle;
+        }
+        let dance = art::dance_frame(shown, unit.carrying > 0, danced);
+        if dance.is_some() {
+            pose = Pose::Jump;
         }
         if celebrating && matches!(pose, Pose::Idle | Pose::CarryIdle) {
             pose = if sheets::plays(shown, Pose::Stranded) {
@@ -367,6 +372,7 @@ impl UnitSprites {
                     art::hammer_turn(left.done().get(), unit.id.raw()),
                 )
             }
+            None if let Some(frame) = dance => frame.min(frames.len().saturating_sub(1)),
             None if pose == Pose::Pedal && still => 0,
             None => frame_index(pose, frames.len(), &unit.action, now, clock.alpha()),
         };
@@ -1158,8 +1164,8 @@ fn victory_bounce(now: SimNow, start: Option<game_core::time::Tick>, id: u32) ->
 /// Turns a guard's hop lasts, as the dance goes round its camp fire's ring.
 const DANCE_TURNS: f32 = 4.0;
 
-/// How high a guard is in its dance, `danced` turns (and `frac` of one) after its go (`GameMap::guard_dance`) [ours: the
-/// original plays an animation of each kind once, not identified].
+/// How high a guard of our own art is in its dance, `danced` turns (and `frac` of one) after its go
+/// (`GameMap::guard_dance`): the original's jump is in its frames (`art::dance_frame`), our sheets have none.
 fn dance_hop(danced: Option<u8>, frac: f32) -> f32 {
     let t = danced.map_or(0.0, |d| ((d as f32 + frac) / DANCE_TURNS).min(1.0));
     HOP * 4.0 * t * (1.0 - t)
@@ -1326,6 +1332,7 @@ fn animate_views(
                 &clock,
                 *now,
                 map.0.on_winning_side(u.owner),
+                map.0.guard_dance(u),
                 |u| stands_alone(&map.0, u),
             )
         });
@@ -1430,6 +1437,7 @@ fn pull_to_eye(
         Res<crate::world::TerrainMaterial>,
         Res<Assets<crate::ground_material::GroundMaterial>>,
         Res<Assets<Image>>,
+        Res<LevelList>,
     ),
     mut parts: Query<
         (
@@ -1525,7 +1533,12 @@ fn pull_to_eye(
         }) - sink;
         let bounce = u.map_or(0.0, |u| {
             victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw())
-                + dance_hop(map.0.guard_dance(u), now.frac)
+                + dance_hop(
+                    map.0.guard_dance(u).filter(|_| {
+                        !water.3.original_art && u.carrying == 0 && u.kind != UnitKind::Shaman
+                    }),
+                    now.frac,
+                )
         });
         let shown = in_unit_view(perch.or(riding).or(carried), sizes.get(ObjectGroup::Units));
         let local = view.rotation.inverse() * (offset + shown) + Vec3::Y * (lift + bounce) * scale;
@@ -1730,6 +1743,25 @@ mod tests {
             submerged(&dying, true, 0.0) && !submerged(&dying, false, 0.0),
             "dying where it drowned"
         );
+    }
+
+    #[test]
+    fn a_dancing_guard_plays_the_jump_once_a_firewarrior_half_as_fast() {
+        let frames = |kind| -> Vec<Option<usize>> {
+            [0, 1, 3, 4, 7, 8]
+                .map(|d| art::dance_frame(kind, false, Some(d)))
+                .to_vec()
+        };
+        assert_eq!(
+            frames(UnitKind::Brave),
+            [Some(0), Some(1), Some(3), None, None, None]
+        );
+        assert_eq!(
+            frames(UnitKind::Firewarrior),
+            [Some(0), Some(0), Some(1), Some(2), Some(3), None]
+        );
+        assert_eq!(art::dance_frame(UnitKind::Shaman, false, Some(0)), None);
+        assert_eq!(art::dance_frame(UnitKind::Brave, true, Some(0)), None);
     }
 
     #[test]

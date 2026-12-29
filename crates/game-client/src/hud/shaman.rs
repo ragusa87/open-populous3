@@ -145,6 +145,7 @@ fn update_preview(
                     &clock,
                     *now,
                     map.0.outcome.is_some(),
+                    None,
                     |_| true,
                 )
             })

@@ -393,11 +393,22 @@ impl GameMap {
         })
     }
 
-    /// Turns since the guard `u` was told to dance by its post's ring (`Ring::danced`).
+    /// Turns since the guard `u` was told to dance by its post's ring (`Ring::danced`); none for one still on its way to
+    /// its point (`unit::GUARD_ARRIVE`).
     pub fn guard_dance(&self, u: &crate::unit::Unit) -> Option<u8> {
-        let crate::unit::Action::AroundFire { fire, point, .. } = u.action else {
+        let crate::unit::Action::AroundFire {
+            fire,
+            point,
+            spot: Some(spot),
+            ..
+        } = u.action
+        else {
             return None;
         };
+        let off = |a, b| crate::unit::torus_delta(a, b).abs();
+        if off(u.x, spot.0).max(off(u.z, spot.1)) > crate::unit::GUARD_ARRIVE {
+            return None;
+        }
         let fires = self.campfires.iter().map(|c| (c.cell(), &c.ring));
         let posts = self.guard_rings.iter().map(|p| (p.cell, &p.ring));
         let (_, ring) = fires
@@ -688,6 +699,31 @@ mod tests {
         };
         (0..5).for_each(|_| _ = w.step(6, 31));
         assert_eq!([0, 1, 2].map(|s| w.danced(s)), [Some(3), Some(1), None]);
+    }
+
+    #[test]
+    fn only_a_guard_on_its_point_dances() {
+        let mut m = GameMap::sandbox_units();
+        let owner = m.units[0].owner.tribe().unwrap();
+        let ring = Ring {
+            state: RingState::Wave { slot: 1 },
+            timer: 3,
+            ..Ring::default()
+        };
+        let cell = m.units[0].cell();
+        m.guard_rings = vec![GuardRing { owner, cell, ring }];
+        let u = &mut m.units[0];
+        let spot = (u.x, u.z);
+        u.action = crate::unit::Action::AroundFire {
+            fire: post_centre(cell),
+            point: 0,
+            stepping: false,
+            spot: Some(spot),
+        };
+        let mut u = u.clone();
+        assert_eq!(m.guard_dance(&u), Some(1));
+        u.x = spot.0.wrapping_add(crate::unit::GUARD_ARRIVE as u16 + 1);
+        assert_eq!(m.guard_dance(&u), None, "still walking to it");
     }
 
     #[test]

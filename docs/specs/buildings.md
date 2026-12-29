@@ -693,8 +693,9 @@ it (instead of walking there).
   The ring is the post's own controller (`campfire::Ring`, `GameMap::tend_guard_rings`, every turn before the units
   move; rev/orders.md "Guard posts (the camp fire)" [exe, measured]): it counts its guards (its tribe's people
   guarding it within 4 cells), holds `RING_HOLD` (6) turns, then rolls 32: under 2 with 6 or more guards a dance
-  wave (the next slot every 2 turns, slot by slot: each guard hops once as it comes to it
-  [ours: `units::dance_hop`; the original plays an animation of its kind, not identified]), under 4 with 4 or more a
+  wave (the next slot every 2 turns, slot by slot: each guard standing on its point plays the flattening jump once,
+  4 turns, a firewarrior 8, a wood carrier and the shaman just standing: `GameMap::guard_dance`, `art::dance_frame`, rev/orders.md "Guard posts
+  (the camp fire)" [exe]; our own sheets have no jump and hop instead, `units::dance_hop`), under 4 with 4 or more a
   shrink (`RING` 608 down to `RING_SMALL` 152 by 57 a turn, then back up), else a turn (`RING_TURN` 45/2048 a turn
   for 6 turns); it turns while shrinking and growing too. Its m = min(n, 100) points sit at the ring's angle +
   i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`campfire::side_radius`: by the
@@ -717,8 +718,7 @@ it (instead of walking there).
   local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
   camp fire on its cell]. It puffs smoke, the original's short trail puff 7/3 (the ground fire's, `fire_flame`), one
   every 2 turns while its tribe has up to 12, every 4 up to 21, every 8 up to 32, none above
-  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the original's ring (608, turning
-  and pulsing) ([todo](../todo/campfire.md)).
+  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.
