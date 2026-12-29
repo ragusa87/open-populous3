@@ -3,9 +3,13 @@
 //! only ever loads the files, and a test keeps them the same as the code. A level's texts are written by hand
 //! beside them.
 
+pub mod checks;
+pub mod curve;
 pub mod land;
 pub mod picture;
+mod trees;
 mod two_shores;
+pub mod wear;
 
 use game_core::building::BuildingKind;
 use game_core::landscape::Landscape;

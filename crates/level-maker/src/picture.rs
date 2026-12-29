@@ -137,7 +137,7 @@ impl Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::land::Land;
+    use crate::land::{Land, Shore};
     use pop3_format::Thing;
 
     /// The middle of a cell, off the grid's lines.
@@ -173,7 +173,8 @@ mod tests {
     #[test]
     fn things_show_in_their_tribe_s_colour_over_the_map_s_edge_too() {
         let mut land = Land::sea(1);
-        land.island((0, 64), 10, 100, 3);
+        let shore = [(118, 54), (10, 54), (10, 74), (118, 74)].map(|p| (p, Shore::Beach(3)));
+        land.coast(&shore, 100);
         let mut level = land.into_level();
         level.push(Thing::at_cell(KIND_PERSON, 7, 1, (0, 64)));
         level.push(Thing::at_cell(KIND_BUILDING, 1, 0, (0, 60)));

@@ -19,7 +19,7 @@ Waiting on a spec session (`just spec-queue`):
   design files in Markdown, committed ("How a level is made").
 
 ## Needs first
-- Tools for land that looks real: [land-tools.md](land-tools.md), in progress.
+- Tools for land that looks real: done (level-format.md "Shaping the land").
 - Where levels live, their texts, the menu: done (level-format.md "Making a level").
 - Playing levels in order, one opening the next: done (level-format.md "Making a level").
 
@@ -99,7 +99,7 @@ To do before the levels are designed in detail.
 - [ ] 3. The trends and the two other questions, by a spec session with an install, on the user's machine.
 - [x] 4. The brainstorm with the user: the story, the list of levels.
 - [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
-- [ ] 5b. The tools for the land, a plan of their own: [land-tools.md](land-tools.md). Done before the first level's page is made into files.
+- [x] 5b. The tools for the land (level-format.md "Shaping the land"); Two shores made again with them.
 - [ ] 6. On hold until the user says so: the levels, one at a time, by the loop above. Then archive this plan.
 
 ## Suggestions, to discuss

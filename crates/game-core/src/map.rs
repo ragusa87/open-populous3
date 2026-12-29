@@ -4106,7 +4106,7 @@ impl GameMap {
     }
 
     /// Whether a walk leads from one cell to another.
-    pub(crate) fn walk_leads(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+    pub fn walk_leads(&self, from: (i32, i32), to: (i32, i32)) -> bool {
         self.regions.reach(&self.ground(), from, to) != crate::path::Reach::None
     }
 

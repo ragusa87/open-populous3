@@ -61,7 +61,7 @@ Proposed, to discuss:
 - Trees follow the land: thick in valleys and on the sheltered side, thin on crests, none on the beach. No even spacing.
 - The land serves the play first: where people must walk and build is checked, not only looked at.
 
-The tools to make it, the same for every level: [land-tools.md](../plans/land-tools.md).
+The tools to make it, the same for every level: [level-format.md](../specs/level-format.md) "Shaping the land".
 
 ## How the enemies attack
 Agreed with the user (2026-12-29). How the commands behave: ai-scripts.md "Attacks and spells".

@@ -7,7 +7,7 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 
 ## Our own levels
 - [ ] Human check: Two shores played from start to end with `just run two-shores --no-original`, then with an install to
-  compare (level-format.md "Making a level").
+  compare (level-format.md "Making a level"); its new land (2026-12-29) as well: natural enough, or `roughen` and `weather` to change?
 - [ ] [spec] Statistics of the original's levels, to size ours [player]: read from the level files and scripts with an install, no game run
   (docs/plans/campaign.md "Trends of the original's levels" has the full list and how). Wanted first:
   - People at the start, the player's and each enemy's, by kind; wildmen; huts and housing places; trees; land area; distance to the nearest

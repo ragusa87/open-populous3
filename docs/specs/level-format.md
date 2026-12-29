@@ -345,6 +345,32 @@ assets/levels/<name>/
   top left, red where nobody can walk (the game's own `walkable`); trees as green dots, people and buildings in their
   tribe's colour, wild people white.
 
+### Shaping the land
+`crates/level-maker`: the large shapes are drawn by hand, in the level's code, as smooth curves through a few points
+(`curve.rs`); the tools add the small ones. Integers only, the same files on every machine; a seed per level; every shape
+wraps at the map's edges. Points and widths in cells, heights 0 to 1024. In this order:
+
+| Call | Makes |
+|---|---|
+| `Land::sea(seed)` | the sea everywhere |
+| `coast(points, height)` | land inside the outline, each point a `Beach(cells)` or a `Cliff`; the edge a cell or two off the drawing, four at most: small bays and points come by themselves, a wanted bay is drawn. Several join |
+| `ridge(crests)` | hills along a line, with a height and a width on each side (`left` and `right` as seen walking along it); less by the water |
+| `valley(beds)` | lower ground along a line; a floor of 0 is water: a pond, an inlet, a strait |
+| `plateau(points, height)` | high ground with a cliff all round, which nobody climbs from 384 (`WALK_ALT_DIFF2`) more than the ground below |
+| `village(centre, radius)` | ground at `centre`'s height to build on, eased into the land around it |
+| `ramp(points, width)` | a way up, from the ground at its first point to the ground at its last; refuses to be too steep for the gentle ground routes prefer (`WALK_ALT_DIFF2_SHALLOW`), saying how long it has to be |
+| `roughen(amount)` | unevenness of several sizes, more on heights than on plains; about 70 |
+| `weather(years)` | rain digging gullies where water meets; about 6, more wears the drawn shapes away |
+
+- `roughen` and `weather` come last, once each. They leave villages, ramps, the coast line and cliffs of more than 300 as they are.
+- `Made::wood(points, count, seed)`: exactly `count` trees inside an outline, in clumps with clearings, fewer the higher, none by the
+  water, on steep ground or against what is already placed: call it after people and buildings, before `plants`. It
+  fails when they do not all fit.
+- `checks::Checks`, for the level's own tests, with the game's rules on the finished level: `walk(from, to)`;
+  `bridge(from, to, towers)`, on foot and with Land Bridge cast as often as it takes, islets included, from drum towers or not;
+  `room(kind, centre, radius)`, how many more buildings fit.
+- `two_shores.rs` uses most of them, and its test shows the checks.
+
 Rules for a committed level, the ones a test can check in `game-client/src/level_check.rs`:
 - made from an empty map, never from an original level, even much changed;
 - one level that loads with its `.hdr`; a `name`, a `briefing` and every message its scripts show in English; no key in
