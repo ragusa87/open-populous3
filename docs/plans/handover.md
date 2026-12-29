@@ -1,27 +1,29 @@
-# Handover (2026-12-28)
+# Handover (2026-12-29)
 
-What the last session left open. Delete this page once it is all taken over.
+What the last session left open. Delete this page once it is all taken over. Every plan is as far as it goes without the
+user (stages: [README.md](README.md)); what an agent can still do alone is in the backlog ([TODO.md](../../TODO.md)).
 
-## 1. Original levels with our graphics: needs an install, and the user
-[open-graphics.md](open-graphics.md): the code is done (steps 1, 2, 4, 6), step 3 is not.
-- **The user**, on their machine: `POP3_START=game just run levl2001.dat --open-graphics`, then a level with vehicles, one with totems and
-  stone heads, one with a vault, and the tutorial. What to look for is in step 3. An agent does not shoot, record or
-  pilot a run that reads the original files.
-- Then a session files what is missing in `docs/todo/art.md` (step 5) and deletes the plan and its row.
-- Checked so far, without any original file: a level file made up for the test, under theme numbers 8, 12, 17 and 29. It
-  loads, no original art is asked for, and each gets its landscape. Real levels were never tried.
-- A guess to judge there: which landscape each theme gets (`Landscape::of_theme`, one `match`).
+## 1. With an install: the user's look
+An agent does not shoot, record or pilot a run that reads the original files.
+- [open-graphics.md](open-graphics.md) step 3: `POP3_START=game just run levl2001.dat --open-graphics`, then a level with
+  vehicles, one with totems and stone heads, one with a vault, and the tutorial. Then a session files what is missing in
+  `docs/todo/art.md` (step 5) and deletes the plan. To judge there, a guess: which landscape each theme gets
+  (`Landscape::of_theme`).
+- [light-and-sky.md](light-and-sky.md): the look, then delete the plan and its row.
+- [campaign.md](campaign.md) step 3: the trends of the original's levels, then the brainstorm of the story (step 4).
+- The sounds wired from the original's files were never heard by the session that wired them.
 
-## 2. Light and sky: needs the user's look
-[light-and-sky.md](light-and-sky.md): the code is done. Profiled before and after, no cost seen on the CPU (docs/specs/performance.md). Left: the
-user's look with an install, then delete the plan and its row.
+## 2. Without an install
+- [custom-levels.md](custom-levels.md) step 7: play Two shores from start to end (`just run two-shores --no-original`).
+- [our-sounds.md](our-sounds.md) step 6: a first sound put in by the instructions alone.
+- Our new art, never seen by the user: totems, stones, vehicles, petals, the angel, plants, footprints, a breaking winged
+  totem and flying boat, the main menu's Continue, the encyclopaedia's bars and icons.
+- Seen by tests only, not in play: the guard's hop, a wreck's debris, the turn of a script's zoom, message icons pushing
+  each other.
 
-## 3. Next plans, all ready, none started
-In this order unless the user says otherwise, each at its step 1:
-1. [custom-levels.md](custom-levels.md): levels of our own, needed before [campaign.md](campaign.md).
-   `LevelList::original_files` now says whether the install is read, which its "In the code" section needs.
-2. [our-sounds.md](our-sounds.md): all in place, waiting for the first sound the user makes.
-
-## Small things seen, not done
-- For the user to decide: the Build tab's tiles in the learnt blue too, or left slate; a generated game's island is always
-  the first one (`LevelList::load_current` uses the level index, not the game's seed), only its landscape is random.
+## 3. For the user to decide
+- "Lighter character sprites" ([README.md](README.md) "Notes"): the style.
+- The Build tab's tiles in the learnt blue too, or left slate.
+- "Random island" is always the same island (`LevelList::load_current` uses the level index, not the game's seed), only its
+  landscape is random.
+- Whether the minimap shows buildings as icons.

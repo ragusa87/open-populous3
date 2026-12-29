@@ -72,4 +72,3 @@ Open work on multiplayer. Facts: [multiplayer.md](../specs/multiplayer.md). Prio
   - Limits, enforced by the host, which relays the chat: message length (63 characters in the lobby, 80 in a match)
     and messages per second; what is over is dropped and only its sender is told.
   - Optional word filter, off by default, local to each player: it changes what is shown, not what is sent.
-- [ ] Document wire kinds 13-19 (`ClearSwamp`, the patrol/formation commands) in multiplayer.md "Wire format".
