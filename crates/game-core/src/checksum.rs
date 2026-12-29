@@ -1,5 +1,5 @@
 //! The desync check (multiplayer.md "Schedule"): a hash of the state every peer must agree on after the same
-//! tick — the tick, the random draw, the heightmap and each unit — for peers to compare now and then. FNV-1a
+//! tick — the tick, the random draw, the balance numbers, the heightmap and each unit — for peers to compare now and then. FNV-1a
 //! 64, not `DefaultHasher`, whose output may change between Rust releases and so between two peers' builds.
 
 use crate::map::GameMap;
@@ -27,12 +27,25 @@ impl Fnv {
     }
 }
 
+impl std::io::Write for &mut Fnv {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.bytes(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl GameMap {
     /// This tick's desync checksum (module doc).
     pub fn checksum(&self) -> u64 {
         let mut h = Fnv::default();
         h.bytes(&self.now.to_wire().to_le_bytes())
             .bytes(&self.rng.0.to_le_bytes());
+        // Peers whose installs hold different balance files part ways sooner or later: seen at the first check.
+        ciborium::into_writer(&self.balance, &mut h).expect("a hash takes any bytes");
         for &height in self.terrain.heights() {
             h.bytes(&height.to_le_bytes());
         }
@@ -71,6 +84,15 @@ mod tests {
             b.run(Ticks::new(1));
             assert_eq!(a.checksum(), b.checksum());
         }
+    }
+
+    #[test]
+    fn another_balance_file_shows_at_once() {
+        let map = GameMap::sandbox_units();
+        let mut other = map.clone();
+        let file = pop3_format::Constants::parse(b"P3CONST_TREE4_WOOD_GROW = 3\n").unwrap();
+        other.balance.apply_constants(&file);
+        assert_ne!(other.checksum(), map.checksum());
     }
 
     #[test]

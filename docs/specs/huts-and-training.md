@@ -293,13 +293,10 @@ turn. Done: most of these rules' numbers live in one place, `game_core::balance`
   mana, `recost_every`, `admit_gap`/`left_gap` as `Turns`) and `Income` (rule 7: the update rhythm, the
   busy/idle rates per kind, `HUMAN_MANA_ADJUST` as a fraction) - read by `hut_growth.rs`, `training.rs`,
   `headcount::mana_income` and `mana::ManaPool::tick` instead of their own scattered constants. `Balance::ours()`
-  is our own defaults (the original values, to tune); `Balance::from_constants` is to fill one from `constant.dat`
-  when an install is present (`pop3_format::constants` exists now, `SpellStats::from_constants` the precedent; not
-  built yet). Not yet moved in: the wood topic
-  (`BuildingKind::wood_cost`, trees' own regrowth) - those live on enum methods and free functions called from
-  many places, not a `GameMap` tick, and are left as plain constants for now.
+  is our own defaults (the original values, to tune); `Balance::apply_constants` puts the numbers of an install's
+  `constant.dat` over them. The wood of buildings, vehicles and trees is in it too (`Wood`, `Trees`).
 - Stored in `GameMap::balance` and read by the rules, never a global: tests build their own with `Balance::ours()`.
-  Lockstep peers must run with the same `Balance` (part of the game setup); not yet in the desync checksum.
+  Lockstep peers must run with the same `Balance` (part of the game setup): it is in the desync checksum.
 
 With the default balance, a small hut with 1 brave inside at 0-4 % population breeds every 4000 x 30 % = 1200 ticks
 (2 min); 3 inside (gain 2.0), 1 min. To measure in the game: time between two braves of a small hut with 1 inside,

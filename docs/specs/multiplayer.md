@@ -40,7 +40,7 @@ Input never touches the map: the client issues commands to its `GameSchedule` (`
 - A multiplayer game sets `GameMap::multiplayer` at its start (the original's multiplayer game flag): the mana
   reservoir then waits 50 turns, not 1000 (spells.md "Mana"). Not yet set by anything: no host/join flow.
 - Desync check: `GameMap::checksum` (`checksum.rs`), a stable FNV-1a 64 hash of the tick, the random draw, the
-  heightmap and every unit (id, owner, kind, facing, position, health, action), meant to be sent as `Message::Checksum`
+  balance numbers (`GameMap::balance`), the heightmap and every unit (id, owner, kind, facing, position, health, action), meant to be sent as `Message::Checksum`
   now and then; a different hash for the same tick is a desync. Computed and encodable (`game-net` round-trips
   it) but never exchanged: nothing sends or compares it (no network driver).
 
