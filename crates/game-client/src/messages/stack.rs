@@ -22,6 +22,8 @@ pub struct Icon {
     /// The part of the impact speed kept on a bounce, /256.
     pub k: u32,
     pub landed: bool,
+    /// It lies still on what is under it.
+    pub resting: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +53,7 @@ impl Stack {
                     v: start_speed(id),
                     k,
                     landed: false,
+                    resting: false,
                 });
                 added.push(id);
             }
@@ -61,12 +64,17 @@ impl Stack {
     }
 
     /// One frame: each icon moves, stops on what is under it (bouncing off it while fast enough), then falls faster.
+    /// Landing on one still moving, it gives it its speed and stops instead; going up into the one above, the same
+    /// [the speed given as it is: guess].
     pub fn step(&mut self) -> Vec<Event> {
         let mut events = Vec::new();
         for i in 0..self.icons.len() {
-            let floor = if i == 0 { SCREEN } else { self.icons[i - 1].y } - ICON_H;
-            let icon = &mut self.icons[i];
+            let (below, rest) = self.icons.split_at_mut(i);
+            let (icon, above) = rest.split_first_mut().expect("i is in range");
+            let below = below.last_mut();
+            let floor = below.as_ref().map_or(SCREEN, |b| b.y) - ICON_H;
             icon.y += icon.v;
+            icon.resting = false;
             if icon.y >= floor {
                 icon.y = floor;
                 if !icon.landed {
@@ -74,11 +82,20 @@ impl Stack {
                     events.push(Event::Landed(icon.id));
                 }
                 if icon.v > GRAVITY {
-                    icon.v = -((icon.v as i64 * icon.k as i64) >> 8) as i32;
                     events.push(Event::Bounced);
+                    match below.filter(|b| !b.resting) {
+                        Some(b) => (b.v, icon.v) = (icon.v, 0),
+                        None => icon.v = -((icon.v as i64 * icon.k as i64) >> 8) as i32,
+                    }
                 } else {
-                    icon.v = 0;
+                    (icon.v, icon.resting) = (0, true);
                 }
+            } else if let Some(over) = above.first_mut()
+                && icon.v < 0
+                && icon.y < over.y + ICON_H
+            {
+                icon.y = floor.min(over.y + ICON_H);
+                (over.v, icon.v) = (icon.v, 0);
             }
             icon.v += GRAVITY;
         }
@@ -108,6 +125,7 @@ mod tests {
                 v,
                 k,
                 landed: false,
+                resting: false,
             }],
         }
     }
@@ -146,6 +164,69 @@ mod tests {
             s.icons.iter().map(|i| i.y).collect::<Vec<_>>(),
             [SCREEN - ICON_H, SCREEN - 2 * ICON_H]
         );
+    }
+
+    #[test]
+    fn an_icon_going_up_gives_its_speed_to_the_one_above() {
+        let icon = |id, y, v, resting| Icon {
+            id: Id::from_raw(id),
+            y,
+            v,
+            k: 100,
+            landed: true,
+            resting,
+        };
+        let bottom = SCREEN - ICON_H;
+        let mut s = Stack {
+            icons: vec![
+                icon(1, bottom, -4000, false),
+                icon(2, bottom - ICON_H, GRAVITY, true),
+            ],
+        };
+        s.step();
+        assert_eq!(s.icons[0].v, GRAVITY, "stopped");
+        assert_eq!(
+            s.icons[1].y,
+            bottom - ICON_H - 4000,
+            "thrown up in its place"
+        );
+    }
+
+    #[test]
+    fn an_icon_landing_on_a_moving_one_gives_it_its_speed() {
+        let icon = |id, y, v| Icon {
+            id: Id::from_raw(id),
+            y,
+            v,
+            k: 100,
+            landed: false,
+            resting: false,
+        };
+        let mut s = Stack {
+            icons: vec![icon(1, 30_000, 2000), icon(2, 30_000 - ICON_H, 9000)],
+        };
+        s.step();
+        assert_eq!((s.icons[0].v, s.icons[1].v), (9000, GRAVITY));
+    }
+
+    #[test]
+    fn a_full_stack_comes_to_rest_without_overlaps() {
+        let mut s = Stack::default();
+        let all: Vec<_> = (1..=12).map(|i| (Id::from_raw(i), 100)).collect();
+        for n in 1..=12 {
+            s.sync(&all[..n]);
+            for _ in 0..7 {
+                s.step();
+                for w in s.icons.windows(2) {
+                    assert!(w[1].y <= w[0].y - ICON_H || !w[1].landed);
+                }
+            }
+        }
+        for _ in 0..600 {
+            s.step();
+        }
+        assert!(s.icons.iter().all(|i| i.resting));
+        assert_eq!(s.icons[11].y, SCREEN - 12 * ICON_H);
     }
 
     #[test]

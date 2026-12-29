@@ -288,7 +288,7 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   - worship: the last person to come and pray at a head is another tribe's, once until nobody prays there or the last
     is the player's.
 - **Icons** (`messages/`): a column right of the panel, the oldest at the bottom of the screen, each newer one on
-  the one before, dropped from the top under the original's per-frame gravity and bounce (`stack.rs`, stepped 35
+  the one before, dropped from the top under the original's per-frame gravity and bounce, an icon handing its speed on to a moving one it meets (`stack.rs`, stepped 35
   times a second, the frame rate it was measured at), sounds 0xE3 on a new icon and 0xE4 on a bounce. Left click
   opens its text (OK if it is the open one), or looks at the place of one with no text (an alert) [ours], right
   click looks at its place, a second click on an alert whose place is in view (8 cells) goes back to the view before
