@@ -127,11 +127,17 @@ impl Heightmap {
 
     /// Ground height under a fixed-point position (`unit` world units per cell), bilinear between
     /// the four corners of its cell, integers only.
+    #[inline]
     pub fn height_at(&self, x: u32, z: u32, unit: u32) -> i32 {
         let (cx, cz) = ((x / unit) as i32, (z / unit) as i32);
         let (fx, fz) = ((x % unit) as i64, (z % unit) as i64);
         let u = unit as i64;
-        let h = |dx, dz| self.get(cx + dx, cz + dz) as i64;
+        // Wrapped once for the four corners: the simulation asks for heights all the time.
+        let size = self.size;
+        let after = |c: usize| if c + 1 == size { 0 } else { c + 1 };
+        let (x0, z0) = (cx as usize % size, cz as usize % size);
+        let (xs, zs) = ([x0, after(x0)], [z0, after(z0)]);
+        let h = |dx: usize, dz: usize| self.heights[zs[dz] * size + xs[dx]] as i64;
         let sum = h(0, 0) * (u - fx) * (u - fz)
             + h(1, 0) * fx * (u - fz)
             + h(0, 1) * (u - fx) * fz

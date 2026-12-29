@@ -122,6 +122,9 @@ The search on gentle ground is left out when the regions say it would fail: leve
 
 A computer shaman whose post is out of reach (`ai_station.rs`) flooded the map for each of its 9 cells every 256 turns:
 74 ms a time on level 24. It and `NAV_CHECK` ask `path::Regions` now; no turn there is over 12 ms.
+A half-cell search takes where one can stand from `path::Regions`, straightening a route looks at each cell once
+(`straighten_legs`), and `Heightmap::height_at` wraps once for its four corners: 1500 random walks on each of six of our
+levels, release build, mean 0.98 ms a route found before, 0.51 ms after, worst 9.6 and 3.8, the routes the same to the point.
 
 ## The new light and sky (2026-12-28)
 `just profile` of the same generated map (`GAME_SEED=7 LANDSCAPE=meadow`), before and after the light and sky work, one run

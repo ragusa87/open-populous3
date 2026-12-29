@@ -33,7 +33,7 @@ const NEIGHBOURS: [(i32, i32); 8] = [
     (-1, -1),
 ];
 
-/// The neighbours of `cell` a mover steps to, each with whether the step is diagonal: passable (`ok`), and a
+/// The neighbours of `cell` (wrapped) a mover steps to, each with whether the step is diagonal: passable (`ok`), and a
 /// diagonal only when both cells beside it are too (no cutting a corner past an impassable cell). Every search
 /// here steps the same way, so a cell one finds reachable the others reach too.
 fn steps(
@@ -41,14 +41,27 @@ fn steps(
     size: i32,
     ok: impl Fn((i32, i32)) -> bool,
 ) -> impl Iterator<Item = ((i32, i32), bool)> {
-    let wrap = move |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
-    NEIGHBOURS.into_iter().filter_map(move |(dx, dz)| {
-        let next = wrap((cell.0 + dx, cell.1 + dz));
-        let diagonal = dx != 0 && dz != 0;
-        (ok(next)
-            && (!diagonal || ok(wrap((cell.0 + dx, cell.1))) && ok(wrap((cell.0, cell.1 + dz)))))
-        .then_some((next, diagonal))
-    })
+    let wrap = move |v: i32| match v {
+        -1 => size - 1,
+        v if v == size => 0,
+        v => v,
+    };
+    let to = move |(dx, dz): (i32, i32)| (wrap(cell.0 + dx), wrap(cell.1 + dz));
+    // The 4 straight ones, first in `NEIGHBOURS`: +x, -x, +z, -z.
+    let beside: [bool; 4] = std::array::from_fn(|k| ok(to(NEIGHBOURS[k])));
+    NEIGHBOURS
+        .into_iter()
+        .enumerate()
+        .filter_map(move |(k, (dx, dz))| {
+            let next = to((dx, dz));
+            let diagonal = k >= 4;
+            let open = if diagonal {
+                beside[(dx < 0) as usize] && beside[2 + (dz < 0) as usize] && ok(next)
+            } else {
+                beside[k]
+            };
+            open.then_some((next, diagonal))
+        })
 }
 
 /// How a mover crosses the map.
@@ -646,11 +659,11 @@ impl SharedRegions {
         self.ask(ground, |r| r.reach(from, to))
     }
 
-    /// Whether a walker gets from one half cell to another over `ground`.
+    /// Whether a walker gets from one half cell to another over `ground`, stepping off one too steep to stand on first.
     fn halves_joined(&self, ground: &impl Ground, from: (i32, i32), to: (i32, i32)) -> bool {
         self.ask(ground, |r| {
             let there = r.any.half(to);
-            there != 0 && r.any.half(from) == there
+            there != 0 && r.any.way_from(from).contains(&there)
         })
     }
 
@@ -875,48 +888,65 @@ fn searched_halves(
     let size = 2 * terrain.size() as i32;
     let half = |p: (u16, u16)| (p.0 as i32 / (CELL / 2), p.1 as i32 / (CELL / 2));
     let (start, goal) = (half(from), half(to));
-    let cell = |(x, z): (i32, i32)| (x / 2, z / 2);
-    let limits = [walkable::WALK_ALT_DIFF2_SHALLOW, walkable::WALK_ALT_DIFF2];
+    if let Some(shared) = ground.regions() {
+        let exact = shared.halves_joined(ground, start, goal);
+        let gentle_leads = shared.gently_joined(ground, start, goal, exact);
+        // The regions already say where one can stand, for the whole map.
+        return shared.ask(ground, |r| {
+            let gentle = || halves_way(terrain, start, goal, exact, |h| r.gentle.half(h) != 0);
+            let any = || halves_way(terrain, start, goal, exact, |h| r.any.half(h) != 0);
+            let way = gentle_leads.then(gentle).flatten().map(|w| (w, true));
+            let (way, gentle) = way.or_else(|| any().map(|w| (w, false)))?;
+            Some((way, gentle, exact))
+        });
+    }
     let spreads = vec![Cell::new(None); (size * size) as usize];
     let spread = |h: (i32, i32)| {
         Cells::<Heightmap>::asked(&spreads[(h.1 * size + h.0) as usize], || {
             ground
-                .passable(Mobility::Walk, cell(h))
+                .passable(Mobility::Walk, (h.0 / 2, h.1 / 2))
                 .then(|| walkable::half_spread(terrain, h))
         })
     };
-    let heights = vec![Cell::new(None); spreads.len()];
-    let height = |(x, z): (i32, i32)| {
-        Cells::<Heightmap>::asked(&heights[(z * size + x) as usize], || {
-            let at = |c: i32| (c * CELL / 2 + CELL / 4) as u32;
-            terrain.height_at(at(x), at(z), CELL as u32)
-        })
-    };
-    let exact = match ground.regions() {
-        Some(r) => r.halves_joined(ground, start, goal),
-        None => spread(goal).is_some_and(|s| s <= walkable::WALK_ALT_DIFF2),
-    };
-    let gentle_leads = ground
-        .regions()
-        .is_none_or(|r| r.gently_joined(ground, start, goal, exact));
-    limits[!gentle_leads as usize..].iter().find_map(|&limit| {
-        let way = fastest(
-            size,
-            start,
-            goal,
-            |h| {
-                if exact {
-                    h == goal
-                } else {
-                    cell(h) == cell(goal)
-                }
-            },
-            |h| spread(h).is_some_and(|s| s <= limit),
-            FLAT_GUESS,
-            |a, b, flat| step_time(Mobility::Walk, 2 * (height(b) - height(a)), flat) / 2,
-        )?;
+    let exact = spread(goal).is_some_and(|s| s <= walkable::WALK_ALT_DIFF2);
+    let limits = [walkable::WALK_ALT_DIFF2_SHALLOW, walkable::WALK_ALT_DIFF2];
+    limits.into_iter().find_map(|limit| {
+        let way = halves_way(terrain, start, goal, exact, |h| {
+            spread(h).is_some_and(|s| s <= limit)
+        })?;
         Some((way, limit == limits[0], exact))
     })
+}
+
+/// The way from half cell `start` to `goal` (or, not `exact`, to any half of its cell) over those `ok` accepts.
+fn halves_way(
+    terrain: &Heightmap,
+    start: (i32, i32),
+    goal: (i32, i32),
+    exact: bool,
+    ok: impl Fn((i32, i32)) -> bool,
+) -> Option<TimedCells> {
+    let size = 2 * terrain.size() as i32;
+    const UNKNOWN: i32 = i32::MIN;
+    let heights = vec![Cell::new(UNKNOWN); (size * size) as usize];
+    let height = |(x, z): (i32, i32)| {
+        let slot = &heights[(z * size + x) as usize];
+        if slot.get() == UNKNOWN {
+            let at = |c: i32| (c * CELL / 2 + CELL / 4) as u32;
+            slot.set(terrain.height_at(at(x), at(z), CELL as u32));
+        }
+        slot.get()
+    };
+    let cell = |(x, z): (i32, i32)| (x / 2, z / 2);
+    fastest(
+        size,
+        start,
+        goal,
+        |h| h == goal || !exact && cell(h) == cell(goal),
+        ok,
+        FLAT_GUESS,
+        |a, b, flat| step_time(Mobility::Walk, 2 * (height(b) - height(a)), flat) / 2,
+    )
 }
 
 /// What is left of a way, guessed: never more than the real time, as if all downhill at the top speed, so the way found
@@ -938,40 +968,55 @@ fn fastest(
     let index = |(x, z): (i32, i32)| (z * size + x) as usize;
     let per_square = time(from, from, STRAIGHT);
     let heuristic = |(x, z): (i32, i32)| {
-        let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) as u32;
+        let d = |a: i32, b: i32| (a - b).abs().min(size - (a - b).abs()) as u32;
         let (dx, dz) = (d(x, towards.0), d(z, towards.1));
         (STRAIGHT * dx.max(dz) + (DIAGONAL - STRAIGHT) * dx.min(dz)) * per_square / STRAIGHT * guess
             / 256
     };
-    let n = (size * size) as usize;
-    let mut cost = vec![u32::MAX; n];
-    let mut came_from = vec![usize::MAX; n];
-    let mut done = vec![false; n];
+    const NOWHERE: u32 = u32::MAX;
+    #[derive(Clone, Copy)]
+    struct Square {
+        cost: u32,
+        came_from: u32,
+        done: bool,
+    }
+    let new = Square {
+        cost: u32::MAX,
+        came_from: NOWHERE,
+        done: false,
+    };
+    let mut squares = vec![new; (size * size) as usize];
     let mut open = BinaryHeap::new();
-    cost[index(from)] = 0;
-    open.push(Reverse((heuristic(from), index(from))));
+    squares[index(from)].cost = 0;
+    open.push(Reverse((heuristic(from), index(from) as u32)));
     while let Some(Reverse((_, i))) = open.pop() {
-        if std::mem::replace(&mut done[i], true) {
+        let here = &mut squares[i as usize];
+        if std::mem::replace(&mut here.done, true) {
             continue;
         }
-        let square = ((i as i32) % size, (i as i32) / size);
-        if arrived(square) {
-            let mut path = vec![(square, cost[i])];
-            let mut i = i;
-            while came_from[i] != usize::MAX {
-                i = came_from[i];
-                path.push((((i as i32) % size, (i as i32) / size), cost[i]));
+        let reached = here.cost;
+        let square = |i: u32| ((i as i32) % size, (i as i32) / size);
+        let at = square(i);
+        if arrived(at) {
+            let mut path = vec![(at, reached)];
+            let mut i = squares[i as usize].came_from;
+            while i != NOWHERE {
+                path.push((square(i), squares[i as usize].cost));
+                i = squares[i as usize].came_from;
             }
             path.reverse();
             return Some(path);
         }
-        for (next, diagonal) in steps(square, size, &ok) {
-            let c = cost[i] + time(square, next, if diagonal { DIAGONAL } else { STRAIGHT });
+        for (next, diagonal) in steps(at, size, &ok) {
             let j = index(next);
-            if c < cost[j] && !done[j] {
-                cost[j] = c;
-                came_from[j] = i;
-                open.push(Reverse((c + heuristic(next), j)));
+            let there = &mut squares[j];
+            if there.done {
+                continue;
+            }
+            let c = reached + time(at, next, if diagonal { DIAGONAL } else { STRAIGHT });
+            if c < there.cost {
+                (there.cost, there.came_from) = (c, i);
+                open.push(Reverse((c + heuristic(next), j as u32)));
             }
         }
     }
@@ -1107,12 +1152,27 @@ fn straighten_legs(
     let no_slower = |a: &((i32, i32), u32), b: &((i32, i32), u32)| {
         leg_time(ground.terrain(), mob, a.0, b.0) <= (b.1 - a.1) * 105 / 100 + STRAIGHT / 10
     };
+    // Each leg tried goes over the same ground as the one before it: its cells and half cells are looked at once.
+    let cells = Cells::new(ground, mob);
+    let passable =
+        |(x, z): (i32, i32)| cells.passable((x.rem_euclid(cells.size), z.rem_euclid(cells.size)));
+    let halves = 2 * cells.size;
+    let steep = vec![Cell::new(None); (halves * halves) as usize];
+    let steep_at = |p: (u16, u16)| {
+        let half = |v: u16| v as i32 / (CELL / 2) % halves;
+        Cells::<Heightmap>::asked(&steep[(half(p.1) * halves + half(p.0)) as usize], || {
+            walkable::steep_at(ground.terrain(), p)
+        })
+    };
+    let walkable = |a, b| {
+        leg_over(&passable, a, b) && (mob != Mobility::Walk || footing_over(&steep_at, a, b))
+    };
     let mut out = vec![points[0].0];
     let mut at = 0;
     while at + 1 < points.len() {
         let mut next = at + 1;
         while next + 1 < points.len()
-            && leg_is_walkable(ground, mob, points[at].0, points[next + 1].0)
+            && walkable(points[at].0, points[next + 1].0)
             && no_slower(&points[at], &points[next + 1])
         {
             next += 1;
@@ -1133,6 +1193,11 @@ pub fn leg_is_walkable(ground: &impl Ground, mob: Mobility, a: (i32, i32), b: (i
 /// Whether a walker going straight from `a` to `b` (unwrapped world units) sets foot on no half cell too steep to stand
 /// on after the one it starts in, looked at every `LEG_SAMPLE`.
 fn footing_is_clear(terrain: &Heightmap, a: (i32, i32), b: (i32, i32)) -> bool {
+    footing_over(|p| walkable::steep_at(terrain, p), a, b)
+}
+
+/// `footing_is_clear`, `steep` telling which points are too steep.
+fn footing_over(steep: impl Fn((u16, u16)) -> bool, a: (i32, i32), b: (i32, i32)) -> bool {
     let (dx, dz) = (b.0 - a.0, b.1 - a.1);
     let n = (dx.abs().max(dz.abs()) / LEG_SAMPLE).max(1);
     let at = |k: i32| ((a.0 + dx * k / n) as u16, (a.1 + dz * k / n) as u16);
@@ -1141,7 +1206,7 @@ fn footing_is_clear(terrain: &Heightmap, a: (i32, i32), b: (i32, i32)) -> bool {
         let next = walkable::Quarter::at(p);
         let same = next == on;
         on = next;
-        same || !walkable::steep_at(terrain, p)
+        same || !steep(p)
     })
 }
 
@@ -1149,6 +1214,11 @@ fn footing_is_clear(terrain: &Heightmap, a: (i32, i32), b: (i32, i32)) -> bool {
 /// through a cell corner, both side cells must be), and the leg is short enough (see
 /// `MAX_LEG_CELLS`).
 pub fn leg_is_clear(ground: &impl Ground, mob: Mobility, a: (i32, i32), b: (i32, i32)) -> bool {
+    leg_over(|c| ground.passable(mob, c), a, b)
+}
+
+/// `leg_is_clear`, `ok` telling which cells (unwrapped) are passable.
+fn leg_over(ok: impl Fn((i32, i32)) -> bool, a: (i32, i32), b: (i32, i32)) -> bool {
     let (dx, dz) = ((b.0 - a.0) as i64, (b.1 - a.1) as i64);
     if dx.abs().max(dz.abs()) > (MAX_LEG_CELLS * CELL) as i64 {
         return false;
@@ -1165,7 +1235,6 @@ pub fn leg_is_clear(ground: &impl Ground, mob: Mobility, a: (i32, i32), b: (i32,
         }
     };
     let (mut nx, mut nz) = (border(a.0, cx, sx), border(a.1, cz, sz));
-    let ok = |c: (i32, i32)| ground.passable(mob, c);
     let max_steps = (end.0 - cx).abs() + (end.1 - cz).abs() + 2;
     for _ in 0..max_steps {
         if (cx, cz) == end {
@@ -1249,6 +1318,34 @@ mod tests {
     fn at(cell: (i32, i32)) -> (u16, u16) {
         let c = centre(cell);
         (c.0 as u16, c.1 as u16)
+    }
+
+    #[test]
+    fn half_cell_ways_are_the_same_with_and_without_the_maps_regions() {
+        let mut rng = crate::map::Lcg(5);
+        let mut t = Heightmap::new(32);
+        for (x, z) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+            t.set(x, z, 20 + (rng.next_u32() % 620) as u16);
+        }
+        let map = crate::map::GameMap::bare("bumps", t, Vec::new());
+        let with = map.ground();
+        let without = Walled {
+            regions: None,
+            ..map.ground()
+        };
+        let mut found = 0;
+        for _ in 0..150 {
+            let mut at = || (rng.next_u32() % (32 * CELL as u32)) as u16;
+            let (from, to) = ((at(), at()), (at(), at()));
+            let way = searched_halves(&with, from, to);
+            let plain = searched_halves(&without, from, to);
+            // Only the regions know beforehand that the very spot is out of reach, and aim for its cell instead.
+            if plain.is_some() || way.as_ref().is_some_and(|w| w.2) {
+                assert_eq!(way, plain, "{from:?} {to:?}");
+                found += 1;
+            }
+        }
+        assert!((20..150).contains(&found), "{found} with a way");
     }
 
     #[test]
