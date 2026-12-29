@@ -523,7 +523,8 @@ fn animate_totems(
         {
             if let Ok((mut tf, mut vis)) = bodies.get_mut(e) {
                 tf.translation.y = -sink - rise_depth(t, alpha);
-                vis.set_if_neq(if t.is_gone() {
+                // Drawn as its own pieces while it breaks up (`explosion.rs`).
+                vis.set_if_neq(if t.is_gone() || map.0.breaking_up(t.id).is_some() {
                     Visibility::Hidden
                 } else {
                     Visibility::Inherited

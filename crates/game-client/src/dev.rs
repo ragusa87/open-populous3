@@ -13,6 +13,7 @@
 //! `VAULT=progress:N|granted:T|spent` puts every pyramid of knowledge in that phase.
 //! `DISCOVER=spell:<name>[:ticks]|building:<name>[:ticks]` gives the player that discovery from the first pyramid
 //! (else the shaman), its cinematic `ticks` in.
+//! `STATUE_TICKS=N` releases the angel of the first winged death totem (the worship sandbox has one), N ticks run.
 //! `EXPLODE=building:N` blows up building N (its index), as if `EXPLODE_TICKS` ticks ago (0 by default; with
 //! `GAME_SPEED=0` the shot holds it there): the explosion is drawn, then the building removed the next frame.
 //! `SPY=disguise:<tribe>[:ticks]` puts a disguised spy of the player and another tribe's spy disguised as the player
@@ -259,6 +260,18 @@ pub fn tumble_demo(how: &str, map: &mut game_core::map::GameMap) {
             _ => return,
         };
         u.action = game_core::unit::Action::Tumbling;
+    }
+}
+
+/// `STATUE_TICKS=N`: the first winged death totem's angel released for the player, then `ticks` ticks run.
+pub fn statue_demo(map: &mut game_core::map::GameMap, ticks: u32) {
+    let winged = |t: &&game_core::totem::Totem| t.kind == game_core::totem::TotemKind::WingedDeath;
+    let Some(at) = map.totems.iter().find(winged).map(|t| (t.x, t.z)) else {
+        return;
+    };
+    map.release_statue_angel(PLAYER, at);
+    for _ in 0..ticks {
+        map.tick();
     }
 }
 
@@ -1366,6 +1379,12 @@ fn screenshot(
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
             rise_demo(&mut map.0, &what, ticks);
+        }
+        if let Some(ticks) = std::env::var("STATUE_TICKS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+        {
+            statue_demo(&mut map.0, ticks);
         }
         if let Ok(at) = std::env::var("CONVERT") {
             let ticks = std::env::var("CONVERT_TICKS")

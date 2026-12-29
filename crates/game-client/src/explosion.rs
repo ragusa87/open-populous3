@@ -2,7 +2,8 @@
 //! spinning, out from the middle and up, and each is gone the moment it lands (rev/buildings.md "Flying faces
 //! (the partial explosion)" [exe]). Started by a
 //! `BuildingExploded` message while the building's view is still drawn: its meshes are copied, so the explosion
-//! looks like whatever drew the building. Poses follow simulation time from the start tick, seeded by the
+//! looks like whatever drew the building. A vehicle that bursts goes the same way, and a totem breaking up, piece by
+//! piece. Poses follow simulation time from the start tick, seeded by the
 //! building's id. In the buildings sandbox, its row of `SANDBOX_BLASTS` blows up in a loop.
 
 use crate::audio::{PlaySound, SoundCue};
@@ -15,12 +16,14 @@ use crate::original_models::{MeshData, to_mesh};
 use crate::sim_time::SimNow;
 use crate::units::SimClock;
 use crate::units::dust::{DustAt, Look};
+use crate::vehicles::VehicleView;
 use crate::world::CurrentMap;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::prelude::*;
 use game_core::building::{Building, BuildingId};
 use game_core::map::{GameMap, SANDBOX_BLASTS, SANDBOX_BUILDINGS, sandbox_blast_corner};
+use game_core::statue_angel::SHATTER_TURNS;
 use game_core::time::{Tick, Ticks};
 
 /// Seconds from the blast until the explosion is let go: every polygon has landed by then.
@@ -66,6 +69,8 @@ struct Explosion {
     start: Tick,
     seed: u32,
     game: u32,
+    /// Seconds over which its polygons leave (`delay`).
+    spread: f32,
     /// When and where (cells) some of its pieces land, in time order: `SOUNDED` of them at most.
     landings: Vec<(f32, Vec2)>,
     /// How many of them have landed.
@@ -81,6 +86,13 @@ impl Plugin for ExplosionPlugin {
                 Update,
                 (sandbox_loop, start_explosions.before(RespawnBuildings)).chain(),
             )
+            .add_systems(
+                Update,
+                vehicles_explode
+                    .after(crate::units::run_ticks)
+                    .before(crate::views::sync_views::<VehicleView>),
+            )
+            .add_systems(Update, statues_break_up.after(crate::units::run_ticks))
             .add_systems(Update, fly);
     }
 }
@@ -161,7 +173,7 @@ fn landing(middle: Vec3, seed: u32, k: usize) -> (f32, f32) {
 }
 
 /// When and where (the model's frame, flat) at most `SOUNDED` of the `shards` land, in time order.
-fn landings(shards: &[Shard], seed: u32) -> Vec<(f32, Vec2)> {
+fn landings(shards: &[Shard], seed: u32, spread: f32) -> Vec<(f32, Vec2)> {
     let step = shards.len().div_ceil(SOUNDED).max(1);
     let mut all: Vec<(f32, Vec2)> = shards
         .iter()
@@ -169,7 +181,10 @@ fn landings(shards: &[Shard], seed: u32) -> Vec<(f32, Vec2)> {
         .step_by(step)
         .map(|(k, s)| {
             let (_, t) = landing(s.middle, seed, k);
-            (t, pose(s.middle, seed, k, t).0.xz())
+            (
+                delay(seed, k, spread) + t,
+                pose(s.middle, seed, k, t).0.xz(),
+            )
         })
         .collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -207,11 +222,16 @@ pub fn pose(middle: Vec3, seed: u32, k: usize, t: f32) -> (Vec3, Quat, f32) {
     (at, turn, scale)
 }
 
-/// The polygons `t` seconds after the blast, as one mesh's data.
-pub fn blown(shards: &[Shard], seed: u32, t: f32) -> MeshData {
+/// How long after the start polygon `k` leaves, `spread` at most: until then it stands in its place.
+fn delay(seed: u32, k: usize, spread: f32) -> f32 {
+    spread * draw(seed, k, 8)
+}
+
+/// The polygons `t` seconds after the start, leaving over `spread` seconds, as one mesh's data.
+pub fn blown(shards: &[Shard], seed: u32, spread: f32, t: f32) -> MeshData {
     let mut data = MeshData::default();
     for (k, s) in shards.iter().enumerate() {
-        let (at, turn, scale) = pose(s.middle, seed, k, t);
+        let (at, turn, scale) = pose(s.middle, seed, k, t - delay(seed, k, spread));
         for &(offset, normal, uv, colour) in &s.corners {
             data.indices.push(data.positions.len() as u32);
             data.positions.push((at + turn * offset * scale).into());
@@ -223,7 +243,7 @@ pub fn blown(shards: &[Shard], seed: u32, t: f32) -> MeshData {
     data
 }
 
-/// The mesh asset's triangles, None without positions or indices.
+/// The mesh asset's triangles, None without positions.
 fn mesh_data(mesh: &Mesh) -> Option<MeshData> {
     let VertexAttributeValues::Float32x3(positions) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?
     else {
@@ -241,9 +261,10 @@ fn mesh_data(mesh: &Mesh) -> Option<MeshData> {
         Some(VertexAttributeValues::Float32x4(c)) => c.clone(),
         _ => Vec::new(),
     };
-    let indices = match mesh.indices()? {
-        Indices::U32(i) => i.clone(),
-        Indices::U16(i) => i.iter().map(|&i| i as u32).collect(),
+    let indices = match mesh.indices() {
+        Some(Indices::U32(i)) => i.clone(),
+        Some(Indices::U16(i)) => i.iter().map(|&i| i as u32).collect(),
+        None => (0..positions.len() as u32).collect(),
     };
     (!indices.is_empty()).then(|| MeshData {
         positions: positions.clone(),
@@ -264,55 +285,84 @@ fn lands(at_sea: bool) -> (Look, SoundCue) {
     }
 }
 
-/// Each exploded building's view copied into an explosion: its place, and its model's parts shattered, seen from
-/// both sides.
-#[allow(clippy::too_many_arguments)]
-fn start_explosions(
-    mut commands: Commands,
-    mut exploded: MessageReader<BuildingExploded>,
-    clock: Res<SimClock>,
-    views: Query<(
-        Entity,
-        &BuildingView,
-        &Grounded,
-        &Tilted,
-        &Transform,
-        Option<&crate::object_scale::Scaled>,
-    )>,
-    children: Query<&Children>,
-    parts: Query<(&Mesh3d, &MeshMaterial3d<ObjectMaterial>), Without<Flame>>,
-    shaded: Res<Assets<ObjectMaterial>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-) {
-    for e in exploded.read() {
-        let Some((view, _, grounded, tilted, transform, scaled)) =
-            views.iter().find(|v| v.1.0 == e.building)
-        else {
-            continue;
-        };
+/// A drawn thing about to fly apart: its place, and its model as it stands there.
+struct Blown {
+    view: Entity,
+    seed: u32,
+    start: Tick,
+    grounded: Grounded,
+    tilted: Option<Tilted>,
+    transform: Transform,
+    scaled: Option<crate::object_scale::Scaled>,
+    /// Its model may not be lit yet: parts with a plain material count too.
+    plain: bool,
+    /// Seconds over which its polygons leave one after the other; 0: all at once.
+    spread: f32,
+}
+
+type DrawnPart<'a, M> = (&'a Mesh3d, &'a MeshMaterial3d<M>);
+
+/// Copies drawn things into explosions: their parts' polygons shattered, seen from both sides.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Blaster<'w, 's> {
+    commands: Commands<'w, 's>,
+    clock: Res<'w, SimClock>,
+    children: Query<'w, 's, &'static Children>,
+    parents: Query<'w, 's, (&'static ChildOf, &'static Transform)>,
+    shaded_parts: Query<'w, 's, DrawnPart<'static, ObjectMaterial>, Without<Flame>>,
+    plain_parts: Query<'w, 's, DrawnPart<'static, StandardMaterial>, Without<Pieces>>,
+    shaded: Res<'w, Assets<ObjectMaterial>>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    mats: ResMut<'w, Assets<StandardMaterial>>,
+}
+
+impl Blaster<'_, '_> {
+    /// The mesh and material (before the objects' light) of `part`, if it is one of the model's; `plain`: one not lit
+    /// yet counts too.
+    fn part(&self, part: Entity, plain: bool) -> Option<(&Mesh3d, StandardMaterial)> {
+        if let Ok((mesh, mat)) = self.shaded_parts.get(part) {
+            return Some((mesh, self.shaded.get(&mat.0)?.base.clone()));
+        }
+        let (mesh, mat) = self.plain_parts.get(part).ok().filter(|_| plain)?;
+        Some((mesh, self.mats.get(&mat.0)?.clone()))
+    }
+
+    /// The pose of `part` on its `view`.
+    fn pose_on(&self, view: Entity, part: Entity) -> Transform {
+        let mut pose = Transform::IDENTITY;
+        let mut at = part;
+        while at != view {
+            let Ok((parent, t)) = self.parents.get(at) else {
+                break;
+            };
+            pose = *t * pose;
+            at = parent.parent();
+        }
+        pose
+    }
+
+    fn blow(&mut self, what: Blown) {
         let mut pieces = Vec::new();
         let mut whole: Vec<Shard> = Vec::new();
-        for part in children.iter_descendants(view) {
-            let Ok((mesh, mat)) = parts.get(part) else {
+        for part in self.children.iter_descendants(what.view) {
+            let Some((mesh, base)) = self.part(part, what.plain) else {
                 continue;
             };
-            let Some(data) = meshes.get(&mesh.0).and_then(mesh_data) else {
+            let Some(data) = self.meshes.get(&mesh.0).and_then(mesh_data) else {
                 continue;
             };
-            let shards = shatter(&data);
+            let shards = shatter(&posed(data, self.pose_on(what.view, part)));
             if shards.is_empty() {
                 continue;
             }
-            let Some(base) = shaded.get(&mat.0).map(|m| m.base.clone()) else {
-                continue;
-            };
-            let mat = mats.add(StandardMaterial {
+            let mat = self.mats.add(StandardMaterial {
                 cull_mode: None,
                 double_sided: true,
                 ..base
             });
-            let mesh = meshes.add(to_mesh(blown(&shards, e.building.raw(), 0.0)));
+            let mesh = self
+                .meshes
+                .add(to_mesh(blown(&shards, what.seed, what.spread, 0.0)));
             // The part with the most pieces stands for all of them.
             if shards.len() > whole.len() {
                 whole = shards.clone();
@@ -327,33 +377,158 @@ fn start_explosions(
                 NoFrustumCulling,
             ));
         }
-        let mut root = commands.spawn((
+        let yaw = what
+            .tilted
+            .map_or(Quat::IDENTITY, |t| Quat::from_rotation_y(t.yaw.render()));
+        let mut root = self.commands.spawn((
             Explosion {
-                start: e.start,
-                seed: e.building.raw(),
-                game: clock.game,
-                landings: landings(&whole, e.building.raw())
+                start: what.start,
+                seed: what.seed,
+                game: self.clock.game,
+                spread: what.spread,
+                landings: landings(&whole, what.seed, what.spread)
                     .into_iter()
                     .map(|(t, p)| {
-                        let turned = Quat::from_rotation_y(tilted.yaw.render())
-                            * (Vec3::new(p.x, 0.0, p.y) * transform.scale);
-                        (t, grounded.at + GamePos::from_render(turned).xz())
+                        let turned = yaw * (Vec3::new(p.x, 0.0, p.y) * what.transform.scale);
+                        (t, what.grounded.at + GamePos::from_render(turned).xz())
                     })
                     .collect(),
                 landed: 0,
             },
-            *grounded,
-            *tilted,
-            *transform,
+            what.grounded,
+            what.transform,
             Visibility::Inherited,
         ));
-        if let Some(scaled) = scaled {
-            root.insert(*scaled);
+        if let Some(tilted) = what.tilted {
+            root.insert(tilted);
+        }
+        if let Some(scaled) = what.scaled {
+            root.insert(scaled);
         }
         root.with_children(|r| {
             for p in pieces {
                 r.spawn(p);
             }
+        });
+    }
+}
+
+/// `data`, a part standing at `pose` on its view.
+fn posed(mut data: MeshData, pose: Transform) -> MeshData {
+    for p in &mut data.positions {
+        *p = pose.transform_point(Vec3::from(*p)).into();
+    }
+    for n in &mut data.normals {
+        *n = (pose.rotation * Vec3::from(*n)).into();
+    }
+    data
+}
+
+/// Each exploded building's view copied into an explosion.
+fn start_explosions(
+    mut exploded: MessageReader<BuildingExploded>,
+    views: Query<(
+        Entity,
+        &BuildingView,
+        &Grounded,
+        &Tilted,
+        &Transform,
+        Option<&crate::object_scale::Scaled>,
+    )>,
+    mut blaster: Blaster,
+) {
+    for e in exploded.read() {
+        let Some((view, _, grounded, tilted, transform, scaled)) =
+            views.iter().find(|v| v.1.0 == e.building)
+        else {
+            continue;
+        };
+        blaster.blow(Blown {
+            view,
+            seed: e.building.raw(),
+            start: e.start,
+            grounded: *grounded,
+            tilted: Some(*tilted),
+            transform: *transform,
+            scaled: scaled.copied(),
+            plain: false,
+            spread: 0.0,
+        });
+    }
+}
+
+/// A vehicle gone from the map since its view was last posed, a boat on land or a balloon at the top of its rise
+/// (vehicles.md), flies apart as a building does (rev/vehicles.md: the same partial explosion [exe]).
+fn vehicles_explode(
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    views: Query<(
+        Entity,
+        &crate::views::ViewOf,
+        &crate::vehicles::Drawn,
+        &Grounded,
+        &Transform,
+        Option<&crate::object_scale::Scaled>,
+    )>,
+    mut blaster: Blaster,
+) {
+    for (view, of, drawn, grounded, transform, scaled) in &views {
+        let gone = map.0.vehicles.iter().all(|(id, _)| id.raw() != of.id);
+        // A boat that sank went under water.
+        if !gone || drawn.sinking || of.game != blaster.clock.game {
+            continue;
+        }
+        blaster.blow(Blown {
+            view,
+            seed: of.id,
+            start: now.tick,
+            grounded: *grounded,
+            tilted: None,
+            transform: *transform,
+            scaled: scaled.copied(),
+            plain: true,
+            spread: 0.0,
+        });
+    }
+}
+
+/// A totem breaking up under its statue angel (spells.md "Angel of Death") comes apart polygon by polygon over the
+/// turns it takes, in any order [ours: the original's go by 3 stages of a twin model's faces], its own model out of sight
+/// (`totems.rs`).
+fn statues_break_up(
+    map: Res<CurrentMap>,
+    clock: Res<SimClock>,
+    running: Query<&Explosion>,
+    views: Query<(
+        Entity,
+        &crate::totems::TotemView,
+        &Grounded,
+        &Transform,
+        Option<&crate::object_scale::Scaled>,
+    )>,
+    mut blaster: Blaster,
+) {
+    for (view, totem, grounded, transform, scaled) in &views {
+        let Some(done) = map.0.breaking_up(totem.id) else {
+            continue;
+        };
+        let seed = totem.id.raw();
+        if running
+            .iter()
+            .any(|e| e.seed == seed && e.game == clock.game && e.spread > 0.0)
+        {
+            continue;
+        }
+        blaster.blow(Blown {
+            view,
+            seed,
+            start: Tick::from_wire(map.0.now.to_wire().wrapping_sub(done)),
+            grounded: *grounded,
+            tilted: None,
+            transform: *transform,
+            scaled: scaled.copied(),
+            plain: true,
+            spread: SHATTER_TURNS as f32 * crate::sim_time::TICK_SECS,
         });
     }
 }
@@ -372,7 +547,7 @@ fn fly(
 ) {
     for (e, mut explosion, children) in &mut explosions {
         let t = now.secs_since(explosion.start);
-        if t > DURATION || explosion.game != clock.game {
+        if t > explosion.spread + DURATION || explosion.game != clock.game {
             commands.entity(e).despawn();
             continue;
         }
@@ -392,7 +567,7 @@ fn fly(
             sounds.write(PlaySound::at(sound, at));
         }
         for p in pieces.iter_many(children).matched() {
-            let data = blown(&p.shards, explosion.seed, t);
+            let data = blown(&p.shards, explosion.seed, explosion.spread, t);
             if let Some(mut mesh) = meshes.get_mut(&p.mesh) {
                 mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, data.positions);
                 mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, data.normals);
@@ -527,7 +702,7 @@ mod tests {
     fn at_the_blast_the_building_is_whole() {
         let data = quad_and_triangle();
         let shards = shatter(&data);
-        let whole = blown(&shards, 7, 0.0);
+        let whole = blown(&shards, 7, 0.0, 0.0);
         let mut corners: Vec<[i32; 3]> = whole
             .positions
             .iter()
@@ -569,14 +744,49 @@ mod tests {
     }
 
     #[test]
+    fn a_vehicle_s_pieces_start_from_its_hull_s_pose() {
+        let up = Transform::from_xyz(0.0, 2.0, 0.0)
+            .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+        let data = MeshData {
+            positions: vec![[1.0, 0.0, 0.0]],
+            normals: vec![[1.0, 0.0, 0.0]],
+            ..default()
+        };
+        let there = posed(data.clone(), up);
+        let at = Vec3::from(there.positions[0]);
+        assert!(at.distance(Vec3::new(0.0, 2.0, -1.0)) < 1e-5, "{at}");
+        assert!(Vec3::from(there.normals[0]).distance(Vec3::NEG_Z) < 1e-5);
+        assert_eq!(
+            posed(data.clone(), Transform::IDENTITY).positions,
+            data.positions
+        );
+    }
+
+    #[test]
+    fn a_thing_breaking_up_keeps_its_polygons_in_place_until_each_one_s_turn() {
+        let shards = shatter(&quad_and_triangle());
+        let whole = blown(&shards, 7, 0.0, 0.0).positions;
+        assert_eq!(blown(&shards, 7, 1000.0, 0.0).positions, whole);
+        assert_ne!(
+            blown(&shards, 7, 8.0, 8.2).positions,
+            whole,
+            "all gone from it"
+        );
+        for k in 0..50 {
+            assert!((0.0..=8.0).contains(&delay(7, k, 8.0)));
+            assert_eq!(delay(7, k, 0.0), 0.0);
+        }
+    }
+
+    #[test]
     fn some_pieces_are_heard_landing_in_time_order() {
         let shard = shatter(&quad_and_triangle())[0].clone();
         let many = vec![shard; 100];
-        let all = landings(&many, 3);
+        let all = landings(&many, 3, 0.0);
         assert!(all.len() <= SOUNDED && all.len() > SOUNDED / 2);
         assert!(all.is_sorted_by(|a, b| a.0 <= b.0));
         assert!(all.iter().all(|l| l.0 > 0.0 && l.0 < DURATION));
-        assert!(landings(&[], 3).is_empty());
+        assert!(landings(&[], 3, 0.0).is_empty());
     }
 
     #[test]

@@ -32,7 +32,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).
 - [ ] Boarding: people of the same group within 440 units join the vehicle's group (rev/vehicles.md
   "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
-- [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast

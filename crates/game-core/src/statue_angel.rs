@@ -117,10 +117,20 @@ pub fn rise_step(speed: i32) -> i32 {
 
 impl GameMap {
     /// Gift effect 91 released at `at` for `owner` (`Reward::StatueAngel`): none in a multiplayer game.
-    pub(crate) fn release_statue_angel(&mut self, owner: TribeId, at: (u16, u16)) {
+    pub fn release_statue_angel(&mut self, owner: TribeId, at: (u16, u16)) {
         if !self.multiplayer {
             self.statue_angels.push(StatueAngel::new(owner, at));
         }
+    }
+
+    /// How many turns in totem `id` is into breaking up under its statue angel, if it is.
+    pub fn breaking_up(&self, id: TotemId) -> Option<u32> {
+        self.statue_angels.iter().find_map(|s| match s.stage {
+            Stage::Shatter { left } if s.head == Some(id) => {
+                Some(SHATTER_TURNS.saturating_sub(left))
+            }
+            _ => None,
+        })
     }
 
     /// Every statue angel effect, a turn: its angel (re)spawned when gone, held, swayed, raised, then let go.

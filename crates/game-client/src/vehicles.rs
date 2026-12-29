@@ -34,7 +34,7 @@ pub struct VehicleLook {
 #[derive(Component)]
 pub struct VehicleView {
     me: Entity,
-    hull: Entity,
+    pub hull: Entity,
 }
 
 /// Where the view glides from and to (cells) during the map tick `moved`, when the vehicle last moved, and for which
@@ -45,6 +45,8 @@ pub struct Drawn {
     to: Vec2,
     moved: game_core::time::Tick,
     owner: Owner,
+    /// Going down, when last drawn.
+    pub sinking: bool,
 }
 
 impl Drawn {
@@ -298,6 +300,7 @@ impl WorldView for VehicleView {
                 to: at,
                 moved: map.0.now,
                 owner: v.owner,
+                sinking: false,
             },
             crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Buildings),
             Transform::default(),
@@ -323,6 +326,7 @@ impl WorldView for VehicleView {
         (commands, (map, params, clock, levels, objects), look, assets, grounded, transforms): &mut SystemParamItem<Self::Params>,
     ) {
         if let Ok((mut g, mut drawn)) = grounded.get_mut(self.me) {
+            drawn.sinking = matches!(v.state, State::Sinking { .. });
             g.at = drawn.glide(cells_at(v), map.0.now, clock.alpha());
             if drawn.owner != v.owner {
                 drawn.owner = v.owner;
@@ -435,6 +439,7 @@ mod tests {
             to: Vec2::ZERO,
             moved: tick(0),
             owner: Owner::Tribe(TribeId::Blue),
+            sinking: false,
         };
         assert_eq!(
             d.glide(Vec2::new(0.2, 0.0), tick(5), 0.5),
