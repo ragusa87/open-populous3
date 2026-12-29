@@ -21,7 +21,7 @@ mod tests {
     use super::*;
     use crate::language::Language;
 
-    const WRITTEN: [Language; 2] = [Language::English, Language::French];
+    const WRITTEN: [Language; 3] = [Language::English, Language::French, Language::German];
 
     fn text_in(language: Language, n: usize) -> &'static str {
         texts::find_in(language, &key(n)).unwrap()
@@ -34,8 +34,12 @@ mod tests {
                 .iter()
                 .flatten()
                 .flatten()
-                .filter(|p| matches!(p.style, Style::Link { .. } | Style::Picture(_)))
-                .map(|p| format!("{:?}", p.style))
+                .filter_map(|p| match p.style {
+                    // Not its place among the links: another language orders its words its own way.
+                    Style::Link { topic, .. } => Some(format!("to {topic}")),
+                    Style::Picture(n) => Some(format!("picture {n}")),
+                    _ => None,
+                })
                 .collect();
             found.sort();
             found.dedup();

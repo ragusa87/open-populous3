@@ -33,5 +33,6 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 
 ## Texts
 - [ ] Check with an install, in Polish: the message dialog's letters (language.md "The player's language", a guess).
-- [ ] Our interface in the other languages of the setting (German, Spanish, Swedish, Dutch, Polish): language.md "Our own
-  texts"; someone who speaks each should read it over, French included (written by an agent).
+- [ ] Our texts (interface, Encyclopaedia, levels) in the other languages of the setting (Spanish, Swedish, Dutch, Polish):
+  language.md "Our own texts".
+- [ ] Human check: someone who speaks each reads over the French and the German texts (written by an agent).
