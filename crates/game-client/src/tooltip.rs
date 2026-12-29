@@ -307,6 +307,7 @@ fn reward_name(reward: Reward) -> String {
         Reward::StatueAngel { .. } => t("reward-angels").to_string(),
         Reward::FillSpells => t("reward-spells").to_string(),
         Reward::BurnCell { .. } => t("reward-fire").to_string(),
+        Reward::Smoke { .. } => t("reward-smoke").to_string(),
         Reward::Explosion { .. } => t("reward-explosion").to_string(),
         Reward::Unhandled { .. } => t("reward-unknown").to_string(),
     }

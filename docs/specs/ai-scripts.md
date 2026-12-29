@@ -896,7 +896,7 @@ confirmed as task 24").
   `FIX_WILD_IN_AREA`, `CLEAR_STANDING_PEOPLE` and `MARVELLOUS_HOUSE_DEATH` are unknown (?).
 - `DELETE_SMOKE_STUFF x z radius` [exe]: deletes the smoke clouds, building and firestorm smoke and swamp mist on the
   (2 × radius + 1)² cells around the point, `x` and `z` counting two per cell (rev/worship.md "Smoking ground, and what a
-  script can do about it"). Not implemented.
+  script can do about it"). `GameMap::delete_ground_smoke`.
 - `SET_WOOD_COLLECTION_RADII inner outer x z` [exe]: where the `EXTRA_WOOD_COLLECTION` wood parties look for
   trees: rings `inner` to `outer` of the spiral round (x, z), the AI home point when (x, z) is (0, 0); never
   given, the whole map nearest first (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)").

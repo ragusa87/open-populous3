@@ -1170,6 +1170,13 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "DELETE_SMOKE_STUFF" => {
+                if let [Arg::Field(x), Arg::Field(z), Arg::Field(radius)] = call.args[..] {
+                    self.map
+                        .delete_ground_smoke(script_point(x, z), field_i32(radius));
+                }
+                None
+            }
             "PRAY_AT_HEAD" => {
                 if let [Arg::Field(n), Arg::Field(marker)] = call.args[..] {
                     self.map.ai_pray_at_head(
@@ -3068,6 +3075,27 @@ mod tests {
         map.tend_ai_scripts();
         assert!(!map.totems[0].dormant);
         assert_eq!(map.triggers[0].fired, 1);
+    }
+
+    #[test]
+    fn delete_smoke_stuff_clears_the_smoke_round_a_point_of_two_units_a_cell() {
+        use crate::ground_smoke::SmokeKind;
+        let mut map = map_with_markers(TribeId::Red, &[]);
+        let cell = |x: u16, z: u16| (x * 512 + 256, z * 512 + 256);
+        map.add_ground_smoke(SmokeKind::Mist, cell(13, 32));
+        map.add_ground_smoke(SmokeKind::Mist, cell(16, 32));
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(vec![call(
+                "DELETE_SMOKE_STUFF",
+                [26, 64, 1].map(|n| Arg::Field(Field::Const(n))).to_vec(),
+            )]),
+            interp: Interpreter::new(),
+            partial: false,
+        }];
+        map.tend_ai_scripts();
+        let kept: Vec<_> = map.ground_smokes.iter().map(|(_, s)| s.at).collect();
+        assert_eq!(kept, [cell(16, 32)]);
     }
 
     /// `DO <query>` then `SET INT_ATTR_MAX_ATTACKS $out` - reads a query's result back through the one

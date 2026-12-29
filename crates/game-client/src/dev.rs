@@ -414,6 +414,24 @@ pub fn rise_demo(map: &mut game_core::map::GameMap, what: &str, ticks: u32) -> b
     true
 }
 
+/// `SMOKE=x,z` (cells): the three smokes of the ground side by side from there, 3 cells apart, then `ticks` run at once.
+pub fn smoke_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
+    use game_core::ground_smoke::SmokeKind;
+    let Some(at) = parse_cells(at) else {
+        return false;
+    };
+    let cell = pop3_format::WORLD_UNITS_PER_CELL as f32;
+    for (k, kind) in [SmokeKind::Column, SmokeKind::Puffs, SmokeKind::Mist]
+        .into_iter()
+        .enumerate()
+    {
+        let x = (at.x + 3.0 * k as f32) * cell;
+        map.add_ground_smoke(kind, (x as u16, (at.y * cell) as u16));
+    }
+    map.run(game_core::time::Ticks::new(ticks));
+    true
+}
+
 /// `SWAMP=x,z` (cells): another tribe's swamp there, then `ticks` run at once (with `GAME_SPEED=0`, before its
 /// first kill check). False when `at` does not parse.
 pub fn swamp_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
@@ -1365,6 +1383,13 @@ fn screenshot(
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
             lightning_demo(&mut map.0, &at, ticks);
+        }
+        if let Ok(at) = std::env::var("SMOKE") {
+            let ticks = std::env::var("SMOKE_TICKS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            smoke_demo(&mut map.0, &at, ticks);
         }
         if let Ok(at) = std::env::var("SWAMP") {
             let ticks = std::env::var("SWAMP_TICKS")

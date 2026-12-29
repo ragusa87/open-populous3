@@ -127,6 +127,8 @@ pub struct GameMap {
     pub fog: Option<crate::fog::Fog>,
     /// Spell effects going on (`effect::Effect`), in the order they were added.
     pub effects: Registry<Effect>,
+    #[serde(default)]
+    pub ground_smokes: Registry<crate::ground_smoke::GroundSmoke>,
     /// Branches and wood pieces a whirlwind carries or has thrown (`whirlwind::Debris`).
     pub debris: Registry<crate::whirlwind::Debris>,
     /// Objects coordinating several units, one registry per kind (coordinator.rs).
@@ -359,6 +361,7 @@ impl GameMap {
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
+            ground_smokes: Registry::default(),
             debris: Registry::default(),
             coordinators: Coordinators::default(),
             formations: Vec::new(),
@@ -471,6 +474,7 @@ impl GameMap {
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
+            ground_smokes: Registry::default(),
             debris: Registry::default(),
             coordinators: Coordinators::default(),
             formations: Vec::new(),
@@ -2880,6 +2884,7 @@ impl GameMap {
         dirty.extend(self.tend_building_wear());
         dirty.extend(self.tend_building_foundations());
         dirty.extend(self.ashes.tick(now));
+        self.tend_ground_smokes();
         self.tend_campfires();
         self.tend_guard_rings();
         if !frozen {

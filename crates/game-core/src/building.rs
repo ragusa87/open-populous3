@@ -361,6 +361,11 @@ pub enum Reward {
     Explosion {
         at: (u16, u16),
     },
+    /// Effects 0x4F, 0x4B and 0x55: a smoke that stays there (`ground_smoke`).
+    Smoke {
+        kind: crate::ground_smoke::SmokeKind,
+        at: (u16, u16),
+    },
     /// Effect 88 "teleport": the tribe's shaman teleports there.
     Teleport {
         to: (u16, u16),

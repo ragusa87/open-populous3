@@ -63,6 +63,7 @@ pub mod gauge;
 pub mod ghost_army;
 pub mod ground_fire;
 pub mod ground_shade;
+pub mod ground_smoke;
 pub mod guard;
 pub mod headcount;
 pub mod health;

@@ -358,6 +358,7 @@ reward-angels = Angels of Death
 reward-spells = Every spell charged
 reward-fire = Fire
 reward-explosion = An explosion
+reward-smoke = Smoke
 reward-unknown = Something unknown
 no-wood = No wood nearby
 tree = Tree

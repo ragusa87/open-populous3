@@ -72,6 +72,7 @@ mod ground_dust;
 mod ground_fire;
 mod ground_material;
 mod ground_shake;
+mod ground_smoke;
 mod grounded;
 mod hover;
 mod hover_cursor;
@@ -303,7 +304,7 @@ fn main() {
                     discovery_sparkles::DiscoverySparklesPlugin,
                 ),
                 lightning::LightningPlugin,
-                smoke::SmokePlugin,
+                (smoke::SmokePlugin, ground_smoke::GroundSmokePlugin),
                 ground_fire::GroundFirePlugin,
                 burning_trees::BurningTreesPlugin,
                 (firebolts::FireboltsPlugin, firebrands::FirebrandsPlugin),

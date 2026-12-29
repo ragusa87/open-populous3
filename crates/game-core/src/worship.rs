@@ -721,6 +721,7 @@ impl GameMap {
                     self.burn_cell_at(cell);
                 }
             }
+            Reward::Smoke { kind, at } => self.add_ground_smoke(kind, at),
             Reward::Explosion { at } => {
                 self.add_effect(crate::effect::Effect::new(
                     owner,

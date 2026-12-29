@@ -150,7 +150,11 @@ painted poles. Each is lower than its look starts under the ground when a trigge
   there put out); a person, a
   finished building or a vehicle (`Reward::Person`, `PlaceBuilding`,
   `Vehicle`: not placed at load; the thing's owner, or the tribe the gift goes to with `CreatePlayerOwned`; a
-  building placed without levelling its ground, ours). Anything else is `Reward::Unhandled { kind, model }`,
+  building placed without levelling its ground, ours). Effects 0x4F, 0x4B and 0x55
+  are a smoke that stays there until a script's `DELETE_SMOKE_STUFF` (`Reward::Smoke`, `ground_smoke.rs`, client
+  `ground_smoke.rs`; rev/worship.md "Smoking ground, and what a script can do about it"), drawn as our own puffs in both
+  modes: a column that ends with its puffs over 16 turns, one puff at a time, a low pale mist. A real swamp's own mist is
+  not touched by the command [ours]. Anything else is `Reward::Unhandled { kind, model }`,
   only logged: effects 5 (level 9), 39 (level 21), 91 (level 5), 92 (level 22) (meaning not in the docs), 89/90
   (atlantis, buildings.md "Damage and repair"), and the Angel of Death a type 5 trigger brings (level 5, untraced).
   The walk-in triggers' targets (level 21's effects 75, 79, 85) wait for walk-in triggers themselves. The Worship sandbox's totems give one cast of a spell, mana, or (the winged death

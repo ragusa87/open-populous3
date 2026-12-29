@@ -439,6 +439,9 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
         if let Some(spell) = cast {
             return Reward::Cast(spell);
         }
+        if let Some(kind) = crate::ground_smoke::SmokeKind::from_model(target.model) {
+            return Reward::Smoke { kind, at };
+        }
         match target.model {
             EFFECT_TELEPORT => return Reward::Teleport { to: at },
             EFFECT_BURN_CELL => return Reward::BurnCell { cell: cell(at) },

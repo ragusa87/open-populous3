@@ -357,6 +357,7 @@ reward-angels = Des Anges de la mort
 reward-spells = Tous les sorts chargés
 reward-fire = Du feu
 reward-explosion = Une explosion
+reward-smoke = De la fumée
 reward-unknown = Quelque chose d'inconnu
 no-wood = Pas de bois à proximité
 tree = Arbre
