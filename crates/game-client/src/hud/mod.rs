@@ -30,6 +30,7 @@ use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 
 pub use area::{AbovePanel, PanelArea, RightOfPanel};
+pub(crate) use panel::TabButton;
 pub use panel::{ActiveTab, ICON_OVER_WORLD, PanelLook, TABS};
 
 #[derive(Component)]

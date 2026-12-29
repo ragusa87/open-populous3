@@ -24,7 +24,7 @@ pub enum PanelLook {
 }
 
 #[derive(Component)]
-pub(super) struct TabButton(pub usize);
+pub(crate) struct TabButton(pub usize);
 
 /// The box showing the player's shaman.
 #[derive(Component)]

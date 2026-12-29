@@ -141,6 +141,15 @@ impl Tile {
     }
 }
 
+/// What tile `i` places.
+pub fn plan_at(i: usize) -> Option<Plan> {
+    match *LAYOUT.iter().flatten().nth(i)? {
+        Cell::Building(kind) => Some(Plan::Building(kind)),
+        Cell::Campfire => Some(Plan::Campfire),
+        _ => None,
+    }
+}
+
 /// The tab's tiles in `LAYOUT` order: the book's buildings, the camp fire, the empty cell.
 pub fn tiles(book: &BuildBook) -> Vec<Tile> {
     LAYOUT
@@ -257,7 +266,7 @@ pub fn next_step(last: Option<(usize, usize)>, tile: usize, count: usize) -> Opt
 }
 
 #[derive(Component)]
-pub(super) struct BuildTile(pub usize);
+pub(crate) struct BuildTile(pub usize);
 #[derive(Component)]
 struct BuildLabel(usize);
 #[derive(Component)]

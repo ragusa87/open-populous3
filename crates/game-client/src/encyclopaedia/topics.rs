@@ -71,6 +71,22 @@ pub fn spell(n: usize) -> Option<SpellKind> {
     SPELLS.iter().find(|s| s.0 == n).map(|s| s.1)
 }
 
+/// The page of spell `kind`.
+pub fn of_spell(kind: SpellKind) -> Option<usize> {
+    SPELLS.iter().find(|s| s.1 == kind).map(|s| s.0)
+}
+
+/// The pages of our panel's tabs, in their order: spells, buildings, statistics.
+pub const OUR_TABS: [usize; 3] = [72, 71, PANEL];
+
+/// The page of what the Build page places.
+pub fn of_plan(plan: Plan) -> Option<usize> {
+    match plan {
+        Plan::Campfire => Some(GUARD_POST),
+        Plan::Building(kind) => BUILDINGS.iter().find(|b| b.1 == kind).map(|b| b.0),
+    }
+}
+
 /// What the Build page places that topic `n` is about: a building, or the guard post.
 pub fn plan(n: usize) -> Option<Plan> {
     if n == GUARD_POST {
@@ -316,6 +332,19 @@ mod tests {
             .unwrap();
         assert_eq!(of_ground(&map, sea), Some(WATER));
         assert_eq!((of_widget(753), of_widget(1)), (64, PANEL));
+    }
+
+    #[test]
+    fn every_plan_and_spell_of_our_panel_has_its_page() {
+        for i in 0..10 {
+            if let Some(plan) = crate::hud::build::plan_at(i) {
+                assert_eq!(of_plan(plan).and_then(super::plan), Some(plan));
+            }
+        }
+        for s in &game_core::spell_book::SpellBook::unlimited().slots {
+            assert_eq!(of_spell(s.kind).and_then(spell), Some(s.kind));
+        }
+        assert_eq!(OUR_TABS.len(), crate::hud::TABS.len());
     }
 
     #[test]

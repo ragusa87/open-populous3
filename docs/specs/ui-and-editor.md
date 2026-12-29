@@ -344,14 +344,15 @@ ours.
 - **Locks** (`topics::open_to`): a spell's page once the player has the spell, a building's (the people it trains, the
   vehicles it makes, sabotage) once he can build it, the others always. A locked link is grey and opens topic 74.
 - **Opening** (`encyclopaedia::open`): F1, on the panel widget under the pointer (by its tooltip's text,
-  `topics::of_widget`), else the thing (`of_thing`), else a reincarnation site's ground (its area, `in_site_area`: a
+  `topics::of_widget`; on our panel, a spell's or building's tile opens its own page [ours]), else the thing (`of_thing`), else a reincarnation site's ground (its area, `in_site_area`: a
   9 x 9 square without its corners round the site's cell, 77 cells, those with a building left out [exe]) or water
   (`of_ground`), else the
   page last read (the welcome page at first; the history outlives a level [ours: the original starts each at the
   welcome page]). The original panel's "?" waits for a click on a widget and opens its page, the click doing nothing else
   (`QueryMode`; a click elsewhere or a right click ends it); our panel has a "?" that opens the page last read [ours]. Not
   under an open message dialog.
-- **Reading**: the contents (topic 0) top left, the spell's glyph below on a spell's page, the page on the right with its
+- **Reading**: the contents (topic 0) top left, the spell's glyph below on a spell's page (without the
+  original files, our icon on a building's), the page on the right with its
   scroll bar (wheel, Up / Down, the thumb). A click on a link reads on; Back, Forward, Home (the welcome page) over a
   history of 64 pages; Close, Esc or F1 goes back to the game. Sound 0x6A on a page change.
 - Dev: `READ=n` opens topic n as the game starts, for shots.

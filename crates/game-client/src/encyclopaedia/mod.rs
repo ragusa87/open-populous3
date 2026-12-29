@@ -17,6 +17,7 @@ use crate::virtual_cursor::VirtualCursor;
 use crate::world::{CurrentMap, LevelList};
 use bevy::picking::PickingSystems;
 use bevy::prelude::*;
+use game_core::map::GameMap;
 use pop3_format::language::Language;
 use topics::{HOME, History, NOT_DISCOVERED};
 
@@ -148,10 +149,31 @@ fn open_from_env(mut done: Local<bool>, mut open: MessageWriter<OpenPage>) {
     }
 }
 
+/// A tile or tab of our own panel, which has no numbered tooltip.
+type OurTile = (
+    Option<&'static crate::hud::spells::Tile>,
+    Option<&'static crate::hud::build::BuildTile>,
+    Option<&'static crate::hud::TabButton>,
+);
+
+/// The page of a tile or tab of our panel: a spell's, a building's, a tab's.
+fn of_our_tile(
+    map: &GameMap,
+    (spell, build, tab): bevy::ecs::query::ROQueryItem<'_, '_, OurTile>,
+) -> Option<usize> {
+    let spell = spell
+        .and_then(|t| crate::hud::spells::player_book(map).slots.get(t.0))
+        .and_then(|s| topics::of_spell(s.kind));
+    let build = || crate::hud::build::plan_at(build?.0).and_then(topics::of_plan);
+    let tab = || topics::OUR_TABS.get(tab?.0).copied();
+    spell.or_else(build).or_else(tab)
+}
+
 fn open(
     keys: Shortcuts,
     mut asked: MessageReader<OpenPage>,
     widgets: Query<(&Interaction, &HelpText)>,
+    ours: Query<(&Interaction, OurTile), Without<HelpText>>,
     hovered: Res<crate::hover::Hovered>,
     cell: Res<crate::cell_debug::HoveredCell>,
     map: Res<CurrentMap>,
@@ -173,13 +195,22 @@ fn open(
             .and_then(|(_, h)| h.0.as_ref())
             .map(|h| topics::of_widget(h.0))
     };
+    let tile = || {
+        ours.iter()
+            .filter(|(i, _)| **i != Interaction::None)
+            .find_map(|(_, t)| of_our_tile(&map.0, t))
+    };
     let world = || {
         hovered
             .0
             .and_then(|t| topics::of_thing(&map.0, t))
             .or_else(|| topics::of_ground(&map.0, cell.0?))
     };
-    let page = asked.and_then(|a| a.0).or_else(widget).or_else(world);
+    let page = asked
+        .and_then(|a| a.0)
+        .or_else(widget)
+        .or_else(tile)
+        .or_else(world);
     if let Some(page) = page {
         pages.history.open(allowed(&map, page));
     }
