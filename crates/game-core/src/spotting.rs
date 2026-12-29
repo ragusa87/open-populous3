@@ -179,7 +179,38 @@ impl GameMap {
                 if let Some(b) = wrecking.filter(|_| self.units[i].attacks(target)) {
                     self.units[i].resume_after_fight(Target::Building(b));
                 }
+                if self.units[i].attacks(target) {
+                    self.patrol_joins(i, target);
+                }
             }
+        }
+    }
+
+    /// Those on the same patrol as `i`, who sets off at `target`, go for it too if free to look for one themselves: a
+    /// patrol fights together (units.md "Patrol orders" [ours]). Guards round a cell stay each to its own look.
+    fn patrol_joins(&mut self, i: usize, target: Target) {
+        let u = &self.units[i];
+        let Some(point) = u.queued_patrol().front().filter(|&p| {
+            self.patrol_points
+                .get(p)
+                .is_some_and(|p| !matches!(p.action, crate::patrol::PatrolAction::Ring { .. }))
+        }) else {
+            return;
+        };
+        let mates: Vec<usize> = (0..self.units.len())
+            .filter(|&k| {
+                let m = &self.units[k];
+                k != i
+                    && m.owner == u.owner
+                    && m.is_alive()
+                    && m.in_the_open()
+                    && m.queued_patrol().iter().any(|p| p == point)
+                    && matches!(m.action, Action::Idle | Action::Walking { .. })
+                    && (looks_for_melee(m.kind) || m.kind.stats().throws)
+            })
+            .collect();
+        for k in mates {
+            self.go_attack(k, target);
         }
     }
 
@@ -358,6 +389,38 @@ mod tests {
             Action::Attacking { target, .. } => Some(target),
             _ => None,
         }
+    }
+
+    #[test]
+    fn a_patrol_goes_for_an_enemy_one_of_them_sees_others_do_not() {
+        use crate::command::Command;
+        let (mut map, brave, enemy) = watch(-3);
+        let at = map.unit(brave).map(|u| (u.x, u.z)).unwrap();
+        let far = (at.0.wrapping_sub(10 * 512), at.1);
+        map.units.retain(|u| u.id != brave);
+        let spotter = map.spawn(TribeId::Blue, UnitKind::Warrior, at).id;
+        let mate = map.spawn(TribeId::Blue, UnitKind::Warrior, far).id;
+        let other = map.spawn(TribeId::Blue, UnitKind::Warrior, far).id;
+        for at in [far, (far.0, far.1.wrapping_add(4 * 512))] {
+            let (player, units) = (TribeId::Blue, vec![spotter, mate]);
+            map.apply(&if at == far {
+                Command::SetPatrol { player, units, at }
+            } else {
+                Command::AddPatrolPoint { player, units, at }
+            });
+        }
+        let joins = (0..60).any(|_| {
+            map.tick();
+            attacking(&map, mate) == Some(Target::Unit(enemy))
+        });
+        let (s, m) = (map.unit(spotter).unwrap(), map.unit(mate).unwrap());
+        assert!(joins, "{:?} {:?}", s.action, m.action);
+        assert!(
+            !matches!(s.action, Action::Walking { .. }),
+            "{:?}",
+            s.action
+        );
+        assert_eq!(attacking(&map, other), None, "not of the patrol");
     }
 
     #[test]

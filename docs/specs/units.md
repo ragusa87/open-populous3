@@ -300,17 +300,12 @@ debug overlay (`F4`) draws a patrolling unit's route and points.
   only drops that unit's own reference; the rest of the group keeps patrolling via the same
   still-alive record, unaffected, and the record itself only goes away once every unit ever pointed
   at it has moved on.
-- **[ours, not done] "While patrolling, the whole group engages an enemy together" was the intended
-  design** (rather than reproducing the original's own, only partially traced incidental mechanism: a
-  multi-unit move-type patrol forms up as an ordinary Formation while walking, and Formations in the
-  original separately get a periodic "is there a nearby enemy" scan as a side effect of just existing
-  — not of patrolling specifically — whose outcome once it finds something was never confirmed; we
-  don't reproduce that chain). **Not implemented**: today, each patrolling unit only has the ordinary
-  auto-attack scan (`spotting::spot_enemies`), which acts on that unit alone — spotting an enemy pulls
-  only the spotter in (and, while it fights, only it stops cycling; [tick backlog](../todo/tick.md)), not its
-  co-patrollers sharing the same point, who keep going. Worth revisiting once a patrol-point-aware hook
-  into `spot_enemies`/`first_seen` is written (pull in every unit whose `queued_patrol().front()` equals
-  the spotter's).
+- **A patrol fights together** [ours] (`GameMap::patrol_joins`): when the ordinary look (`spotting::spot_enemies`) sends
+  one of them at an enemy, every other fighter sharing the point it goes to, still walking or waiting, goes for the same
+  one, however far behind; each goes back to its round after its fight. Not for guards round a cell (a guard post's
+  points), who each keep to their own look as in the original. The original's own way is only partly traced: a patrol
+  walks as an ordinary Formation, and those get a periodic "is there a nearby enemy" scan, whose outcome was never
+  confirmed; not reproduced.
 
 ## Guard the shaman (done: `game_core::guard`, `GameMap::go_guard`/`tend_guards`)
 `G` (rev/ui.md "Guard the shaman", fully traced): with followers selected, each non-shaman one escorts

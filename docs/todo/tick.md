@@ -9,9 +9,6 @@ that does it; add what you leave undone.
 - [ ] Order model: ours is one FIFO `Unit::queue`; the original has one primary slot (autonomous behaviour only,
   outranking without erasing) and 8 secondary slots ([units.md "Order slots"](../specs/units.md#order-slots-in-the-original)).
   Left: whether a model closer to that is needed at all (solo play lines up already).
-- [ ] Patrol: the whole patrol group engaging an enemy together once one member spots it (`[ours]` design, not
-  done: needs a patrol-point-aware hook in `spotting::spot_enemies`/`first_seen`, [units.md "Patrol
-  orders"](../specs/units.md#patrol-orders-done-game_corepatrol-game_corehidden_point)).
 - [ ] Patrol points (rev/orders.md "Formations, guard posts and sidestepping"): the original's 8-slot queue
   is only for queued building plans (braves) and guard posts (kind 11 ring at a cell, never a building,
   scan 6 x 6);
