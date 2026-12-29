@@ -2,8 +2,8 @@
 //! people"): low health sparkles (`Health::is_low`), shield rings, bloodlust bubbles and the hypnosis halo
 //! (`Unit::statuses`), and the arrow over the player's selected people. Each view of a unit holds one slot per
 //! marker (`SLOTS`), posed every frame at the drawn sim tick and raised a multiple of its body frame's height.
-//! With the original files: their sprites, the arrow instead of the health bar, the low-health sparkles. Without:
-//! generated stand-ins for shield, bloodlust and hypnosis only (selection keeps its health bar).
+//! With the original files: their sprites, the arrow instead of the health bar. Without: generated stand-ins, but for
+//! the arrow (selection keeps its health bar).
 
 use super::art::{Frame, alpha_picture_frame, picture_frame};
 use super::selection::Selection;
@@ -98,7 +98,7 @@ pub fn shown(
 ) -> bool {
     u.is_alive()
         && match m {
-            Marker::LowHealth => original && u.health.is_low(),
+            Marker::LowHealth => u.health.is_low(),
             Marker::Bloodlust => u.statuses.bloodlust.shown(now, u.id.raw()),
             Marker::Hypnotised => u.statuses.hypnotized.is_on(),
             Marker::Selected => original && selected && u.owner == player,
@@ -130,7 +130,7 @@ pub fn pose(m: Marker, n: u32, phase: u32) -> (usize, f32) {
 /// The frames of every marker, uploaded once.
 #[derive(Resource)]
 pub struct MarkerArt {
-    /// The original's sprites: the arrow and the low-health sparkles are drawn, the health bar is not.
+    /// The original's sprites: the arrow is drawn, the health bar is not.
     pub original: bool,
     low_health: Vec<FrameAsset>,
     bloodlust: Vec<FrameAsset>,
@@ -251,6 +251,37 @@ pub fn generated_shield() -> Vec<Frame> {
         .collect()
 }
 
+/// Stand-in low health: three stars about the head, each twinkling in its turn over 10 frames.
+pub fn generated_low_health() -> Vec<Frame> {
+    (0..10)
+        .map(|n| {
+            let mut f = blank(30, 25);
+            for (k, at) in [(7.5, 15.5), (15.5, 7.5), (22.5, 16.5)]
+                .into_iter()
+                .enumerate()
+            {
+                let turn = ((n + k * 10 / 3) % 10) as f32 / 10.0;
+                star(&mut f, at, 5.0 * (turn * TAU / 2.0).sin(), [225, 236, 255]);
+            }
+            f
+        })
+        .collect()
+}
+
+/// A star of 4 rays, `r` pixels long, its middle nearly white.
+fn star(f: &mut Frame, (x, y): (f32, f32), r: f32, colour: [u8; 3]) {
+    let [red, green, blue] = colour;
+    for k in 0..=r as usize {
+        let (d, a) = (k as f32, (255.0 * (1.0 - k as f32 / (r + 1.0))) as u8);
+        for at in [(x + d, y), (x - d, y), (x, y + d), (x, y - d)] {
+            dot(f, at, 1.2, [red, green, blue, a]);
+        }
+    }
+    if r >= 1.0 {
+        dot(f, (x, y), 1.0 + r / 4.0, [255, 250, 230, 255]);
+    }
+}
+
 /// Stand-in bloodlust: three red bubbles rising and fading over 10 frames.
 pub fn generated_bloodlust() -> Vec<Frame> {
     (0..10)
@@ -306,7 +337,7 @@ fn load_art(
     let is_original = original.is_some();
     let [low, blood, hypno, arrow, shield] = original.unwrap_or_else(|| {
         [
-            Vec::new(),
+            generated_low_health(),
             generated_bloodlust(),
             generated_hypnosis(),
             Vec::new(),
@@ -508,17 +539,6 @@ mod tests {
             ),
             "a quarter left"
         );
-        assert!(
-            !shown(
-                Marker::LowHealth,
-                &u,
-                TribeId::Blue,
-                false,
-                false,
-                Tick::ZERO
-            ),
-            "only with the original's art"
-        );
         u.action = game_core::unit::Action::Dead {
             left: game_core::time::Countdown::new(game_core::time::Ticks::new(3)),
         };
@@ -642,6 +662,7 @@ mod tests {
         check(generated_shield(), 15, (32, 16));
         check(generated_bloodlust(), 10, (30, 25));
         check(generated_hypnosis(), 11, (27, 19));
+        check(generated_low_health(), 10, (30, 25));
         let shield = generated_shield();
         let alpha = |f: &Frame| f.rgba.chunks(4).map(|p| p[3] as u32).sum::<u32>();
         assert!(

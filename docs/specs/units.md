@@ -627,10 +627,10 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
 - Markers over people (`units/markers.rs`, rev/spell-art.md "Status markers over people"), read from the unit's
   own state, nothing stored for them: shield rings (`statuses.shielded`, three rings one step apart rising and
   falling along the body, each person at its own phase from its id, tinted in the tribe's colour), bloodlust bubbles
-  (`statuses.bloodlust`), the hypnosis halo (`statuses.hypnotized`); with the original files also the low-health
-  sparkles (`Health::is_low`: a quarter of the maximum or less) and the yellow arrow over the player's selected
-  people, which then replaces the health bar (no bar at all). Without them: generated rings, bubbles and halo, the
-  health bar as above, no arrow, no low-health marker. Frames step once per sim tick (the original's counter may
+  (`statuses.bloodlust`), the hypnosis halo (`statuses.hypnotized`), the low-health
+  sparkles (`Health::is_low`: a quarter of the maximum or less); with the original files also the yellow arrow over the player's selected
+  people, which then replaces the health bar (no bar at all). Without them: generated rings, bubbles, halo and stars, the
+  health bar as above, no arrow. Frames step once per sim tick (the original's counter may
   be per rendered frame, unverified), raised 1.11 (sparkles, bubbles), 1.25 (halo), 1.0 (arrow) or 1/8 to 1 (rings)
   times the body frame's height. Shield and bloodlust run out (`status::Timed`: 180 steps of 8
   turns, about 120 s, a step on the turns where `STEP` fires at the unit's id, `Statuses::tick` in `GameMap::tick`
