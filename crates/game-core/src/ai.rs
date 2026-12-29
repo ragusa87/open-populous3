@@ -151,7 +151,7 @@ pub(crate) mod state {
 pub(crate) struct NativeAi {
     pub owner: TribeId,
     #[serde(with = "serde_big_array::BigArray")]
-    attrs: [i32; ATTR_COUNT],
+    pub(crate) attrs: [i32; ATTR_COUNT],
     states: u32,
     /// `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER`: where this tribe's base is, read-only state from the
     /// script's own setup, not something `GameMap::ai_base` ever needs to search for once it's there.
@@ -228,6 +228,9 @@ pub(crate) struct NativeAi {
     /// `SET_ATTACK_VARIABLE`: the script variable an `ATTACK` started now reports into, copied from its script.
     #[serde(default)]
     pub(crate) attack_var: u8,
+    /// `PRAY_AT_HEAD` errands under way (`ai_pray`).
+    #[serde(default)]
+    pub(crate) prayers: Vec<crate::ai_pray::PrayErrand>,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -288,6 +291,7 @@ impl NativeAi {
             site_search: None,
             building_direction: 0,
             attack_var: 0,
+            prayers: Vec::new(),
         }
     }
 
@@ -331,7 +335,7 @@ fn default_attrs() -> [i32; ATTR_COUNT] {
 }
 
 /// A follower the AI may give a new errand to: alive, not working, not aboard, not on a patrol, not fighting or guarding.
-fn free_follower(u: &crate::unit::Unit) -> bool {
+pub(crate) fn free_follower(u: &crate::unit::Unit) -> bool {
     u.is_alive()
         && u.is_free()
         && u.post().is_none()

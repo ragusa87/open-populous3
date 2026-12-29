@@ -43,7 +43,9 @@ use pop3_ai_script::ast::{self, Call, Script};
 use pop3_ai_script::field::InternalVar;
 use pop3_ai_script::interp::{Env, Interpreter, ResolvedFlyby};
 use pop3_ai_script::raw::RawScript;
-use pop3_ai_script::token::{Arg, AttackType, OneShotType, TargetType, Team, VehicleType};
+use pop3_ai_script::token::{
+    Arg, AttackType, GuardType, OneShotType, TargetType, Team, VehicleType,
+};
 use pop3_format::header::TRIBES;
 use std::path::Path;
 
@@ -774,7 +776,8 @@ impl Env for ScriptEnv<'_> {
                     [m1, m2, b, w, f, p] => Some(GuardGroup::new(m1, m2, [b, w, f, p])),
                     _ => None,
                 };
-                if let Some(group) = group
+                let ghosts = call.args.contains(&Arg::GuardType(GuardType::WithGhosts));
+                if let Some(group) = group.map(|g| GuardGroup { ghosts, ..g })
                     && let Some(g) = self.map.ai_guards_mut(self.owner)
                 {
                     g.guard(group);
@@ -2901,6 +2904,78 @@ mod tests {
     }
 
     #[test]
+    fn activating_a_guard_entry_again_only_replaces_its_losses() {
+        let (mut map, ids) = guard_map();
+        let guarding = |map: &GameMap| {
+            ids.iter()
+                .filter(|&&id| map.unit(id).is_some_and(|u| !u.queued_patrol().is_empty()))
+                .count()
+        };
+        let again = |map: &mut GameMap| {
+            run_calls(map, vec![("MARKER_ENTRIES", vec![0, 0, -1, -1])]);
+            map.run(crate::time::Ticks::new(20));
+        };
+        run_calls(
+            &mut map,
+            vec![("SET_MARKER_ENTRY", vec![0, 5, 6, 2, 1, 0, 0])],
+        );
+        again(&mut map);
+        assert_eq!(guarding(&map), 3, "named twice, sent once");
+        again(&mut map);
+        assert_eq!(guarding(&map), 3, "whole: nothing to do");
+        let lost = *ids
+            .iter()
+            .find(|&&id| {
+                let u = map.unit(id).unwrap();
+                u.kind == UnitKind::Warrior && !u.queued_patrol().is_empty()
+            })
+            .unwrap();
+        map.units.retain(|u| u.id != lost);
+        again(&mut map);
+        assert_eq!(guarding(&map), 3, "one more for the one lost");
+        for u in &mut map.units {
+            u.set_post(Some((0, 0)));
+        }
+        run_calls(
+            &mut map,
+            vec![
+                ("SET_MARKER_ENTRY", vec![1, 7, -1, 1, 0, 0, 0]),
+                ("MARKER_ENTRIES", vec![1, -1, -1, -1]),
+            ],
+        );
+        map.run(crate::time::Ticks::new(1));
+        for u in &mut map.units {
+            u.set_post(None);
+        }
+        map.run(crate::time::Ticks::new(20));
+        assert_eq!(guarding(&map), 3, "nobody free: skipped, not kept waiting");
+    }
+
+    #[test]
+    fn guard_with_ghosts_takes_ghosts_of_any_kind_and_no_one_else() {
+        let (mut map, ids) = guard_map();
+        for &id in &ids[2..4] {
+            map.unit_mut(id).unwrap().statuses.ghost = true;
+        }
+        let i = map.ai_index(TribeId::Red).unwrap();
+        map.ai[i].guards.guard(GuardGroup {
+            ghosts: true,
+            ..GuardGroup::new(5, -1, [3, 0, 0, 0])
+        });
+        map.run(crate::time::Ticks::new(1));
+        let guarding: Vec<_> = ids
+            .iter()
+            .copied()
+            .filter(|&id| !map.unit(id).unwrap().queued_patrol().is_empty())
+            .collect();
+        assert_eq!(
+            guarding,
+            ids[2..4],
+            "a brave's and a warrior's, only two of them"
+        );
+    }
+
+    #[test]
     fn only_stand_at_markers_moves_the_next_activation_there_without_guarding() {
         let (mut map, ids) = guard_map();
         run_calls(
@@ -3026,23 +3101,24 @@ mod tests {
     }
 
     #[test]
-    fn guard_between_markers_holds_the_first_and_waits_for_people() {
+    fn guard_between_markers_holds_the_first_and_does_not_wait_for_people() {
         let (mut map, ids) = guard_map();
-        run_calls(
-            &mut map,
-            vec![("GUARD_BETWEEN_MARKERS", vec![6, 5, 0, 0, 0, 2])],
-        );
+        let guard = ("GUARD_BETWEEN_MARKERS", vec![6, 5, 0, 0, 0, 2]);
+        run_calls(&mut map, vec![guard.clone()]);
         map.run(crate::time::Ticks::new(50));
-        assert!(
-            ids.iter()
-                .all(|&id| map.unit(id).unwrap().queued_patrol().is_empty()),
-            "no preacher yet"
-        );
         let p = map
             .spawn(TribeId::Red, UnitKind::Preacher, (12 * 512, 12 * 512))
             .id;
+        map.run(crate::time::Ticks::new(50));
+        assert!(
+            ids.iter()
+                .chain([&p])
+                .all(|&id| map.unit(id).unwrap().queued_patrol().is_empty()),
+            "no preacher when it was asked: dropped"
+        );
+        run_calls(&mut map, vec![guard]);
         map.run(crate::time::Ticks::new(400));
-        assert!(near(&map, p, (10, 24)), "at the first marker");
+        assert!(near(&map, p, (10, 24)), "at the first marker, alone");
     }
 
     #[test]

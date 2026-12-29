@@ -17,14 +17,6 @@ live: when red trains, and what the bridge really triggers".
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
-- [ ] Marker guards topped up, not doubled (rev/ai.md "PopScript's marker/guard commands, confirmed as task 24"): take the
-  tribe's people already on guard at the entry's markers off its counts (braves, warriors, firewarriors, preachers in
-  that order), skip a whole group, and skip one with nobody free instead of keeping it at the head of the queue
-  (`GameMap::ai_send_guards`). Those who only stand (`ONLY_STAND_AT_MARKERS`) do not count as on guard.
-- [ ] `PRAY_AT_HEAD n` as a total (rev/ai.md "PRAY_AT_HEAD (task 26)"): count those already praying, pick by the `AWAY_*`
-  shares then anyone, the shaman only when `AWAY_SHAMAN` is set; ours sends `n` more each time (`GameMap::ai_pray_at_head`).
-- [ ] `GUARD_WITH_GHOSTS` (same section as the guards): recruits the tribe's ghosts of any kind; ours ignores the token. No shipped
-  script uses it.
 - [ ] `SPELL_ATTACK` leftovers (ai-scripts.md "SPELL_ATTACK", rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): the
   short waits (3, then 5) and person state 14 before she sets off, the camera/selection notice at the marker.
 - [ ] Human check of level 10 with an install (`SPELL_ATTACK`): the computer erodes the player's start island with

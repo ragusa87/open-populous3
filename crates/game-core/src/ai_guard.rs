@@ -3,13 +3,14 @@
 //! `SET_MARKER_ENTRY` fills one of 4 slots, `MARKER_ENTRIES` queues their groups, `GUARD_AT_MARKER` and
 //! `GUARD_BETWEEN_MARKERS` queue one directly, and the groups are gathered and sent one after another. A sent
 //! group holds its first marker: a guard ring never reports done, so the second is reached only once the first
-//! marker's cell can no longer be guarded. Losses are not replaced. `CLEAR_GUARDING_FROM` gives whoever guards a slot's markers a move to
+//! marker's cell can no longer be guarded. Losses are not replaced by themselves: a group activated again is topped up to
+//! its counts. `CLEAR_GUARDING_FROM` gives whoever guards a slot's markers a move to
 //! where it stands, which drops the guard, a standing one's claim too [guess: what ends it is not traced]. Reaches the simulation only through commands, like the rest of `ai.rs`.
 
 use crate::command::Command;
 use crate::map::GameMap;
 use crate::tribes::TribeId;
-use crate::unit::{Action, Order, UnitId, UnitKind};
+use crate::unit::{Action, Order, Unit, UnitId, UnitKind};
 use std::collections::VecDeque;
 
 /// `SET_MARKER_ENTRY`'s slots [exe].
@@ -32,6 +33,20 @@ pub struct GuardGroup {
     pub m2: Option<i32>,
     pub troops: [u8; 4],
     pub stand: bool,
+    /// `GUARD_WITH_GHOSTS`: the tribe's ghosts of any kind, up to the sum of the counts.
+    #[serde(default)]
+    pub ghosts: bool,
+}
+
+/// `troops` less the `present` ones on guard already, whatever their kinds: braves first, then in `TROOP_KINDS`' order
+/// [exe].
+fn topped_up(mut troops: [u8; 4], mut present: usize) -> [u8; 4] {
+    for n in &mut troops {
+        let off = present.min(*n as usize);
+        *n -= off as u8;
+        present -= off;
+    }
+    troops
 }
 
 impl GuardGroup {
@@ -42,6 +57,7 @@ impl GuardGroup {
             m2: (m2 >= 0).then_some(m2),
             troops: troops.map(|n| n.clamp(0, MAX_TROOPS) as u8),
             stand: false,
+            ghosts: false,
         }
     }
 }
@@ -109,17 +125,26 @@ impl Guards {
     }
 }
 
+/// Free for a guard's errand.
+fn can_guard(u: &Unit) -> bool {
+    u.is_alive()
+        && u.is_free()
+        && u.work.is_none()
+        && u.aboard.is_none()
+        && u.queued_patrol().is_empty()
+        && !matches!(u.action, Action::Attacking { .. })
+}
+
 impl GameMap {
-    /// Each tick, each computer tribe sends its next waiting group, if it has anyone free for it.
+    /// Each tick, each computer tribe sends its next waiting group.
     pub(crate) fn tend_ai_guards(&mut self) {
         for i in 0..self.ai.len() {
             let owner = self.ai[i].owner;
             let Some(group) = self.ai[i].guards.next() else {
                 continue;
             };
-            if self.ai_send_guards(owner, group) {
-                self.ai[i].guards.sent();
-            }
+            self.ai[i].guards.sent();
+            self.ai_send_guards(owner, group);
         }
     }
 
@@ -130,18 +155,42 @@ impl GameMap {
             .map(|a| &mut a.guards)
     }
 
-    /// The group's troops, the free ones of each kind nearest its first marker, sent there: into the tribe's
+    /// The cells of `markers` that are on the map.
+    fn marker_cells(&self, markers: impl IntoIterator<Item = i32>) -> Vec<(i32, i32)> {
+        markers
+            .into_iter()
+            .filter_map(|m| self.marker_cell(m))
+            .map(|(x, z)| (x as i32, z as i32))
+            .collect()
+    }
+
+    /// `u` is on guard round one of `cells`: it has the ring there for its order. One that only stands is not.
+    fn guards_ring_at(&self, u: &Unit, cells: &[(i32, i32)]) -> bool {
+        u.queued_patrol()
+            .front()
+            .and_then(|p| self.patrol_ring(p))
+            .is_some_and(|cell| cells.contains(&cell))
+    }
+
+    /// What the group still lacks (those on guard at its markers count), the free ones of each kind nearest its first marker, sent there: into the tribe's
     /// building on that cell or onto it when it only stands, claimed for good (`Unit::post`), else to guard it (its ring, `campfire::GuardRing`, then the second marker's
-    /// should the first be lost). Whether it is done with: sent, or its marker missing; with nobody free it
-    /// waits [guess: the gathering's wait is not traced].
-    fn ai_send_guards(&mut self, owner: TribeId, group: GuardGroup) -> bool {
+    /// should the first be lost). With nobody free the group is dropped, not kept waiting [exe].
+    fn ai_send_guards(&mut self, owner: TribeId, group: GuardGroup) {
         let Some(at) = self.marker_pos(group.m1) else {
-            return true;
+            return;
         };
-        let recruits = self.guard_recruits(owner, group.troops, at);
-        if recruits.is_empty() {
-            return false;
-        }
+        let cells = self.marker_cells(std::iter::once(group.m1).chain(group.m2));
+        let present = self
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && u.is_alive() && self.guards_ring_at(u, &cells))
+            .count();
+        let missing = topped_up(group.troops, present);
+        let recruits = if group.ghosts {
+            self.guard_ghosts(owner, missing.iter().map(|&n| n as usize).sum())
+        } else {
+            self.guard_recruits(owner, missing, at)
+        };
         if group.stand {
             let post = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
             let order = self
@@ -162,14 +211,18 @@ impl GameMap {
                 }
             }
         } else {
-            let cells: Vec<(i32, i32)> = std::iter::once(group.m1)
-                .chain(group.m2)
-                .filter_map(|m| self.marker_cell(m))
-                .map(|(x, z)| (x as i32, z as i32))
-                .collect();
             self.guard_cells(owner, &recruits, cells);
         }
-        true
+    }
+
+    /// `owner`'s first `n` free ghosts, of any kind, in the units' order [exe].
+    fn guard_ghosts(&self, owner: TribeId, n: usize) -> Vec<UnitId> {
+        self.units
+            .iter()
+            .filter(|u| u.owner == owner && u.statuses.ghost && can_guard(u))
+            .map(|u| u.id)
+            .take(n)
+            .collect()
     }
 
     /// Up to `troops` of each kind of `owner`'s free people, by the computer's worker pick round `at` (`ai_pick`).
@@ -178,14 +231,7 @@ impl GameMap {
         for (kind, n) in TROOP_KINDS.into_iter().zip(troops) {
             recruits.extend(
                 self.ai_pick(at, n as usize, crate::ai_pick::Skip::default(), |u| {
-                    u.owner == owner
-                        && u.kind == kind
-                        && !u.statuses.ghost
-                        && u.is_free()
-                        && u.work.is_none()
-                        && u.aboard.is_none()
-                        && u.queued_patrol().is_empty()
-                        && !matches!(u.action, Action::Attacking { .. })
+                    u.owner == owner && u.kind == kind && !u.statuses.ghost && can_guard(u)
                 }),
             );
         }
@@ -233,6 +279,13 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn those_on_guard_come_off_the_counts_braves_first() {
+        assert_eq!(topped_up([2, 1, 3, 1], 0), [2, 1, 3, 1]);
+        assert_eq!(topped_up([2, 1, 3, 1], 4), [0, 0, 2, 1]);
+        assert_eq!(topped_up([2, 1, 3, 1], 9), [0; 4]);
+    }
 
     #[test]
     fn entries_are_defined_then_queued_in_order_the_stand_flag_once() {

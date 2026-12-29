@@ -35,8 +35,8 @@ built against incomplete systems means rework. Tribes and level triggers are its
 
 - [Tribes](docs/todo/tribes.md): the tribe colour into the engine.
 - [Level triggers](docs/todo/triggers.md): level 5's effect 91 leftovers; the landscape-shaping flag and type 3's delay are `[spec]`.
-- [Computer players](docs/todo/ai.md): training leftovers, the
-  idle stand at the drum tower, unread script states and commands, the rest of `constant.dat`.
+- [Computer players](docs/todo/ai.md): training leftovers, a few script commands,
+  the rest of `constant.dat`.
 
 ## Priority 3 — remaining fidelity and content
 Level and world correctness that is mostly stable already rather than blocking anything above.
