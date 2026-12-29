@@ -7,7 +7,7 @@
 //! Stopped sounds fade out. Bevy's `AudioPlugin` (the device) is left out by `--mute=on` and in headless runs:
 //! requests are then still resolved, and logged by `--debug-audio`, but nothing is spawned.
 
-use crate::audio_drums::{DrumState, Intensity};
+use crate::audio_drums::{DrumLine, DrumLoops, DrumState, Intensity};
 use crate::audio_mix::{Channel, Mixer};
 use crate::audio_source::{Gains, PannedSound};
 use crate::audio_space::{Listener, OutOfReach, Placement, equal_power, place};
@@ -923,8 +923,11 @@ pub struct CurrentMusic(pub Option<MusicTrack>);
 struct Drums {
     /// The bank chosen when the music started; None: no drums.
     bank: Option<usize>,
-    state: DrumState,
     intensity: Intensity,
+    /// The drums playing.
+    line: Option<Arc<DrumLine>>,
+    /// Loops of `line` logged so far.
+    told: u32,
     /// Why the last loop could not play, logged once.
     skipped: Option<Skip>,
 }
@@ -1039,7 +1042,8 @@ impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
         if app.is_plugin_added::<bevy::audio::AudioPlugin>() {
             app.insert_resource(AudioOut)
-                .add_audio_source::<PannedSound>();
+                .add_audio_source::<PannedSound>()
+                .add_audio_source::<DrumLoops>();
         }
         app.insert_resource(AudioDebug(self.debug))
             .insert_resource(DeviceMuted(self.device_muted))
@@ -1083,6 +1087,7 @@ struct Output<'w, 's> {
     commands: Commands<'w, 's>,
     device: Option<Res<'w, AudioOut>>,
     assets: Option<ResMut<'w, Assets<PannedSound>>>,
+    drums: Option<ResMut<'w, Assets<DrumLoops>>>,
     debug: Res<'w, AudioDebug>,
 }
 
@@ -1460,7 +1465,7 @@ fn play_music(
     }
 }
 
-/// Chains the drum loops: when one ends, the next from the fight intensity.
+/// Starts the drums when a fight does; they chain their loops themselves from the fight intensity, until it is calm.
 fn run_drums(
     mut out: Output,
     mut intensities: MessageReader<SetIntensity>,
@@ -1473,27 +1478,54 @@ fn run_drums(
         drums.intensity = *i;
     }
     let Some(bank) = drums.bank else { return };
+    let intensity = drums.intensity;
     if voices.iter().any(|(_, v)| v.role == Role::Drum) {
+        // None: only the previous track's drums, fading out.
+        if let Some(line) = drums.line.clone() {
+            line.set(intensity);
+            let (count, entry) = line.started();
+            if count != drums.told {
+                drums.told = count;
+                out.log(|| format!("audio music drums bank={bank} entry={entry} next"));
+            }
+        }
         return;
     }
     let loops = library.drums.get(bank).map_or(&[][..], |b| b.as_slice());
-    let intensity = drums.intensity;
-    let Some(entry) = drums.state.next(intensity, loops.len()) else {
+    let mut state = DrumState::default();
+    let Some(first) = state.next(intensity, loops.len()) else {
         return;
     };
-    let result = resolve_music(loops.get(entry).ok_or(Skip::NoClip), &mixer, out.on());
+    let result = resolve_music(loops.get(first).ok_or(Skip::NoClip), &mixer, out.on());
     let skipped = result.as_ref().err().copied();
     if skipped.is_none() || skipped != drums.skipped {
         out.log(|| {
             describe_music(
-                &format!("drums bank={bank} entry={entry} ({intensity:?})"),
+                &format!("drums bank={bank} entry={first} ({intensity:?})"),
                 &result,
             )
         });
     }
     drums.skipped = skipped;
-    if let Ok(played) = result {
-        out.spawn(&played, Voice::new(Role::Drum), PlaybackSettings::DESPAWN);
+    if let (Ok(played), Some(assets)) = (result, out.drums.as_mut()) {
+        let voice = Voice::new(Role::Drum);
+        voice.gains.set(played.gains.0, played.gains.1);
+        let line = DrumLine::new(intensity);
+        let sound = assets.add(DrumLoops {
+            loops: loops.iter().map(|c| c.source.clone()).collect(),
+            first,
+            state,
+            line: line.clone(),
+            gains: voice.gains.clone(),
+        });
+        drums.line = Some(line);
+        drums.told = 0;
+        out.commands.spawn((
+            AudioPlayer(sound),
+            PlaybackSettings::DESPAWN,
+            voice,
+            Unsunk::default(),
+        ));
     }
 }
 
@@ -2012,7 +2044,9 @@ mod tests {
                 our_dir: "/nonexistent-pop3-sounds".into(),
             });
         if device {
-            app.insert_resource(AudioOut).init_asset::<PannedSound>();
+            app.insert_resource(AudioOut)
+                .init_asset::<PannedSound>()
+                .init_asset::<DrumLoops>();
         }
         app.insert_resource(lib).insert_resource(full_mixer());
         app
@@ -2271,17 +2305,25 @@ mod tests {
             .unwrap();
         assert!(
             matches!(drum.2.mode, PlaybackMode::Despawn),
-            "each drum loop ends, the next is chosen"
+            "the drums end when it is calm"
         );
-        send(&mut app, SetIntensity(Intensity::Melee));
+        send(&mut app, SetIntensity(Intensity::Calm));
+        app.update();
+        assert_eq!(
+            roles(&mut app),
+            vec!["Drum", "Track"],
+            "to the end of the loop playing"
+        );
         app.world_mut().despawn(drum.0);
         app.update();
-        assert_eq!(app.world().resource::<Drums>().state, {
-            let mut s = DrumState::default();
-            s.next(Intensity::Attacking, 4);
-            s.next(Intensity::Melee, 4);
-            s
-        });
+        assert_eq!(roles(&mut app), vec!["Track"], "then no more");
+        send(&mut app, SetIntensity(Intensity::Melee));
+        app.update();
+        assert_eq!(
+            roles(&mut app),
+            vec!["Drum", "Track"],
+            "until the next fight"
+        );
         send(&mut app, PlayMusic(None));
         app.update();
         assert!(voices(&mut app).is_empty());

@@ -1,6 +1,9 @@
 role	id	what	kind	reuse	needed
 music-menu		behind the menus: calm, some minutes long	loop		yes
 music-game		during a game, one of its variants picked at random: calm, drums play over it	loop		yes
+drums-attack		few of the player's people fight: drums, one loop a bank, the same beat and length in a bank's three	loop		yes
+drums-melee		many of them fight: the same drums, fuller	loop		yes
+drums-melee-extra		every fourth loop of those: a break	loop		yes
 chop	0x01	an axe biting into a tree or into the wood of a building	once		yes
 stomp	0x02	a person jumping on earth to flatten it: a dull thud	once		yes
 eat	0x03	a person munching a fruit	once		yes

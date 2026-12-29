@@ -5,11 +5,10 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Assets
-- [ ] Human check: listen to the effects made by code (sound.md "Sounds made by code"; `just make-sounds --preview`, then in
+- [ ] Human check: listen to the effects made by code and the drums (sound.md "Sounds made by code"; `just make-sounds --preview`, then in
   play with `--no-original`), change or replace by recordings those that do not convince.
 - [ ] Our own sounds for `--no-original` still missing: the human voices (deaths, screams, battle cries, sermon, mutter, "huh?")
   and the music; `just sprites` lists them in `target/audio.html` (sound.md "Adding a sound").
-- [ ] The drums without an install: none can be added yet (`audio_ours.rs` reads no drum bank).
 
 ## Moments not wired
 Sounds we have, at moments the original also plays them (sound.md "Sound id table"), found by reading its "Use" column
@@ -37,8 +36,7 @@ All from rev/sound.md "When a few sounds play":
   `MELEE_ARMY`); replace by the original's attacking/in-a-melee flag, or keep and tune once heard in play.
 
 ## Playback
-- [ ] The clips' own loop points (`fire`, `warloop`...), reverb (EAX "Plain" outdoors), drum loops chained without a
-  frame's gap (sample-exact).
+- [ ] The clips' own loop points (`fire`, `warloop`...), reverb (EAX "Plain" outdoors).
 - [ ] Low bank `ambhell2*` (entries 418-423 of `soundd2low.SDT`): decoded they come out ~1.41x longer than the
   `Soundd2` entries and do not match them (sound.md "Low bank codec: EA MicroTalk"). Different recordings, or a
   header rate not the encoded one? Decode at other rates, compare by ear. Only if the low bank is ever supported.

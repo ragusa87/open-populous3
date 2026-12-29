@@ -6,6 +6,7 @@ use crate::audio_ids;
 use crate::audio_load::{cue_info, cues};
 use bevy::audio::AudioSource;
 use bevy::log::{info, warn};
+use bevy::prelude::default;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
@@ -16,11 +17,13 @@ const MUSIC: [(&str, MusicTrack); 2] = [
     ("music-menu", MusicTrack::Menu),
     ("music-game", MusicTrack::Game),
 ];
+/// Variant `n` of each is a loop of drum bank `n`; a bank has the first two at least.
+const DRUMS: [&str; 3] = ["drums-attack", "drums-melee", "drums-melee-extra"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Role<'a> {
     pub name: &'a str,
-    /// The sound id; None for the music tracks.
+    /// The sound id; None for the music tracks and the drums.
     pub id: Option<u8>,
     /// Another role whose files serve when it has none of its own.
     pub reuse: Option<&'a str>,
@@ -73,12 +76,30 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<SoundClip>> {
     found
 }
 
-/// The library of our own sounds in `dir`, each with its id's settings. No drums: calm plays none already, and a
-/// missing bank stays silent.
+/// The drum banks, by entry as the original's (`SoundLibrary::drums`). No calm loop: calm plays none (ours), the
+/// attack's stands in its place.
+fn drum_banks(files: &BTreeMap<String, Vec<SoundClip>>) -> Vec<Vec<SoundClip>> {
+    let clips = |role: &str| files.get(role).map_or(&[][..], |c| c.as_slice());
+    let of_bank = |role, n| clips(role).iter().find(|c| c.variant == n).cloned();
+    clips(DRUMS[0])
+        .iter()
+        .filter_map(|attack| {
+            let melee = of_bank(DRUMS[1], attack.variant)?;
+            let mut bank = vec![attack.clone(), attack.clone(), melee];
+            bank.extend(of_bank(DRUMS[2], attack.variant));
+            Some(bank)
+        })
+        .collect()
+}
+
+/// The library of our own sounds in `dir`, each with its id's settings.
 pub fn load(dir: &Path, table: &str) -> SoundLibrary {
     let files = files(dir);
     let mut by_id: HashMap<u8, &Vec<SoundClip>> = HashMap::new();
-    let mut library = SoundLibrary::default();
+    let mut library = SoundLibrary {
+        drums: drum_banks(&files),
+        ..default()
+    };
     for role in roles(table) {
         let own = files.get(role.name);
         let Some(clips) = own.or_else(|| files.get(role.reuse?)) else {
@@ -107,8 +128,9 @@ pub fn load(dir: &Path, table: &str) -> SoundLibrary {
         }
     }
     info!(
-        "sound: {} music tracks, {} of {} cues of our own from {}",
+        "sound: {} music tracks, {} drum banks, {} of {} cues of our own from {}",
         library.music.values().map(Vec::len).sum::<usize>(),
+        library.drums.len(),
         library.sounds.len(),
         cues().len(),
         dir.display()
@@ -182,6 +204,61 @@ mod tests {
     }
 
     #[test]
+    fn a_drum_bank_takes_the_loops_of_its_number() {
+        let clip = |role: &str, variant| SoundClip {
+            variant,
+            source: AudioSource {
+                bytes: Arc::from(TONE),
+            },
+            reference: format!("{role}-{variant}"),
+        };
+        let files = [
+            ("drums-attack", vec![1, 2, 3]),
+            ("drums-melee", vec![1, 3]),
+            ("drums-melee-extra", vec![3]),
+        ]
+        .into_iter()
+        .map(|(role, n)| (role.to_string(), n.iter().map(|&n| clip(role, n)).collect()))
+        .collect();
+        let banks: Vec<Vec<String>> = drum_banks(&files)
+            .iter()
+            .map(|b| b.iter().map(|c| c.reference.clone()).collect())
+            .collect();
+        assert_eq!(
+            banks,
+            [
+                vec!["drums-attack-1", "drums-attack-1", "drums-melee-1"],
+                vec![
+                    "drums-attack-3",
+                    "drums-attack-3",
+                    "drums-melee-3",
+                    "drums-melee-extra-3"
+                ],
+            ],
+            "none without its melee loop"
+        );
+    }
+
+    /// Chained to the sample: a loop decoded a little short or long would limp.
+    #[test]
+    fn the_loops_of_our_drum_banks_have_one_format_and_whole_beats() {
+        let banks = load(&sounds_dir(), ROLES).drums;
+        assert!(!banks.is_empty());
+        for bank in banks {
+            let shape = |c: &SoundClip| {
+                let d = crate::audio_source::Exact(c.source.clone()).decoder();
+                (d.channels().get(), d.sample_rate().get(), d.count())
+            };
+            let first = shape(&bank[0]);
+            assert_eq!((first.0, first.1), (2, 44_100));
+            assert_eq!(first.2 % (2 * 32), 0, "32 sixteenths");
+            for clip in &bank {
+                assert_eq!(shape(clip), first, "{}", clip.reference);
+            }
+        }
+    }
+
+    #[test]
     fn the_table_has_a_row_for_each_sound_our_code_asks_for_and_no_other() {
         let rows = roles(ROLES);
         let ids: BTreeSet<u8> = rows.iter().filter_map(|r| r.id).collect();
@@ -191,10 +268,15 @@ mod tests {
             .map(|r| r.id)
             .collect();
         assert_eq!(ids, asked);
-        assert_eq!(rows.len(), ids.len() + MUSIC.len(), "one row an id");
+        assert_eq!(
+            rows.len(),
+            ids.len() + MUSIC.len() + DRUMS.len(),
+            "one row an id"
+        );
         let names: BTreeSet<&str> = rows.iter().map(|r| r.name).collect();
         assert_eq!(names.len(), rows.len(), "names are unique");
         assert!(MUSIC.iter().all(|m| names.contains(m.0)));
+        assert!(DRUMS.iter().all(|d| names.contains(d)));
         for line in ROLES.lines().skip(1) {
             let f: Vec<&str> = line.split('\t').collect();
             assert_eq!(f.len(), 6, "{line}");

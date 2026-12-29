@@ -155,8 +155,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   lobby's. Moments an id is still not played at: docs/todo/sound.md.
 - Music: a Menu track behind the menus, a Game track in a game picked at random among its variants; each time a
   Game track starts a random drum bank is drawn (none behind the menus: the Menu track plays alone) and its loops chained by the fight intensity (`SetIntensity`, rules in
-  "Music and drums"; which melee loop counts as every 4th is our reading). A new drum loop starts the frame
-  after one ends: a small gap, not sample-exact.
+  "Music and drums"; which melee loop counts as every 4th is our reading). The drums start as a fight
+  does and then chain their loops themselves on the audio thread (`audio_drums::DrumChain`): no sample between two loops, the
+  next one chosen as the last ends. They end with the loop during which it became calm.
 - Drums, ours (guesses, not the original's rules): calm plays no drums at all (the original plays its calm loop,
   entry 0); the intensity comes from how many of the player's living people attack, challenge or are in a melee
   (`audio_drums::fight_intensity`): none calm, 1-4 attacking (entry 1), `MELEE_ARMY` (5) or more melee (entries
@@ -261,24 +262,26 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   points (`fire`, `warloop`...), work sounds on their sync frame, reverb, the original's fight flag for the drums, and the triggers with no client-side
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
   clicks of the panel, discoveries, the soul swirls). With `--no-original` our own effects play ("Our own
-  sounds"), without voices, music or drums.
+  sounds"), without voices or music.
 
 ## Our own sounds
 Without an install (or with `--no-original`) `audio_ours.rs` fills the library from `assets/sounds/`; with one the
 original's play, never a mix of both. A **role** is one of the original's sound ids under a name of ours (`chop` is `0x01`),
-or a music track. `assets/sounds/roles.tsv` has one row per role our code asks for and no other:
+or a music track or drum loop. `assets/sounds/roles.tsv` has one row per role our code asks for and no other:
 
 | Column | Content |
 |---|---|
 | `role` | our name, the file name's start |
-| `id` | the original's sound id, or empty for the music tracks |
+| `id` | the original's sound id, or empty for the music tracks and the drums |
 | `what` | in our words: when it plays and what is heard |
 | `kind` | `once`, `loop` (the same clip again) or `variety` (a new variant each time one ends); for whoever makes the sound, the code does not read it |
 | `reuse` | another role whose files serve here while it has none of its own, or empty |
 | `needed` | `no` for what we do without for now (the voices answering a selection or an order, the spell shouts) |
 
 The files are `<role>-<n>.ogg` (Vorbis), `n` from 1, one per variant, found by name: a new one needs no code and no edit of the table.
-A role without a file, nor any in the role it reuses, stays silent; no drums. Volume and priority come from the id's record, as
+A role without a file, nor any in the role it reuses, stays silent. Drums: variant `n` of `drums-attack`, `drums-melee` and
+`drums-melee-extra` are the loops of drum bank `n`, which needs the first two; all of a bank have the same length and
+format (tested), as they follow each other to the sample. Volume and priority come from the id's record, as
 for the original's sounds. Tests in `audio_ours.rs` hold the table to `cues()`'s ids, and each file to a role, a number without a gap, a credit and
 a decoder that reads it. `just sprites` lists the roles in `target/audio.html`, those missing first, each next to the
 original's when there is an install.
@@ -306,7 +309,11 @@ variant follows any other without a seam. `tools/test_make_sounds.py` checks wha
 no silence at the start, enough above 100 Hz for small speakers, no seam. How they sound is for a person to judge; a
 recording that replaces one takes its file's name, its function goes, and the credits say so.
 Human voices close by (deaths, screams, battle cries, sermons, "huh?") are left out: made this way they sound like machines.
-The angel, the stone heads, the hummed prayer and the far battle are made. No music and no drums.
+The angel, the stone heads, the hummed prayer and the far battle are made. No music.
+
+The drums of a fight are made too, by `drum_loops`: four banks of three loops, each two bars at the bank's own speed, written as
+one letter a hit in `BANKS`. The last two beats are the same in a bank's loops, and what still rings after them is laid over the
+start of each: any loop follows any other without a click.
 
 ## PopSoundEditor discrepancies
 The editor works on its own exports but misreads parts of the format. Do not copy these:

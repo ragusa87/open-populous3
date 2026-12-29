@@ -44,10 +44,71 @@ pub struct PannedSound {
 }
 
 impl Decodable for PannedSound {
-    type Decoder = Panned<<AudioSource as Decodable>::Decoder>;
+    type Decoder = Panned<Cut<<AudioSource as Decodable>::Decoder>>;
 
     fn decoder(&self) -> Self::Decoder {
-        Panned::new(self.source.decoder(), self.gains.clone())
+        Panned::new(Exact(self.source.clone()).decoder(), self.gains.clone())
+    }
+}
+
+/// A clip that ends where its file says. The decoder gives a Vorbis file's last block whole, some hundred samples of
+/// padding with it: a hiccup each time a loop comes round.
+pub struct Exact(pub AudioSource);
+
+impl Decodable for Exact {
+    type Decoder = Cut<<AudioSource as Decodable>::Decoder>;
+
+    fn decoder(&self) -> Self::Decoder {
+        let inner = self.0.decoder();
+        let left = ogg_frames(&self.0.bytes)
+            .map_or(usize::MAX, |n| n as usize * inner.channels().get() as usize);
+        Cut { inner, left }
+    }
+}
+
+/// The length an Ogg file gives itself, in frames: the position its last page ends at (RFC 3533 "page header").
+/// None for another format.
+pub fn ogg_frames(bytes: &[u8]) -> Option<u64> {
+    const PAGE: &[u8] = b"OggS";
+    if !bytes.starts_with(PAGE) {
+        return None;
+    }
+    let last = bytes.windows(PAGE.len()).rposition(|w| w == PAGE)?;
+    let position = bytes.get(last + 6..last + 14)?;
+    // All ones: no block ends on that page.
+    Some(u64::from_le_bytes(position.try_into().ok()?)).filter(|&n| n != u64::MAX)
+}
+
+/// A source's first `left` samples.
+pub struct Cut<S> {
+    inner: S,
+    left: usize,
+}
+
+impl<S: Source> Iterator for Cut<S> {
+    type Item = Sample;
+
+    fn next(&mut self) -> Option<Sample> {
+        self.left = self.left.checked_sub(1)?;
+        self.inner.next()
+    }
+}
+
+impl<S: Source> Source for Cut<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.inner.current_span_len().map(|n| n.min(self.left))
+    }
+
+    fn channels(&self) -> ChannelCount {
+        self.inner.channels()
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        self.inner.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
     }
 }
 
@@ -163,6 +224,19 @@ mod tests {
             },
             gains.clone(),
         )
+    }
+
+    #[test]
+    fn an_ogg_file_ends_where_it_says() {
+        let bytes = include_bytes!("../testdata/tone.ogg");
+        let frames = ogg_frames(bytes).unwrap();
+        assert_eq!(frames, 4410, "a tenth of a second");
+        let clip = Exact(AudioSource {
+            bytes: Arc::from(&bytes[..]),
+        });
+        assert_eq!(clip.decoder().count(), 4410);
+        assert_eq!(ogg_frames(b"RIFF....OggS............"), None);
+        assert_eq!(ogg_frames(b"OggS"), None, "cut short");
     }
 
     #[test]

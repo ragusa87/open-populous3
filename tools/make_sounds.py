@@ -921,6 +921,98 @@ def swarm(_):
     return norm(band(out, 250, 5000)) + 0.12 * norm(band(noise(s), 2500, 8000))
 
 
+# --- The drums of a fight. Variant `i` of each of the three roles is bank `i`: their loops follow each other in any order.
+#
+# A letter a drum on each sixteenth, two bars: B the big drum, T a tom, t a higher one, s a slap on the rim, k sticks, `.`
+# nothing; a small letter is another drum, not a softer hit: the accents come from ACCENT. What a hit still rings after the loop's end is
+# laid over its start: the last two beats are the same in the three loops of a bank, so any of them can come next.
+
+ACCENT = (1, 0.55, 0.75, 0.6)
+BANKS = [
+    # beats a minute, the big drum's pitch, then the big drum, the toms and the sticks of: attack, melee, melee extra
+    (112, 62, (
+        ("B.....B.B.......B.....B.B...B.B.", "....T.......T.T.....T.......T..t", "k...k...k...k...k...k...k...k..."),
+        ("B..B..B.B..B..B.B..B..B.B...B.B.", "..T.T.tt..T.T.tt..T.T.tt....T..t", "k.kkk.kkk.kkk.kkk.kkk.kkk...k..."),
+        ("B.B.B.B.B.......BB..BB..B...B.B.", "tTtTtTtTtttttTTTt.tTt.tT....T..t", "k...k...s.s.s.s.k...k...k...k..."),
+    )),
+    (124, 70, (
+        ("B..B..B...B..B..B..B..B...B.B...", "......T.t.......T.....T.t...T.T.", "s.....s...s.....s.....s.s......."),
+        ("B..B..B.B.B..B..B..B..B...B.B...", ".tT.tTt.T.tT.tT..tT.tTt.t...T.T.", "s..s..s.s.s..s..s..s..s.s......."),
+        ("B...B...B...B...B.B.B.B...B.B...", "t.tTt.tTt.tTt.tTtTtTtTtTt...T.T.", "..s...s...s...s.s.s.s.s.s......."),
+    )),
+    (100, 56, (
+        ("B.......B..B....B.......B..B..B.", "..t.T.....t.T.....t.T.....t.T...", "k.k.k.k.k.k.k.k.k.k.k.k.k.k.k.k."),
+        ("B..B....B..BB...B..B....B..B..B.", "..tTT.tT..tTT.tT..tTT.tT..t.T...", "kkk.kkk.kkk.kkk.kkk.kkk.k.k.k.k."),
+        ("B.....B.B.....B.B..B..B.B..B..B.", "TtTtTt..TtTtTt..TT.TT.t...t.T...", "k.....s.k.....s.k..k..s.k.k.k.k."),
+    )),
+    (132, 66, (
+        ("B...B.B...B.B...B...B.B...B.B.B.", "..T....T..T..T....T....T..t...t.", "s.kks.kks.kks.kks.kks.kks...s..."),
+        ("B.B.B.B.B.B.B.B.B.B.B.B...B.B.B.", ".tT..tT..tT..tT..tT..tT...t...t.", "s.kks.kks.kks.kks.kks.kks...s..."),
+        ("B.......B.......B...B.....B.B.B.", "TTttTTttTTttTTttTtTtTtTt..t...t.", "s...s...s...s...s.s.s.s.s...s..."),
+    )),
+]
+# A stretched skin, struck off its middle: (pitch over the lowest, how loud, how long).
+SKIN = [(1, 1, 0.2), (1.59, 0.6, 0.12), (2.14, 0.4, 0.08), (2.3, 0.3, 0.07), (2.65, 0.25, 0.05), (3.16, 0.15, 0.04)]
+
+
+def drum_hits(low):
+    """The drums of a bank by letter: (where they stand, 0 left to 1 right, the takes of a hit)."""
+    ring = 0.55
+
+    def skin(f, bend, slap):
+        fall = 1 + bend * np.exp(-t(ring) / 0.025)
+        x = sum(g * tone(f * r * (1 + rng.normal() * 0.01) * fall) * decay(ring, d * 1.2, 0.001) for r, g, d in SKIN)
+        x = norm(np.tanh(1.8 * x)) + slap * np.pad(hit(0.1, 0.012, 300, 5000), (0, n(ring) - n(0.1)))
+        return norm(x * np.clip((ring - t(ring)) / 0.15, 0, 1))
+
+    def rim(f, tau):
+        x = modes(0.2, f, WOOD, 0.02) + 0.5 * hit(0.2, tau, 1500, 9000)
+        return norm(np.pad(x, (0, n(ring) - len(x))))
+
+    return {
+        "B": (0.5, 1.0, [skin(low * p, 0.9, 0.45) for p in (1, 1.01)]),
+        "T": (0.28, 0.62, [skin(low * 1.9 * p, 0.45, 0.5) for p in (1, 1.015)]),
+        "t": (0.72, 0.55, [skin(low * 2.55 * p, 0.35, 0.55) for p in (1, 0.985)]),
+        "s": (0.62, 0.42, [rim(520, 0.012), rim(505, 0.012)]),
+        "k": (0.38, 0.22, [rim(930, 0.004), rim(960, 0.004)]),
+    }
+
+
+def drum_loops(bank):
+    """The three loops of a bank, each its two channels."""
+    global rng
+    speed, low, loops = BANKS[bank]
+    rng = np.random.default_rng(zlib.crc32(f"drums {bank}".encode()))
+    hits = drum_hits(low)
+    step = round(RATE * 60 / speed / 4)
+    size, tail = 32 * step, n(1.2)
+    echo = [band(noise(0.5) * decay(0.5, 0.1, 0.004), 200, 3000) for _ in range(2)]
+    out = []
+    for lines in loops:
+        sides = [np.zeros(size + tail) for _ in range(2)]
+        for line in lines:
+            assert len(line) == 32
+            for i, letter in enumerate(line):
+                if letter == ".":
+                    continue
+                at, loud, takes = hits[letter]
+                x = takes[i // 2 % 2] * loud * ACCENT[i % 4]
+                for side, share in zip(sides, (np.cos(at * np.pi / 2), np.sin(at * np.pi / 2))):
+                    side[i * step : i * step + len(x)] += share * x
+        for k, side in enumerate(sides):
+            wet = np.fft.irfft(np.fft.rfft(side) * np.fft.rfft(echo[k] / np.sqrt((echo[k] ** 2).sum()), len(side)), len(side))
+            side += 0.25 * wet
+            side[:tail] += side[size:]
+            sides[k] = np.tanh(0.9 * side[:size])
+        out.append(sides)
+    # One gain for the bank: the melee is fuller, not turned up.
+    gain = 10 ** ((LOUD - max(loudness(x) for sides in out for x in sides)) / 20)
+    return [[level(x, gain) for x in sides] for sides in out]
+
+
+DRUMS = ("drums-attack", "drums-melee", "drums-melee-extra")
+
+
 # --- Into files
 
 
@@ -971,6 +1063,8 @@ def level(x, gain=None):
 def made(role):
     """The role's variants, each a list of its channels."""
     global rng
+    if role in DRUMS:
+        return [drum_loops(bank)[DRUMS.index(role)] for bank in range(len(BANKS))]
     make, variants, loop, stereo = SOUNDS[role]
     channels = []
     for side in range(2 if stereo else 1):
@@ -1008,7 +1102,7 @@ def main():
     args.add_argument("--preview", type=Path)
     args = args.parse_args()
     one_after_the_other, at = [], 0.0
-    for role in args.roles or SOUNDS:
+    for role in args.roles or [*SOUNDS, *DRUMS]:
         for i, channels in enumerate(made(role), 1):
             if args.preview:
                 print(f"{int(at // 60)}:{at % 60:04.1f}  {role}-{i}")

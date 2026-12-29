@@ -678,11 +678,15 @@ def catalogue(roles, ids, files, rows, ours_src):
 
     by_id = {row["id"]: row for row in ids}
     music = {"music-menu": range(1), "music-game": range(1, 1 + max((r["index"] for r in rows), default=0))}
+    drums = {"drums-attack": 1, "drums-melee": 2, "drums-melee-extra": 3}
     out = []
     for role in roles:
         source = (MUSIC_BANK, music.get(role["role"], range(0))) if not role["id"] else id_entries(by_id[role["id"]])
+        original = clips(*source)
+        if (entry := drums.get(role["role"])) is not None:
+            original = [c for bank in range(10) for c in clips(f"popdrum{bank}22.sdt", [entry])]
         own = files.get(role["role"]) or files.get(role["reuse"]) or []
-        out.append({**role, "state": role_state(role, files), "original": clips(*source),
+        out.append({**role, "state": role_state(role, files), "original": original,
                     "ours": [{"src": ours_src(name), "label": name} for name in own]})
     for r in rows:
         # The drum banks are played whole.

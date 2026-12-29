@@ -11,6 +11,13 @@ import make_sounds as m
 
 ROLES = {f[0]: f for f in (r.split("\t") for r in (m.OUT / "roles.tsv").read_text().splitlines()[1:])}
 MADE = {role: m.made(role) for role in m.SOUNDS}
+BANKS = [m.drum_loops(bank) for bank in range(len(m.BANKS))]
+
+
+def seam(a, b):
+    """How `a`'s last sample steps to `b`'s first, over the largest step near it."""
+    step = np.abs(np.diff(np.concatenate([a[-2000:], b[:2000]])))
+    return step[1999] / np.delete(step, 1999).max()
 
 
 def each():
@@ -51,8 +58,29 @@ class Sounds(unittest.TestCase):
                 for a in takes:
                     for b in takes:
                         for x, y in zip(a, b):
-                            step = np.abs(np.diff(np.concatenate([x[-2000:], y[:2000]])))
-                            self.assertLess(step[1999], 1.05 * np.delete(step, 1999).max(), role)
+                            self.assertLess(seam(x, y), 1.05, role)
+
+    def test_a_bank_s_drum_loops_end_alike(self):
+        for i, (_, _, loops) in enumerate(m.BANKS):
+            self.assertEqual({len(line) for lines in loops for line in lines}, {32}, i)
+            self.assertEqual(len({tuple(line[-8:] for line in lines) for lines in loops}), 1, f"bank {i}: the last two beats")
+
+    def test_drum_loops_follow_each_other_without_a_seam(self):
+        for i, loops in enumerate(BANKS):
+            self.assertEqual(len({len(x) for sides in loops for x in sides}), 1, i)
+            for a in loops:
+                for b in loops:
+                    for x, y in zip(a, b):
+                        self.assertLess(seam(x, y), 1.05, i)
+
+    def test_a_melee_drums_no_softer_than_an_attack(self):
+        for i, (attack, melee, extra) in enumerate(BANKS):
+            power = [np.mean([m.heard(x) ** 2 for x in sides]) for sides in (attack, melee, extra)]
+            self.assertGreater(power[1], power[0], i)
+            self.assertGreater(power[2], power[0], i)
+            for x in (*attack, *melee, *extra):
+                self.assertLess(np.abs(x).max(), 0.95, i)
+                self.assertLess(abs(m.loudness(x) - m.LOUD), 5, i)
 
 
 if __name__ == "__main__":
