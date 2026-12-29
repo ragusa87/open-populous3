@@ -788,7 +788,10 @@ impl GameMap {
             .as_ref()
             .is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::SHAMAN_OMNI));
         let tribes = header.as_ref().map_or(map.tribes.clone(), |h| {
-            map.tribes.clone().with_allies(h.allies)
+            map.tribes
+                .clone()
+                .with_allies(h.allies)
+                .with_ai_scripts(in_play.scripts(h.ai_scripts))
         });
         let tribe_scripts = header.as_ref().map_or(Vec::new(), |h| {
             crate::ai_script::load_tribe_scripts(dat, in_play.scripts(h.ai_scripts))
