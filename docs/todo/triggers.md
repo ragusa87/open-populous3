@@ -12,16 +12,6 @@ walk-in, timed and tribe-gone triggers firing on their own (`trigger::Watch`).
 
 - [ ] Forge World (rev/ai.md "Forge World"), once multiplayer has a lobby: while its 30 s start phase runs, skip
   every trigger and the idle helper (no plan join, no house search). Single player is unaffected.
-- [ ] [spec] Smoking holes on a lava level [player]: small holes in the ground smoke, and unless the player fills them in time (Land Bridge,
-  Flatten) they set off a spell, an Earthquake as far as remembered. They are all there from the level's start, none
-  opens later [player]. Nothing in our notes names them. Which level, and:
-  - What a hole is in the files: a thing (which class and model), an effect such as 64 "lava gloop" or 67 "smoke cloud constant"
-    (level-format.md "Effect (7)"), or only low ground at a marker? How many, how deep and wide?
-  - Who watches it: a script (`GET_HEIGHT_AT_POS` at markers, then `TRIGGER_THING`), a trigger, or the engine itself?
-  - When it counts as filled: the height tested, on one point or several; does the smoke stop at once, can it open again?
-  - The time left: how long, one clock for all or one each, shown to the player or not, any message (its text number)?
-  - What goes off, turn by turn: which spell or effect (an ordinary Earthquake with its sunk half and lava, or something else), centred where
-    (on the hole, on the player's village), of which tribe; any warning just before (more smoke, a sound, a shake)?
-  - Its harm: how far, to people, buildings and ground, the player's only or everyone's?
-  - After: is the hole gone, still smoking, deeper; does the same one go off again, after how long, and without end?
-  Our campaign's level 5 waits for these answers (docs/campaign/README.md), with a map and event of its own.
+- [ ] Smoking ground (rev/worship.md "Smoking ground, and what a script can do about it"): show the effects 0x4F, 0x4B and
+  0x55 a trigger reveals, until they are deleted, and add `DELETE_SMOKE_STUFF` to `ai_script.rs`. The heights, the Volcano (not an
+  Earthquake, as was remembered) and the trigger need nothing new. Our campaign's level 5 needs it (docs/campaign/README.md). Check: the section's own.

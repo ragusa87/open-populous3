@@ -207,9 +207,10 @@ Proposed:
 Decided with the user (2026-12-29):
 - Totems give Magical Shield, to help against Lightning.
 - The land is lava. Small holes in the ground smoke: one not filled in time (Land Bridge, Flatten) sets off an Earthquake. After an original
-  mechanic not known yet ([triggers.md](../todo/triggers.md)); ours has its own map and rules.
+  mechanic, now traced (rev/worship.md "Smoking ground, and what a script can do about it"); ours has its own map and rules.
 - The holes are all there when the level is made; none opens later.
-- What happens when one goes off waits for the spec session's answer; what is said of it below is a guess until then.
+- What the original does when one goes off: an ordinary Volcano there (not an Earthquake), a message, the smoke gone, never again. Its
+  Earthquakes come apart from the holes, again and again. Which of the two ours sets off is the user's to decide.
 - A totem gives mana. It only appears once Flatten has been learnt in the level. It can be used without limit, but each prayer is long.
 
 Proposed:
@@ -222,7 +223,7 @@ Proposed:
 - The pyramid is past a stretch of open ground under Red's Lightning.
 - Once Lightning is learnt it is used on Red's towers and on her shaman, who has no shield.
 - Holes (a guess, see above): about eight, each leaving about 5 minutes, not all at once, a message as the first one is about to go off. One
-  filled is quiet for good; whether one that went off does it again is for the spec session.
+  filled is quiet for good; one that went off never does it again, as in the original.
 - So filling them all makes the land safe: the first ones near the village matter most, the far ones can wait. The mana totem is for that.
 - A script reads the ground's height there (`GET_HEIGHT_AT_POS`) and fires the Earthquake (`TRIGGER_THING`); only the smoke has no way to be shown yet.
 - The first hole is filled with Land Bridge, known since 3; then Flatten's easy pyramid.
@@ -235,7 +236,8 @@ Decided with the user (2026-12-29):
 - Two pyramids: spy training in ruins just outside the player's village, and Hypnotism at the edge of Yellow's, behind one or two towers.
 
 Proposed:
-- Rules used (spells.md, Hypnotism): the 6 nearest people of other tribes change sides for about 37 seconds, then come back; not a shaman, not the shielded.
+- Rules used (spells.md, Hypnotism): the 6 nearest people of other tribes change sides for about 37 seconds, then come back; not a shaman. In the original a shield does not help against it; ours
+  spares the shielded until that is corrected ([spells.md](../todo/spells.md)).
 - The advantage is one narrow way into the player's village: few can be turned at once, and Yellow's way in is known.
 - A disguised spy sets a tower on fire and draws the defenders there; the shaman comes in with a few warriors, who hold them off while she prays.
 - With Hypnotism the player turns Yellow's guards. Yellow is defeated here and a piece of her memory comes back: the people she loved. The ruins were theirs.
@@ -286,7 +288,8 @@ Details:
   a tower on a height reaches very far (combat.md "Firebolts"), which is why.
 - Land Bridge reaches 10 cells, 15 from the greatest height and 20 from a drum tower there (`cast_range`), and a drum tower may stand
   anywhere: so at least 22 cells of sea between any two islands, with no islet in between.
-- No shield here: whether it holds against Whirlwind is a question for a spec session ([spells.md](../todo/spells.md)).
+- No shield here: by the original's code it holds against Whirlwind (rev/spell-effects.md "What Magical Shield stops"), still to be seen live
+  ([spells.md](../todo/spells.md)).
 
 ### Level 9, so far
 Agreed with the user (2026-12-29):
@@ -368,7 +371,7 @@ Proposed:
 To check before designing them:
 - Level 1: messages come from a computer tribe's script, and it has no enemy.
 - Level 3: that attacks do cross a bridge raised during the level (a script can ask with `NAV_CHECK`).
-- Level 5: the spec session's answer on the holes first; then how to show the smoke, and that an Earthquake there only costs the huts near it.
+- Level 5: how to show the smoke ([triggers.md](../todo/triggers.md)), and that an Earthquake there only costs the huts near it.
 - Level 7: that the ridge does stop the aim, that Erosion lowers it enough, and that Land Bridge cannot cross to the island.
 - Level 12: that a hidden totem can stand on a tribe's circle, and rises once the circle has sunk.
 - The end: where a closing text can show; the win dialog has only its headline and reason (outcome.md).

@@ -23,12 +23,53 @@ Part of the original engine analysis ([index](README.md)).
 | 16 | Volcano (800 000, 3072, 1) | 160 turns (13.3 s): 80 turns of rumbling, then a cone rises over 59 turns (rim 1024 at 2.5 cells, slopes to 5 cells, a plug in the crater). At turn 110 every building in 6 × 6 cells is destroyed and every person there (but the caster's shaman) set on fire; lava flow, 16 s growth + 1.3 s fade ("Volcano lava flow"); a random number of fireballs (about 31 small and 9 big on average) thrown ballistically 3-10 cells out, landing in simple blasts ("Volcano fireballs") and 26 decorative rocks ("Volcano rocks"). |
 | 17 | Convert wild (10 000, 8192, 4) | Every 8 turns the nearest wildman on an all-land cell in the 5 × 5 cells around the cast cell (7 × 7 for a computer caster) becomes a brave of the caster (if the tribe is under 200); wildmen on coast cells there step inland instead. Life 18 turns (22 computer), reset to 18 by each conversion. A scatter of gold sparkles on a 2.5-cell-radius circle, 4 a turn, 4-7 turns each. See "Convert wild". |
 | 18 | Armageddon (hidden) | Clears the map, turns every building into one person, gathers every tribe on an arena around the target and makes them fight; the weakest shaman is struck by blast or lightning at intervals; anyone more than 9 cells away dies. |
-| 19 | Shield (60 000, 4096, 4) | The `SHIELD_NUM_PEOPLE` (file 6) nearest own followers (not shaman, wildmen, angels, ghosts) for 120 s: immune to blast and whirlwind, other damage ignored too, except melee; deflects burn, blast, lightning, whirlwind and insect shots. |
+| 19 | Shield (60 000, 4096, 4) | The `SHIELD_NUM_PEOPLE` (file 6) nearest own followers (not shaman, wildmen, angels, ghosts) for 120 s; not one that is shielded already, nor a hypnotised one. What it stops, spell by spell: "What Magical Shield stops". |
 | 20 | Bloodlust (hidden) | 6 nearest own followers for `BLOODLUST_COUNT_X8` × 8 turns (file 120 s): melee and firewarrior damage × `BLOODLUST_DAMAGE_X` (3), damage taken >> `BLOODLUST_HEALTH_X` (3, i.e. / 8), firewarrior reload >> `BLOODLUST_SW_BLAST_X`. |
 | 21 | Teleport (hidden, 65 536) | Moves the caster's own shaman to the target 8-12 turns after arrival (out of any vehicle or building; boards a friendly or empty vehicle there). |
 
 Friendly fire: lightning, whirlwind, swamp, volcano and lava hurt the caster's own people; blast, firestorm and
 insects do not damage allies. Lightning and swamp kill regardless of health.
+
+### What Magical Shield stops [exe]
+Traced 2026-12-29 by listing every read of the shield bit (+0x14 bit 0x8000) in the exe. Static only, not checked live.
+Besides drawing, the timer, Armageddon and the computer's own choice of whom to shield, the bit is read in six places:
+the arriving shot (0x4C1D10), the simple blast (0x50B340 and 0x50B740), Lightning's strike (0x511F70), the whirlwind's
+lift (0x50F490), the person damage function (0x4DA080, unless its caller asks to ignore the shield) and the shield's own
+choice of people (0x5156B0). Whatever goes through none of them treats a shielded person like any other.
+
+| Source | Life | Push or lift | Panic | Fire, conversion |
+|---|---|---|---|---|
+| Blast | kept | not pushed | no | - |
+| Lightning | kept, not struck | not thrown by its blast | no | - |
+| Insect plague | kept | - | **yes**, also when it raids a building | - |
+| Whirlwind | kept | not lifted, wherever the funnel comes from | no | - |
+| Firestorm | kept | not pushed | no | its fires light no person, shielded or not |
+| Hypnotism | - | - | - | **converted** (below) |
+| Earthquake | falls hurt | falls with the ground | no | **set on fire** by its lava |
+| Volcano | falls hurt; its fireballs do nothing | falls with the ground | no | **set on fire** by the crater and the lava |
+| Swamp | **killed** | - | - | - |
+| Erosion, Flatten, Land bridge | falls hurt | falls with the ground | no | - |
+| Angel of death | **killed** | **grabbed** | not traced | - |
+| Preacher | - | - | - | **converted** as anyone |
+| Firewarrior's bolt | kept, the cell's 100 and the target's share | **thrown** as anyone (warriors and preachers hop) | no | - |
+| Blow in a fight | **hurt** | thrown | - | - |
+| Explosion of a building or vehicle (a simple blast) | kept | not pushed | no | - |
+
+- "Falls hurt": a hard landing's 700 is asked for with the shield ignored. So a shielded person thrown by a bolt loses
+  no life to the bolt and may lose some to the landing.
+- Burning takes life directly, not through the damage function: once alight, a shielded person burns as anyone.
+- **Aimed at or passing by.** The table is for a person reached by the effect. Before that, a shot whose target cell holds
+  a shielded person of **another tribe** than the shot's is deflected (rev/spells.md "From cast to effect"): burn, blast,
+  lightning, whirlwind and insect plague only, by a flag of the spell's record. The caster's own shielded people deflect
+  nothing, but the effect then spares them by the table. Only the target cell is looked at, when the shot arrives: a
+  shielded person one cell away deflects nothing. Hypnotism, Firestorm and all the others are never deflected.
+- **Hypnotism** picks among people of other tribes with no look at the shield (0x50EAB0: wildmen, shamans, angels and one
+  other flag are refused). The person is made anew in the caster's tribe with its type, life, full life and wood, so
+  the shield is not carried over, nor given back when the person returns.
+- **Shielding again**: a person already shielded is refused by the choice (0x5156B0), so a second cast goes to others
+  and never renews a running shield.
+- The player's memory agrees on Blast, Lightning, the insects' stings and lava; it differs on Hypnotism (remembered as
+  stopped) and Whirlwind (remembered as not stopped).
 
 ### Convert wild [exe, measured]
 One effect (7/0x49, effect state 60, `pop3-rev/docs/effect_states.csv`) at the target point, with its own life

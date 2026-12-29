@@ -5,14 +5,15 @@ design pages (steps 1, 2, 5). The story, the 12 levels and the rules for attacks
 [campaign/README.md](../campaign/README.md). All 12 are made
 (2026-12-29, asked by the user in one go), a page each there. Next: the user plays them in order
 ([level-data.md](../todo/level-data.md) "Our own levels") and says what to change. Their numbers follow the statistics of the original's levels since 2026-12-29 (what was taken
-and what was not: campaign/README.md). The two questions below stay open; the levels
-they touch stand on guesses until then.
+and what was not: campaign/README.md). The two questions below were answered after the levels were made: levels 5, 6
+and 8 still stand on guesses to compare with the answers.
 
 The statistics of the original's levels are done: [level-design.md](../specs/level-design.md).
 
-Waiting on a spec session (`just spec-queue`):
-- the smoking holes of a lava level ([triggers.md](../todo/triggers.md)): level 5;
-- what Magical Shield protects from ([spells.md](../todo/spells.md)): level 5, and whether the shield has a use in 8.
+Answered by a spec session (2026-12-29), the code still to follow:
+- the smoking holes of a lava level (rev/worship.md "Smoking ground, and what a script can do about it", [triggers.md](../todo/triggers.md)): level 5;
+- what Magical Shield protects from (rev/spell-effects.md "What Magical Shield stops", [spells.md](../todo/spells.md)): levels 5, 6 and 8. A live
+  check of Hypnotism and Whirlwind is still open.
 
 ## Decided
 - 12 levels (8 to 10 at first), playable with `--no-original`.
@@ -100,7 +101,7 @@ To do before the levels are designed in detail.
 ## Order of work
 - [x] 1. Custom levels, done first (left: the user playing Two shores, docs/todo/level-data.md).
 - [x] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
-- [ ] 3. The trends (done, level-design.md) and the two other questions, by a spec session with an install, on the user's machine.
+- [x] 3. The trends (level-design.md) and the two other questions, by a spec session with an install, on the user's machine.
 - [x] 4. The brainstorm with the user: the story, the list of levels.
 - [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
 - [x] 5b. The tools for the land (level-format.md "Shaping the land"); Two shores made again with them.

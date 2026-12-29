@@ -36,19 +36,15 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   burst has; how long the flash 7/0x20 lasts; whether the line of sparks ends at the target or at the bolt's start.
 - [ ] [spec] A firewarrior struck by lightning shows object 0x1A for its carbonized turn (rev/fire.md "Lightning, from
   cast to corpse"): which animation (VSTART) is it? Ours shows the ordinary fall.
-- [ ] [spec] What Magical Shield protects from, one spell at a time, checked live. Our notes come from the code alone and differ from the
-  player's memory: Blast, Lightning, Hypnotism and Swarm stopped; not lava, not Whirlwind [player].
-  - For each of Blast, Lightning, Swarm, Hypnotism, Whirlwind, Firestorm, Earthquake, Volcano, Swamp, Erosion, Angel of Death, a preacher
-    and a firewarrior's bolt: a shielded person next to one without, both in reach. Is it hurt, pushed or lifted, panicked, set on fire,
-    converted?
-  - Whirlwind: rev/spell-effects.md "What it does to the cell under the bottom segment" skips the shielded. Is one lifted, by a funnel that
-    comes over it and by one cast right on it?
-  - Aimed at or passing by: rev/spells.md has a shot of Blast, Lightning, Whirlwind or Swarm deflected 8 cells away when its target cell holds
-    a shielded enemy. Seen live? Does the effect act otherwise on a shielded person reached by chance? Ours
-    deflects the same four (`spell_shot.rs`).
-  - Hypnotism: the row's exclusions (rev/spell-effects.md "Per spell", 7) do not name the shield, ours spares the shielded.
-  - Fire: a shield does not stop catching fire from lava (rev/fire.md). The same for a Firestorm's fire, a burning tree or building?
-  Then correct spells.md, `effect::hurts` and `whirlwind.rs`. Our campaign's level 5 relies on it (docs/campaign/README.md).
+- [ ] Magical Shield, where ours differs from the original (rev/spell-effects.md "What Magical Shield stops"):
+  - Hypnotism takes the shielded like anyone, and they lose the shield (`hypnotism.rs` spares them);
+  - a firewarrior's bolt throws a shielded person, without the bolt's damage; the landing may hurt (`effect::pushes`, `firebolt.rs`);
+  - an Angel of Death kills its shielded victim (`effect::hurts` leaves `AngelOfDeath` out of the kinds a shield lets through, against
+    that kind's own comment);
+  - a new cast skips whoever is already shielded or hypnotised, and never renews a shield (`cast_nearest_status`).
+  Then correct spells.md and combat.md "Firebolts".
+- [ ] [spec] Magical Shield, live: a shielded and an unshielded enemy under Hypnotism, and under a Whirlwind that comes over them. By the code
+  Hypnotism takes the shielded one and Whirlwind does not lift it; the player remembers the opposite of both.
 
 ## Armageddon
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.

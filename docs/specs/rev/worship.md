@@ -96,6 +96,46 @@ after firing: gauge = 0
   "Cheat flags"). No shipped level uses it.
 - `CreatePlayerOwned`: each clone takes the driving tribe (+0xA0) when that is set, else the target's own tribe.
 
+### Smoking ground, and what a script can do about it [exe]
+Traced 2026-12-29. Nothing in the engine knows a "smoking hole": it is low ground, some smoke effects a trigger reveals, a
+script that watches the ground, and an ordinary Volcano effect (type 15) on another trigger.
+
+**The smoke** (class 7 effects, placed in the level as targets of a trigger, so nothing shows until it fires):
+
+| Effect | Drawn | Life |
+|---|---|---|
+| 0x4F firestorm smoke | hfx 1369-1380, looping | none set: it stays until deleted |
+| 0x4B building smoke, part | hfx 1385-1400, one puff of 16 turns, then hidden; each hidden turn has 3 chances in 16 to puff again | stays until deleted |
+| 0x55 swamp mist | hfx 1574-1583, from a random frame | stays until deleted |
+
+They only draw: no harm, no effect on the ground, no link with its height. They go on smoking on ground that was filled.
+
+**`DELETE_SMOKE_STUFF x z radius`** (0x4F1ED0): on the (2 x radius + 1)² cells around the point (x and z count two per cell),
+deletes every effect of types 0x42 (smoke cloud), 0x4B, 0x4F and 0x55, whoever placed it: the mist of a real swamp ground
+dressing in reach goes too. All vanish at once, except 0x4F, which plays its last 16 turns (hfx 1369-1384) first.
+
+**`GET_HEIGHT_AT_POS marker $v`** (0x492920): the height of one point, the corner of the marker's cell, as it is this turn. No
+average, no neighbours, sea reads 0 or less. "Filled" is therefore whatever the script compares it with.
+
+**`TRIGGER_THING marker`**: asks the first trigger on that cell to fire ("Level triggers" above); a Volcano among its
+targets starts centred on its own place in the level, the full spell effect with no shot and no shaman
+(rev/spell-effects.md "Per spell", 16).
+
+**Level 21** as behaviour: several low places start smoking one after another as the game goes on, not all at the start.
+The script remembers the height of each at the start and keeps comparing. Any change at that one point, up or down, by whatever
+did it, saves the place for good and its smoke goes. If nothing changed by that place's own deadline, a **Volcano** goes up
+there, at one of them with an explosion for show, a message lets the player look at it, and the smoke goes. Each place does this
+once at most. Beside the first one stands a stone head that levels the ground when prayed to, and using it up counts as
+saved.
+- The clocks run from the start of the level, one per place, and are not shown.
+- The volcano is the ordinary one: rumbling first, then the cone, the buildings near it destroyed, people of any tribe set on
+  fire, lava and fireballs. After it a cone stands where the low ground was, with no smoke.
+- The **Earthquake** the player remembers is on this level too, but apart from the smoke: the script sets one off at a fixed place
+  again and again, and has Lightning strike here and there in turn, whatever the player does. It also raises volcanoes with no
+  smoke before them, on other events.
+- Check: on that level, raising the ground slightly at a smoking place before its time stops its smoke within a few seconds and
+  no volcano comes there; leaving it alone brings one volcano there, and never a second.
+
 ### A totem a trigger creates rises out of the ground [exe, files]
 A trigger's targets are not on the map at level load. When the trigger fires, each target is copied into a new
 thing at its own place. A stone head and the prayer trigger on its cell are two separate targets, so one firing
