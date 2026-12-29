@@ -78,8 +78,8 @@ ours (`plant_kit.rs`): each of the two kinds in 3 variants for each of the 6 lan
 stones on open ground, bulrushes (charred stalks on lava) by the water; which one, and its turn, go by its place.
 
 Generated maps have them too [ours] (`plant::scatter`): 160 patches of up to 5 plants within 2 cells, on ground units can walk,
-off the trees and 3 cells clear of the sites; bulrushes next to the sea, the other kind elsewhere. Two shores has none (its file
-places none). A plant goes when its cell burns, stones included, or when a building is started on it [ours]: trodden down with
+off the trees and 3 cells clear of the sites; bulrushes within 2 cells of the sea, the other kind elsewhere. Our levels have
+them in their files, scattered the same way when made (`level_maker::Made::plants`). A plant goes when its cell burns, stones included, or when a building is started on it [ours]: trodden down with
 its ground (`GameMap::clear_plants_under`).
 
 ## On screen (client, `nature.rs`)

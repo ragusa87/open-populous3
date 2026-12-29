@@ -8,11 +8,14 @@ mod two_shores;
 
 use game_core::building::BuildingKind;
 use game_core::landscape::Landscape;
+use game_core::plant::PlantKind;
 use game_core::spell_book::SpellKind;
+use game_core::terrain::Heightmap;
+use game_core::tree::cell_at;
 use game_core::unit::UnitKind;
 use pop3_ai_script::source::compile;
 use pop3_ai_script::{ComputerPlayerAttrs, RawScript};
-use pop3_format::level::{KIND_BUILDING, KIND_PERSON, KIND_SCENERY};
+use pop3_format::level::{KIND_BUILDING, KIND_PERSON, KIND_SCENERY, MAP_SIZE};
 use pop3_format::write::NEUTRAL;
 use pop3_format::{Level, LevelHeader, LevelVersion, Thing};
 
@@ -94,6 +97,33 @@ impl Made {
             self.level.push(tree.turned(pick % 4 * 512));
         }
     }
+
+    /// `patches` of plants scattered from `seed` over the land, as on a generated map (docs/specs/trees.md "Plants"),
+    /// clear of everything already placed: call it last.
+    pub fn plants(&mut self, seed: u32, patches: usize) {
+        let terrain = Heightmap::from_heights(MAP_SIZE, self.level.heights.clone());
+        let cell = |t: &Thing| cell_at((t.x, t.z));
+        let (scenery, others): (Vec<&Thing>, Vec<&Thing>) =
+            (self.level.things.iter()).partition(|t| t.kind == KIND_SCENERY);
+        let taken: Vec<_> = scenery.into_iter().map(cell).collect();
+        let clear: Vec<_> = others.into_iter().map(cell).collect();
+        for p in game_core::plant::scatter(&terrain, seed, patches, &clear, &taken) {
+            let (x, z) = cell_at((p.x, p.z));
+            let plant = Thing::at_cell(
+                KIND_SCENERY,
+                plant_model(p.kind),
+                NEUTRAL,
+                (x as u8, z as u8),
+            );
+            self.level.push(plant);
+        }
+    }
+}
+
+fn plant_model(kind: PlantKind) -> u8 {
+    (0..=u8::MAX)
+        .find(|&m| PlantKind::from_model(m) == Some(kind))
+        .expect("every plant has a model")
 }
 
 fn person_model(kind: UnitKind) -> u8 {

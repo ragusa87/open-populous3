@@ -131,5 +131,6 @@ pub fn make() -> Made {
         (90, 48),
         (81, 70),
     ]);
+    made.plants(3001, 260);
     made
 }

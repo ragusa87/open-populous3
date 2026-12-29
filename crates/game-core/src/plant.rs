@@ -51,7 +51,7 @@ pub fn plants_from_level(level: &Level) -> Vec<Plant> {
 }
 
 /// How far from the sea bulrushes still grow, cells, and how clear of the `sites` plants stay.
-const SHORE: i32 = 1;
+const SHORE: i32 = 2;
 const SITE_CLEARANCE: i32 = 3;
 /// The most plants of a patch, and how far from its middle they grow, cells.
 const PATCH: u32 = 5;
@@ -86,7 +86,12 @@ pub fn scatter(
             let clear = sites
                 .iter()
                 .all(|s| torus(cell.0, s.0).max(torus(cell.1, s.1)) > SITE_CLEARANCE);
-            if !clear || !Mobility::Walk.passable(terrain, cell) || !used.insert(cell) {
+            // Out of the water where it stands, in the middle of its cell, where a level's file puts it, and at its corner.
+            let dry = [within, (256, 256), (0, 0)].iter().all(|w| {
+                let at = |c: i32, w: i32| (c * 512 + w) as u32;
+                terrain.height_at(at(cell.0, w.0), at(cell.1, w.1), 512) > 0
+            });
+            if !clear || !dry || !Mobility::Walk.passable(terrain, cell) || !used.insert(cell) {
                 continue;
             }
             let by_water = (-SHORE..=SHORE)
