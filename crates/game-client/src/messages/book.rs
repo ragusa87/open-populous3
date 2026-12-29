@@ -16,11 +16,17 @@ pub struct MessageBook {
 }
 
 impl MessageBook {
+    #[cfg(test)]
     pub fn new(language: Option<Language>) -> Self {
         MessageBook {
             language,
             ..default()
         }
+    }
+
+    /// Its level's texts changed: `follow_level` takes them again.
+    pub fn read_level_again(&mut self) {
+        self.follows = None;
     }
 
     pub fn get_message(&self, text: MessageText) -> String {
@@ -89,19 +95,12 @@ fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n").trim().to_string()
 }
 
-pub(super) fn load(levels: Res<crate::world::LevelList>, mut book: ResMut<MessageBook>) {
-    if !levels.original_files {
-        return;
-    }
-    let Some(install) = levels.data_dir.parent() else {
-        return;
-    };
-    let dir = pop3_format::install::subdir(install, "language");
-    *book = MessageBook::new(
-        Language::load(&dir, 0)
-            .map_err(|e| warn!("message texts: {e}"))
-            .ok(),
-    );
+pub(super) fn load(
+    levels: Res<crate::world::LevelList>,
+    language: Res<crate::language::PlayerLanguage>,
+    mut book: ResMut<MessageBook>,
+) {
+    book.language = crate::language::original_texts(&levels, language.now);
 }
 
 /// The texts of the level played, when it is one of ours. Compared each frame: a loaded save changes the level

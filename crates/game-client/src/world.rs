@@ -61,24 +61,30 @@ pub struct CustomLevel {
     /// Its name to show: its texts', else its header's, else its folder's.
     pub name: String,
     pub texts: LevelTexts,
+    /// Saved by the editor (`editor_save`), not one of the game's.
+    pub edited: bool,
 }
 
 impl CustomLevel {
-    fn read(file: &Path) -> Self {
+    fn read(file: &Path, edited: bool, language: &str) -> Self {
         let folder = custom_name(file).unwrap_or_default();
-        let texts = file.parent().map_or_else(LevelTexts::default, |f| {
-            LevelTexts::load(f, level_texts::ENGLISH)
-        });
+        let texts = file
+            .parent()
+            .map_or_else(LevelTexts::default, |f| LevelTexts::load(f, language));
         let header = || pop3_format::LevelHeader::load(file.with_extension("hdr")).ok();
-        let name = texts
+        let mut name = texts
             .get(level_texts::NAME)
             .map(str::to_string)
             .or_else(|| header().map(|h| h.name).filter(|n| !n.is_empty()))
             .unwrap_or_else(|| folder.clone());
+        if edited {
+            name.push_str(" (edited)");
+        }
         CustomLevel {
             folder,
             name,
             texts,
+            edited,
         }
     }
 }
@@ -192,10 +198,11 @@ impl LevelList {
             None if originals == 0 => custom.len(),
             None => self.index,
         };
-        self.custom = custom.iter().map(|f| CustomLevel::read(f)).collect();
-        for level in &mut self.custom[shipped..] {
-            level.name.push_str(" (edited)");
-        }
+        self.custom = custom
+            .iter()
+            .enumerate()
+            .map(|(i, f)| CustomLevel::read(f, i >= shipped, level_texts::ENGLISH))
+            .collect();
         self.order =
             campaign_order(&std::fs::read_to_string(dir.join(CAMPAIGN)).unwrap_or_default());
         self.files.extend(custom);
@@ -205,6 +212,20 @@ impl LevelList {
     /// The original's levels; their indexes are those in `files`.
     pub fn originals(&self) -> &[PathBuf] {
         &self.files[..self.files.len() - self.custom.len()]
+    }
+
+    /// The files of `custom`.
+    pub fn custom_files(&self) -> impl Iterator<Item = &PathBuf> {
+        self.files[self.originals().len()..].iter()
+    }
+
+    /// Our levels' names and texts again, in `language`.
+    pub fn read_texts(&mut self, language: &str) {
+        self.custom = self
+            .custom_files()
+            .zip(&self.custom)
+            .map(|(file, level)| CustomLevel::read(file, level.edited, language))
+            .collect();
     }
 
     /// The level at `index`, if it is one of ours.

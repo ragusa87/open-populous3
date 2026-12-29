@@ -50,6 +50,18 @@ impl Codepage {
     }
 }
 
+/// The byte `c` has in the code pages: the place of its glyph in the original's fonts, which follow the language's page. A character
+/// of both pages is at the same place in each, or taken as a western one.
+pub fn font_code(c: char) -> Option<u8> {
+    if let b @ 0x20..=0x7e = c as u32 {
+        return Some(b as u8);
+    }
+    let find = |page: Codepage| (0x80..=0xff).find(|&b| page.char(b) == c);
+    (c != char::REPLACEMENT_CHARACTER)
+        .then(|| find(Codepage::Western).or_else(|| find(Codepage::CentralEuropean)))
+        .flatten()
+}
+
 /// Windows-1252 0x80-0x9F (above, Latin-1); U+FFFD where it has no character.
 const CP1252_80: [char; 32] = [
     '\u{20ac}', '\u{fffd}', '\u{201a}', '\u{0192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
@@ -179,6 +191,17 @@ mod tests {
         );
         assert_eq!(Codepage::of(7), Codepage::CentralEuropean);
         assert_eq!(Codepage::of(1), Codepage::Western);
+    }
+
+    #[test]
+    fn a_character_s_glyph_is_its_byte_in_the_code_pages() {
+        assert_eq!(font_code('A'), Some(b'A'));
+        assert_eq!(font_code('é'), Some(0xe9));
+        assert_eq!(font_code('…'), Some(0x85));
+        assert_eq!(font_code('œ'), Some(0x9c), "1252");
+        assert_eq!(font_code('ł'), Some(0xb3), "1250");
+        assert_eq!(font_code('★'), None);
+        assert_eq!(font_code('\n'), None);
     }
 
     #[test]

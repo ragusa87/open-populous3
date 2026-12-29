@@ -5,6 +5,7 @@
 //! progress changing), never by a headless run. A missing or unreadable field falls back to its default alone.
 
 use crate::audio_mix::{Level, Mixer};
+use crate::language::{Language, PlayerLanguage};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,8 @@ pub struct UserSettings {
     pub custom_won: std::collections::BTreeSet<String>,
     /// What the level page lists (`levels::LevelFilter`).
     pub level_filter: crate::levels::LevelFilter,
+    /// The language's code (`language::Language`); an unknown one reads as English.
+    pub language: String,
 }
 
 /// Volumes in percent.
@@ -160,6 +163,10 @@ impl Plugin for UserSettingsPlugin {
             .insert_resource(crate::levels::TutorialOffered(settings.tutorial_offered))
             .insert_resource(crate::levels::CustomWon(settings.custom_won))
             .insert_resource(settings.level_filter)
+            .insert_resource(PlayerLanguage {
+                kept: Language::from_code(&settings.language).unwrap_or_default(),
+                ..default()
+            })
             .insert_resource(SettingsFile(writable))
             .add_message::<SaveSettings>()
             .add_systems(Update, save_on_request);
@@ -177,9 +184,10 @@ fn save_on_request(
     ),
     autosave: Res<crate::savegame::Autosave>,
     offered: Res<crate::levels::TutorialOffered>,
-    (custom_won, filter): (
+    (custom_won, filter, language): (
         Res<crate::levels::CustomWon>,
         Res<crate::levels::LevelFilter>,
+        Res<PlayerLanguage>,
     ),
 ) {
     if requests.read().count() == 0 {
@@ -195,6 +203,7 @@ fn save_on_request(
         tutorial_offered: offered.0,
         custom_won: custom_won.0.clone(),
         level_filter: *filter,
+        language: language.kept.code().to_string(),
     };
     match save(path, &settings) {
         Ok(()) => info!("settings: saved to {}", path.display()),
@@ -239,6 +248,7 @@ mod tests {
             tutorial_offered: true,
             custom_won: ["valley".to_string()].into(),
             level_filter: crate::levels::LevelFilter::Custom,
+            language: "fr".into(),
         };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
     }

@@ -13,6 +13,7 @@ use super::{AppState, MenuSystems, view};
 use crate::audio_mix::{Level, Mixer, Slot};
 use crate::camera::OverlayCamera;
 use crate::game_speed::GameSpeed;
+use crate::language::{Language, PlayerLanguage};
 use crate::world::LevelList;
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
@@ -20,8 +21,6 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use pop3_format::fenew::FrontEnd;
 use std::sync::Arc;
 
-/// The language the client reads its original texts in (language.md: `lang00`, English).
-const LANGUAGE: u32 = 0;
 /// The cursor glow's frame time, seconds.
 const GLOW_FRAME_SECS: f32 = 0.1;
 
@@ -29,7 +28,8 @@ const GLOW_FRAME_SECS: f32 = 0.1;
 #[derive(Resource, Default)]
 pub struct OriginalLook {
     front: Option<Arc<FrontEnd>>,
-    tried: bool,
+    /// The language it was loaded for, or tried.
+    tried: Option<Language>,
 }
 
 impl OriginalLook {
@@ -84,18 +84,24 @@ impl Plugin for OriginalMenuView {
     }
 }
 
-fn load_front_end(levels: Option<Res<LevelList>>, mut look: ResMut<OriginalLook>) {
+/// Again when the language changes: each has its font and its logo; English ones when its own are not there.
+fn load_front_end(
+    levels: Option<Res<LevelList>>,
+    language: Res<PlayerLanguage>,
+    mut look: ResMut<OriginalLook>,
+) {
     let Some(levels) = levels else {
         return;
     };
-    if look.tried {
+    if look.tried == Some(language.now) {
         return;
     }
-    look.tried = true;
+    look.tried = Some(language.now);
     if !levels.original_art {
         return;
     }
-    match FrontEnd::load(&levels.data_dir, 0, LANGUAGE) {
+    let load = |l: Language| FrontEnd::load(&levels.data_dir, 0, l.number().into());
+    match load(language.now).or_else(|_| load(Language::English)) {
         Ok(fe) => look.front = Some(Arc::new(fe)),
         Err(why) => warn!("menus: our look, the original's files did not load: {why}"),
     }
@@ -240,6 +246,7 @@ fn draw(
         pause_opened,
         autosave,
         tooltips_off,
+        language,
     } = &mut extra;
     pointer_drawn.0 = false;
     let Some(fe) = look.front.as_deref().filter(|_| look.draws(nav.page())) else {
@@ -258,6 +265,7 @@ fn draw(
         health_bars: health_bars.0,
         tooltips: !tooltips_off.0,
         autosave: autosave.0,
+        language: language.now,
         speed: *speed,
         mixer: *mixer,
     };
@@ -303,7 +311,7 @@ fn draw(
         light: light(&layout, nav.focus(), mouse),
         glow_frame: (time.elapsed_secs() / GLOW_FRAME_SECS) as usize,
         over_game: *state.get() == AppState::Paused,
-        language: LANGUAGE,
+        language: language.now.number().into(),
     };
     let frame = original_draw::compose(fe, &layout, &scene).rgba(&fe.backdrop.palette);
     let Ok((picture, handle, mut node)) = pictures.single_mut() else {
@@ -381,6 +389,7 @@ struct DrawExtra<'w> {
     pause_opened: Res<'w, PauseOpened>,
     autosave: Res<'w, crate::savegame::Autosave>,
     tooltips_off: Res<'w, crate::tooltip::TooltipsOff>,
+    language: Res<'w, PlayerLanguage>,
 }
 
 /// When the pause menu last opened, seconds of `Time`.

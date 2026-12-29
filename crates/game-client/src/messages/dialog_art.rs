@@ -52,12 +52,9 @@ impl Picture {
     }
 }
 
-/// A character's glyph in a 224-glyph font: Latin-1 from 0x20, anything else as '?'.
+/// A character's glyph in a 224-glyph font: its code page's byte from 0x20 (`font_code`), anything else as '?'.
 pub fn glyph(c: char) -> usize {
-    match c as u32 {
-        n @ 0x20..=0xFF => (n - 0x20) as usize,
-        _ => glyph('?'),
-    }
+    pop3_format::language::font_code(c).unwrap_or(b'?') as usize - 0x20
 }
 
 /// How wide `text` is in `font`.

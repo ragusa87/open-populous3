@@ -8,6 +8,7 @@ mod decode;
 use crate::audio::{MusicTrack, PlayMusic};
 use crate::audio_mix::{Channel, Mixer};
 use crate::camera::OverlayCamera;
+use crate::language::{Language, PlayerLanguage};
 use crate::menu::AppState;
 use bevy::asset::RenderAssetUsages;
 use bevy::audio::Volume;
@@ -16,9 +17,6 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use decode::{CHANNELS, Decoder, SAMPLE_RATE, Soundtrack};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::TryRecvError;
-
-/// The language the client reads its original texts in (language.md: `lang00`, English).
-const LANGUAGE: u32 = 0;
 
 /// How long the picture waits for the sound to be decoded before starting without it, seconds.
 const SOUND_WAIT_SECS: f32 = 2.0;
@@ -132,9 +130,9 @@ fn movie_from_env(mut done: Local<bool>, mut play: MessageWriter<PlayMovie>) {
     }
 }
 
-fn open(dir: &Path, movie: PlayMovie) -> Result<(Decoder, MovieFile), String> {
+fn open(dir: &Path, movie: PlayMovie, language: Language) -> Result<(Decoder, MovieFile), String> {
     let wanted = match movie {
-        PlayMovie::Intro => intro_file(LANGUAGE),
+        PlayMovie::Intro => intro_file(language.number().into()),
     };
     let english = intro_file(0);
     let (path, file) = [wanted, english]
@@ -149,7 +147,7 @@ fn run_movie(
     mut commands: Commands,
     mut requests: MessageReader<PlayMovie>,
     mut playing: ResMut<MoviePlaying>,
-    dir: Res<FmvDir>,
+    (dir, language): (Res<FmvDir>, Res<PlayerLanguage>),
     time: Res<Time>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut buttons: ResMut<ButtonInput<MouseButton>>,
@@ -235,7 +233,7 @@ fn run_movie(
         let Some(dir) = dir.0.as_deref() else {
             continue;
         };
-        let decoder = match open(dir, movie) {
+        let decoder = match open(dir, movie, language.now) {
             Ok((decoder, _)) => decoder,
             Err(why) => {
                 warn!("movie {movie:?}: {why}");

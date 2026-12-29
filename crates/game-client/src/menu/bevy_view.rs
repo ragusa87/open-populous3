@@ -325,10 +325,11 @@ fn rebuild_page(
     mut commands: Commands,
     nav: Res<MenuNav>,
     dev: Res<crate::keymap::DevMode>,
-    (health_bars, tooltips_off, autosave): (
+    (health_bars, tooltips_off, autosave, language): (
         Res<crate::units::HealthBars>,
         Res<crate::tooltip::TooltipsOff>,
         Res<crate::savegame::Autosave>,
+        Res<crate::language::PlayerLanguage>,
     ),
     speed: Res<GameSpeed>,
     mixer: Res<Mixer>,
@@ -348,6 +349,7 @@ fn rebuild_page(
             health_bars: health_bars.0,
             tooltips: !tooltips_off.0,
             autosave: autosave.0,
+            language: language.now,
             speed: *speed,
             mixer: *mixer,
         },
@@ -663,6 +665,7 @@ fn name_and_value(label: &str, action: Action) -> (String, Option<String>) {
             | Action::ToggleHealthBars
             | Action::ToggleTooltips
             | Action::ToggleAutosave
+            | Action::Language
             | Action::ToggleMuteAll
             | Action::Filter
             | Action::Speed

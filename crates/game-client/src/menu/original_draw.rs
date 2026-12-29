@@ -132,15 +132,7 @@ pub trait Metrics {
     fn height(&self, size: Size) -> i32;
 }
 
-/// A character's glyph index in a 224-glyph font: Latin-1 from 0x20, anything else as '?'.
-pub fn glyph(c: char) -> usize {
-    let code = c as u32;
-    if (0x20..=0xFF).contains(&code) {
-        code as usize - 0x20
-    } else {
-        '?' as usize - 0x20
-    }
-}
+pub use crate::messages::dialog_art::glyph;
 
 impl Metrics for FrontEnd {
     fn width(&self, size: Size, text: &str) -> i32 {

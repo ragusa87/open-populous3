@@ -371,6 +371,7 @@ pub(crate) struct GameSetup<'w> {
     health_bars: ResMut<'w, crate::units::HealthBars>,
     tooltips_off: ResMut<'w, crate::tooltip::TooltipsOff>,
     autosave: ResMut<'w, crate::savegame::Autosave>,
+    language: ResMut<'w, crate::language::PlayerLanguage>,
 }
 
 /// Leaves the current game for the main menu (the pause menu's "Main menu", and `game_end.rs`'s dismiss): resets
@@ -447,6 +448,7 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "pause" => (vec![Paused], true),
         "shortcuts" => (vec![Paused, OptionsGame, Shortcuts], true),
         "options" | "audio" => (vec![Paused, OptionsSound], true),
+        "options-game" => (vec![Paused, OptionsGame], true),
         "save" => (vec![Paused, SaveGame], true),
         "load" => (vec![Paused, LoadGame], true),
         "delete" => (vec![Paused, LoadGame, DeleteSave], true),
@@ -589,6 +591,7 @@ fn apply(
         Some(Outcome::ToggleAutosave) => {
             game.autosave.0 = !game.autosave.0;
         }
+        Some(Outcome::CycleLanguage { back }) => game.language.cycle(back),
         Some(Outcome::CycleSpeed { back }) => {
             game.speed.cycle(back, game.dev.0);
         }

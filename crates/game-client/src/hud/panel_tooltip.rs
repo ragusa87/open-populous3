@@ -69,7 +69,7 @@ pub fn format_help(raw: &str, args: &[HelpArg]) -> String {
     out
 }
 
-/// The texts of the player's install (English), None without them.
+/// The texts of the player's install, None without them.
 #[derive(Resource, Default)]
 struct Texts(Option<Language>);
 
@@ -82,21 +82,21 @@ impl Plugin for PanelTooltipPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Texts>()
             .add_systems(Startup, (load_texts, spawn_tooltip))
+            .add_systems(Update, load_texts.run_if(crate::language::switched))
             .add_systems(Update, show_tooltip);
     }
 }
 
-fn load_texts(levels: Res<LevelList>, look: Res<super::PanelLook>, mut texts: ResMut<Texts>) {
+fn load_texts(
+    levels: Res<LevelList>,
+    look: Res<super::PanelLook>,
+    language: Res<crate::language::PlayerLanguage>,
+    mut texts: ResMut<Texts>,
+) {
     if !levels.original_art || *look != super::PanelLook::Original {
         return;
     }
-    let Some(install) = levels.data_dir.parent() else {
-        return;
-    };
-    let dir = pop3_format::install::subdir(install, "language");
-    texts.0 = Language::load(&dir, 0)
-        .map_err(|e| warn!("original panel texts: {e}"))
-        .ok();
+    texts.0 = crate::language::original_texts(&levels, language.now);
 }
 
 fn spawn_tooltip(mut commands: Commands) {

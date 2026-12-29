@@ -28,6 +28,7 @@ impl Plugin for MessagesPlugin {
             .init_resource::<ReturnPoint>()
             .init_resource::<view::DialogAssets>()
             .add_systems(Startup, (book::load, view::spawn))
+            .add_systems(Update, book::load.run_if(crate::language::switched))
             .add_systems(
                 Update,
                 (

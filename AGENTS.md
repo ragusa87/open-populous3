@@ -166,10 +166,11 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - `just level-info file.dat`: dump parsed level, its computer tribes' scripts as source.
 - `just sprites`: `target/sprites.html` (every original sprite, needs an install) and `target/audio.html` (each sound our
   code asks for, those we have none of our own for first; docs/specs/sound.md "Adding a sound"). Never commit them.
+- `--language=en|fr|de|es|sv|nl|pl`: the language of the texts for the run, over the setting (docs/specs/language.md).
 - `--mute` (`=on`): no audio device opened for the run (not saved; the Audio page's Mute all is the saved
   setting). `--debug-audio`: one log line per sound/music request (channel, cue/variant, clip, position, gain or
   why skipped). Settings are JSON in the platform config dir (`~/.config/open-populous/settings.json` on Linux);
-  `POP3_CONFIG_DIR=dir` reads `dir/settings.json` instead. `MENU=options` (or `audio`) opens the options' Sound tab for `just shot`.
+  `POP3_CONFIG_DIR=dir` reads `dir/settings.json` instead. `MENU=options` (or `audio`) opens the options' Sound tab for `just shot`, `options-game` the Game tab.
 - Saved games (docs/specs/savegame.md): `<name>.opsave` in `<data dir>/open-populous/saves/` (`POP3_SAVE_DIR=dir`
   instead), never mixed with the original game's saves; F9/F8 quick save/load, Save/Load game in the menus.
   `POP3_LOAD=file` starts on a save, `SAVE_AT=n` quick-saves `n` frames in, `MENU=save|load|name` opens those pages

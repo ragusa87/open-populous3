@@ -97,6 +97,8 @@ pub enum Action {
     ToggleHealthBars,
     ToggleTooltips,
     ToggleAutosave,
+    /// The language of the texts (`language::PlayerLanguage`).
+    Language,
     Speed,
     Volume(Slot),
     ToggleMuteAll,
@@ -219,13 +221,14 @@ impl Context {
 }
 
 /// The credits page's lines: ours, and the free assets' authors and licences (assets/CREDITS.md has them in full).
-pub const CREDITS: [&str; 10] = [
+pub const CREDITS: [&str; 11] = [
     "Open Populous, by its contributors",
     "Code: AGPL-3.0-or-later",
     "Characters, trees: Quaternius, CC0 1.0",
     "Buildings, levels: Open Populous contributors, CC0 1.0",
     "Sea, clouds, wood pile: Open Populous contributors, CC0 1.0",
     "Menu picture, panel icons: Open Populous contributors, LGPL-2.1",
+    "Font: Fira Mono by Mozilla, OFL 1.1",
     "Built with Bevy and Rust",
     "A fan project, not affiliated with the original's makers",
     "The original's files are read from your own install only",
@@ -399,6 +402,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 line("Health bars", Action::ToggleHealthBars),
                 line("Tooltips", Action::ToggleTooltips),
                 line("Autosave", Action::ToggleAutosave),
+                line("Language", Action::Language),
                 line("Shortcuts", Action::Open(Page::Shortcuts)),
             ];
             out.extend(tabs(page));
@@ -466,6 +470,7 @@ pub struct Shown {
     pub health_bars: bool,
     pub tooltips: bool,
     pub autosave: bool,
+    pub language: crate::language::Language,
     pub speed: GameSpeed,
     pub mixer: Mixer,
 }
@@ -481,6 +486,7 @@ pub fn label((name, action): (&str, Action), shown: &Shown) -> String {
         Action::ToggleHealthBars => format!("{name}: {}", on_off(shown.health_bars)),
         Action::ToggleTooltips => format!("{name}: {}", on_off(shown.tooltips)),
         Action::ToggleAutosave => format!("{name}: {}", on_off(shown.autosave)),
+        Action::Language => format!("{name}: {}", shown.language.name()),
         Action::Speed => format!("{name}: x{}", shown.speed.times),
         Action::Volume(slot) => format!("{name}: {}%", shown.mixer.level(slot).percent()),
         Action::ToggleMuteAll => format!("{name}: {}", on_off(shown.mixer.mute_all)),
@@ -664,6 +670,7 @@ mod tests {
             health_bars: false,
             tooltips: true,
             autosave: false,
+            language: crate::language::Language::French,
             speed: GameSpeed {
                 paused: false,
                 times: 4,
@@ -677,6 +684,10 @@ mod tests {
         assert_eq!(
             label(("Health bars", Action::ToggleHealthBars), &shown),
             "Health bars: off"
+        );
+        assert_eq!(
+            label(("Language", Action::Language), &shown),
+            "Language: Français"
         );
         assert_eq!(
             label(("Game speed", Action::Speed), &shown),

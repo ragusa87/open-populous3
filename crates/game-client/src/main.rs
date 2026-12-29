@@ -61,6 +61,7 @@ mod firebrands;
 mod flame;
 mod flyby;
 mod fog;
+mod fonts;
 mod footprints;
 mod game_end;
 mod game_frame;
@@ -75,6 +76,7 @@ mod hover;
 mod hud;
 mod input_lock;
 mod keymap;
+mod language;
 mod lava;
 #[cfg(test)]
 mod level_check;
@@ -173,7 +175,7 @@ fn main() {
             app.add_plugins(plugins);
         }
     }
-    app.add_plugins(script_timer::ScriptTimerPlugin)
+    app.add_plugins((fonts::FontsPlugin, script_timer::ScriptTimerPlugin))
         .add_plugins(control::ControlPlugin {
             original: opts.use_original,
             addr: opts.control.clone(),
@@ -213,6 +215,9 @@ fn main() {
                         open_graphics: opts.open_graphics,
                     },
                     ground_material::GroundMaterialPlugin,
+                    language::LanguagePlugin {
+                        flag: opts.language,
+                    },
                 ),
                 camera::CameraPlugin,
                 virtual_cursor::VirtualCursorPlugin,
@@ -337,6 +342,8 @@ struct Options {
     debug_audio: bool,
     /// `--control[=ip:port]`: the pilot listener's address, the default one for a bare `--control`.
     control: Option<String>,
+    /// `--language=<code>`: this run's language, over the setting.
+    language: Option<language::Language>,
     unknown: Vec<String>,
 }
 
@@ -360,6 +367,12 @@ impl Options {
                 "--control" => o.control = Some(control::DEFAULT_ADDR.to_string()),
                 f if f.starts_with("--control=") => {
                     o.control = Some(f["--control=".len()..].to_string())
+                }
+                f if f.starts_with("--language=") => {
+                    match language::from_flag(&f["--language=".len()..]) {
+                        Ok(l) => o.language = Some(l),
+                        Err(why) => o.unknown.push(why),
+                    }
                 }
                 _ => o.unknown.push(flag),
             }
@@ -396,6 +409,14 @@ mod tests {
             !Options::parse(args(&[]), true).use_original,
             "env var disables too"
         );
+    }
+
+    #[test]
+    fn a_language_for_this_run_or_why_not() {
+        let o = Options::parse(args(&["--language=fr", "x.dat"]), false);
+        assert_eq!(o.language, Some(language::Language::French));
+        let o = Options::parse(args(&["--language=xx"]), false);
+        assert_eq!((o.language, o.unknown.len()), (None, 1));
     }
 
     #[test]

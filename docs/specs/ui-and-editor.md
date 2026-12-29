@@ -153,7 +153,7 @@ when the widget's size changes.
   [player]), and per type those carrying one; always shown [ours: the
   original's flag that shows them has no known setter]. The rows are our `headcount::state_of`, not the original's
   state rule ([../todo/ui.md](../todo/ui.md) "Panel").
-- Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
+- Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's text by its number, in the player's language, at the pointer
   + (8, 20) units, `%d`/`%s` filled, the mouse-button marks written "(L)"/"(R)" [ours].
 
 ### Population (`hud/population.rs`, the huts box in `hud/stats.rs`)
@@ -574,7 +574,7 @@ original's save are never touched). With an install its first entry is a filter,
 page too: our levels, then "Random island", the generated map. The selected level's briefing shows under the list. Any
 level started from the page and won leads back to it.
 Options: two tabs, Sound (Master, Music, Fx volumes, Mute all; a note when there is no audio device) and Game (Game
-speed, Dev mode, Autosave: savegame.md, Health bars: over the player's damaged people, units.md, Tooltips: the world's and the panel's, `tooltip::TooltipsOff`, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
+speed, Dev mode, Language: language.md, Autosave: savegame.md, Health bars: over the player's damaged people, units.md, Tooltips: the world's and the panel's, `tooltip::TooltipsOff`, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
 other switches in place, Back leaves both; settings apply at once and are kept on leaving (`user_settings`).
 Every level file of the install (`world::sort_levels`: level-number order, any file name case), campaign or not,
 is reachable from the command line and, in dev mode only, with PgUp/PgDn in the game (`keymap.rs`: no binding with
@@ -621,7 +621,8 @@ a warning. No decoder of our own yet.
 The files, as `ffprobe` reports them (French release): EA TGQ video (`tqi`), 320x352 at 25 fps, with EA ADPCM
 sound, stereo 22 050 Hz; a file's soundtracks are its audio packets in turn (four per video frame in `p3intro1`
 and `p3intro2`). The intro by language is the original's table (rev/menus.md "Intro movie", `movie::intro_file`),
-falling back to `p3intro1`'s first soundtrack when the file is missing; ours always plays English.
+in the player's language,
+falling back to `p3intro1`'s first soundtrack when the file is missing.
 `MOVIE=intro` plays it over the main menu at start (with `POP3_START=menu`, for shots).
 
 ## Tutorial

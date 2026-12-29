@@ -21,6 +21,10 @@ pub enum Outcome {
     ToggleHealthBars,
     ToggleTooltips,
     ToggleAutosave,
+    /// The language one step on, or back.
+    CycleLanguage {
+        back: bool,
+    },
     /// The game speed one step on, or back.
     CycleSpeed {
         back: bool,
@@ -245,6 +249,7 @@ impl MenuNav {
             Action::ToggleTooltips => Some(Outcome::ToggleTooltips),
             Action::ToggleAutosave => Some(Outcome::ToggleAutosave),
             Action::Speed => Some(Outcome::CycleSpeed { back: false }),
+            Action::Language => Some(Outcome::CycleLanguage { back: false }),
             Action::Volume(slot) => Some(Outcome::CycleVolume(slot)),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
             Action::Leave => Some(Outcome::Leave),
@@ -273,6 +278,7 @@ impl MenuNav {
     fn value_step(&self, i: usize, delta: i32) -> Option<Outcome> {
         match self.entries().get(i)?.1 {
             Action::Speed => Some(Outcome::CycleSpeed { back: delta < 0 }),
+            Action::Language => Some(Outcome::CycleLanguage { back: delta < 0 }),
             Action::Volume(slot) => Some(Outcome::StepVolume(slot, delta.signum() * Level::STEP)),
             Action::ToggleDev => Some(Outcome::ToggleDev),
             Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),

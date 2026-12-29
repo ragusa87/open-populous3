@@ -30,6 +30,7 @@ impl Plugin for EncyclopaediaPlugin {
             .add_message::<OpenPage>()
             .add_plugins(view::EncyclopaediaViewPlugin)
             .add_systems(Startup, load_texts)
+            .add_systems(Update, load_texts.run_if(crate::language::switched))
             .add_systems(
                 PreUpdate,
                 query_click
@@ -84,14 +85,12 @@ pub struct QueryButton {
     pub asks: bool,
 }
 
-fn load_texts(levels: Res<LevelList>, mut pages: ResMut<Pages>) {
-    let Some(install) = levels.data_dir.parent().filter(|_| levels.original_files) else {
-        return;
-    };
-    let dir = pop3_format::install::subdir(install, "language");
-    pages.language = Language::load(&dir, 0)
-        .map_err(|e| warn!("encyclopaedia texts: {e}"))
-        .ok();
+fn load_texts(
+    levels: Res<LevelList>,
+    language: Res<crate::language::PlayerLanguage>,
+    mut pages: ResMut<Pages>,
+) {
+    pages.language = crate::language::original_texts(&levels, language.now);
 }
 
 /// In query mode a click on a widget is a question: the widget and the world never see it. A click elsewhere, or the
