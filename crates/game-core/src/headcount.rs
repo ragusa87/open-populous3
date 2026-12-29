@@ -162,6 +162,7 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
         | Action::Hacking { .. }
         | Action::BreakingIn { .. }
         | Action::Arson { .. }
+        | Action::TreeArson { .. }
         | Action::Throwing { .. }
         | Action::Preaching(_)
         | Action::Queuing { .. }

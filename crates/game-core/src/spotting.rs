@@ -34,7 +34,8 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         | Action::Hammering
         | Action::Worshipping { .. }
         | Action::Grazing { .. }
-        | Action::Arson { .. } => Some(stats.sight_at_work),
+        | Action::Arson { .. }
+        | Action::TreeArson { .. } => Some(stats.sight_at_work),
         Action::Challenge { .. }
         | Action::Melee { .. }
         | Action::Listening { .. }

@@ -430,6 +430,12 @@ pub enum Action {
         target: Target,
         left: Countdown,
     },
+    /// A spy by the tree at `tree`, setting it on fire (arson.rs): `left` turns of `stage` to go.
+    TreeArson {
+        tree: (u16, u16),
+        stage: crate::arson::Stage,
+        left: Countdown,
+    },
     /// A spy at the wall of `building`, setting it on fire (arson.rs): `left` turns of `stage` to go.
     Arson {
         building: crate::building::BuildingId,
@@ -545,7 +551,7 @@ impl Action {
             Action::Hacking { .. } | Action::BreakingIn { .. } | Action::Throwing { .. } => {
                 "Attacking"
             }
-            Action::Arson { .. } => "Setting fire",
+            Action::Arson { .. } | Action::TreeArson { .. } => "Setting fire",
             Action::Hunting | Action::Closing { .. } => "Hunting",
             Action::Carrying { .. } => "Carrying",
             Action::Grabbed { .. } => "Captured",
@@ -596,6 +602,7 @@ impl Action {
             | Action::Building { left }
             | Action::Hacking { left, .. }
             | Action::Arson { left, .. }
+            | Action::TreeArson { left, .. }
             | Action::Throwing { left, .. }
             | Action::Boarding { left, .. }
             | Action::Alighting { left, .. }
@@ -693,6 +700,10 @@ pub enum Order {
     /// Spies: set the building `building` on fire (`GameMap::go_arson`); only the computer gives it.
     Arson {
         building: BuildingId,
+    },
+    /// Spies: set the tree at `tree` on fire (`GameMap::go_burn_tree`).
+    BurnTree {
+        tree: (u16, u16),
     },
     /// Spies: take on `tribe`'s look (`Unit::disguise_as`), whatever they are doing: it never interrupts them.
     Disguise {
@@ -832,6 +843,9 @@ pub struct Unit {
     /// The building a spy is out to set on fire (arson.rs): kept through fights, which only interrupt it, until
     /// it burns, is gone, the spy dies or gets another order.
     pub(crate) arson: Option<BuildingId>,
+    /// The tree a spy is out to set on fire, the same way.
+    #[serde(default)]
+    pub(crate) tree_arson: Option<(u16, u16)>,
     /// The attack order a fight (`Unit::join` into a `Challenge` or `Melee`) put on hold, to pick back up
     /// (`Unit::release`) where it left off once the fight is behind it, even a fight cut short by a blast's push
     /// (rev/combat.md "Resuming a fight cut short by a push"): entering or being flung out of a fight
@@ -1007,6 +1021,7 @@ impl Unit {
             to_vehicle: None,
             queue: Vec::new(),
             arson: None,
+            tree_arson: None,
             resume_attack: None,
             return_home: None,
             guard_after: None,
@@ -1607,7 +1622,8 @@ impl Unit {
             | Order::GetOff
             | Order::Guard
             | Order::Disguise { .. }
-            | Order::Arson { .. } => Action::Idle,
+            | Order::Arson { .. }
+            | Order::BurnTree { .. } => Action::Idle,
             Order::CutTree { tree } => {
                 self.to_tree = Some(tree);
                 Action::Walking { to: tree }
@@ -1816,7 +1832,7 @@ impl Unit {
                     };
                 }
             }
-            Action::Arson { .. } => {}
+            Action::Arson { .. } | Action::TreeArson { .. } => {}
             // All driven by `GameMap::tend_angels_of_death`, same shape as `Attacking`/`tend_attacks`.
             Action::Hunting
             | Action::Closing { .. }
@@ -2684,6 +2700,7 @@ impl Unit {
     pub fn change_owner(&mut self, tribe: TribeId) {
         self.drop_plans();
         self.arson = None;
+        self.tree_arson = None;
         self.resume_attack = None;
         self.owner = Owner::Tribe(tribe);
         if self.kind == UnitKind::Wildman {

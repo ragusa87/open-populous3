@@ -429,7 +429,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::OnFire { .. } => Pose::Panic,
         Action::Hacking { .. } => Pose::Hack,
         Action::Throwing { .. } => Pose::Throw,
-        Action::Arson { .. } => Pose::SetFire,
+        Action::Arson { .. } | Action::TreeArson { .. } => Pose::SetFire,
         Action::Listening { .. } => Pose::Listen,
         Action::Queuing { .. } if carrying => Pose::CarryIdle,
         Action::Queuing { .. } => Pose::Idle,
@@ -619,7 +619,9 @@ pub fn frame_index(pose: Pose, frames: usize, action: &Action, now: SimNow, alph
             .map_or(0, |c| ((progress(c, alpha) * n as f32) as usize).min(n - 1))
     };
     match action {
-        Action::Arson { stage, .. } if pose == Pose::SetFire && frames > SET_FIRE_CROUCHED.end => {
+        Action::Arson { stage, .. } | Action::TreeArson { stage, .. }
+            if pose == Pose::SetFire && frames > SET_FIRE_CROUCHED.end =>
+        {
             set_fire_frame(*stage, done(SET_FIRE_CROUCHED.start), now)
         }
         Action::Casting { .. }

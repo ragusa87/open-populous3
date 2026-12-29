@@ -2946,6 +2946,7 @@ impl GameMap {
             self.tend_attacks();
             self.tend_wrecking();
             self.tend_arson();
+            self.tend_tree_arson();
             self.tend_wildmen();
             self.tend_statue_angels();
             self.tend_angels_of_death();
@@ -4243,6 +4244,7 @@ impl GameMap {
         self.unassign(i);
         self.leave_formation(self.units[i].id);
         self.units[i].arson = None;
+        self.units[i].tree_arson = None;
         match order {
             Order::Build { site } => self.assign(i, site),
             Order::Enter { site } => self.go_in(i, site),
@@ -4252,11 +4254,12 @@ impl GameMap {
             Order::PickUp { at } => self.pick_up(i, at),
             Order::Attack {
                 target: crate::unit::Target::Building(b),
-            } if self.units[i].kind == UnitKind::Spy => self.go_arson(i, b),
+            } if self.units[i].kind == UnitKind::Spy && self.is_built(b) => self.go_arson(i, b),
             Order::Attack { target } => self.go_attack(i, target),
             Order::Board { vehicle } => self.go_board(i, vehicle),
             Order::Guard => self.go_guard(i),
             Order::Arson { building } => self.go_arson(i, building),
+            Order::BurnTree { tree } => self.go_burn_tree(i, tree),
             order => self.units[i].start(order),
         }
     }
@@ -4342,16 +4345,19 @@ impl GameMap {
             },
         };
         let tree = (chosen.x, chosen.z);
-        let taken = self.taken_spots(&[id]);
-        let me = (u.x, u.z);
-        let spots = slots::free_spots_near(&self.ground(), slots::spot_of(tree), &taken, 8);
-        if let Some(stand) = spots
-            .iter()
-            .map(|&s| slots::spot_centre(s))
-            .min_by_key(|&p| torus_dist2(me, p))
-        {
+        if let Some(stand) = self.beside(i, tree) {
             self.units[i].go_cut(tree, stand);
         }
+    }
+
+    /// The free standing spot next to the tree at `tree` nearest to unit `i`.
+    pub(crate) fn beside(&self, i: usize, tree: (u16, u16)) -> Option<(u16, u16)> {
+        let u = &self.units[i];
+        let taken = self.taken_spots(&[u.id]);
+        slots::free_spots_near(&self.ground(), slots::spot_of(tree), &taken, 8)
+            .iter()
+            .map(|&s| slots::spot_centre(s))
+            .min_by_key(|&p| torus_dist2((u.x, u.z), p))
     }
 
     /// The lowest slot (`crate::guard::orbit_point`) not already held by one of `shaman`'s own living
@@ -4604,7 +4610,7 @@ impl GameMap {
     }
 
     /// Orders sending the player's `units` to the tree `tree` (index in `trees`): braves cut it (or
-    /// a neighbour), the others walk next to it.
+    /// a neighbour), the others walk next to it; spies alone set it on fire (rev/orders.md "Arson" [exe]).
     pub fn cut_orders(&self, player: TribeId, units: &[UnitId], tree: usize) -> Vec<Command> {
         let Some(t) = self.trees.get(tree) else {
             return Vec::new();
@@ -4615,6 +4621,15 @@ impl GameMap {
             return self.dispatch(player, units, at);
         }
         let mine = |u: &&Unit| u.owner == player && u.is_alive() && units.contains(&u.id);
+        let spies = || self.units.iter().filter(mine);
+        if spies().next().is_some() && spies().all(|u| u.kind == UnitKind::Spy) {
+            let burn = |u: &Unit| Command::OrderUnit {
+                player,
+                unit: u.id,
+                order: Order::BurnTree { tree: at },
+            };
+            return spies().map(burn).collect();
+        }
         let braves: Vec<UnitId> = self
             .units
             .iter()

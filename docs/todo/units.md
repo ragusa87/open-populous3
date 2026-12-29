@@ -8,9 +8,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Wildmen: state 34 ("noticing" a person, a
   head or a vehicle nearby); a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Spies (units.md "Spies"): check ours against the traced player arson rule (spies alone selected: a click on
-  a complete foreign building sets it on fire, on a tree too; a mixed selection or a site gives the ordinary
-  attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
+- [ ] Spies (units.md "Spies"): spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
 - [ ] Hover highlight (rev/camera.md "Object face shading"): the original highlights the player's own and neutral models, enemy

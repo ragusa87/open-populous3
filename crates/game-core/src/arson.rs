@@ -2,7 +2,8 @@
 //! kind 15"): it walks up to the middle of the building's wall, crouches, lights a firebrand and leaves it burning
 //! on the wall, and the building catches fire as if struck by lightning (`GameMap::set_fire`, lit by its real
 //! tribe), then it lingers. The computer's own order (`ai_spy.rs`), and a spy's attack on a building. Knocked out
-//! of it by a fight, it starts over, until the building burns, is gone, or the spy dies.
+//! of it by a fight, it starts over, until the building burns, is gone, or the spy dies. A tree, the same way
+//! (`Order::BurnTree`, the original's kind 13).
 
 use crate::building::BuildingId;
 use crate::effect::{Effect, EffectKind};
@@ -25,7 +26,8 @@ pub const FIREBRAND_TICKS: Ticks = Ticks::new(64);
 /// Close enough to its spot to start aiming, world units: the original's 12 on both axes [exe].
 const ARRIVED: i32 = 12;
 /// Close enough when it cannot get closer (stranded, or stopped short): within a cell on both axes. Ours holds one
-/// person per standing spot, so a second spy on the same building stands beside the first `[ours]`.
+/// person per standing spot, so a second spy on the same building stands beside the first `[ours]`; so do those at a
+/// tree, where the original's is 112 [exe].
 const ARRIVED_BESIDE: i32 = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -50,6 +52,95 @@ impl GameMap {
         if u.kind == UnitKind::Spy && enemy {
             self.units[i].start(Order::Stop);
             self.units[i].arson = Some(building);
+        }
+    }
+
+    /// Whether `building` stands complete: a site is hacked at by spies like by anyone ("Arson" [exe]).
+    pub(crate) fn is_built(&self, building: BuildingId) -> bool {
+        self.building(building)
+            .is_some_and(|b| b.stage() == crate::building::Stage::Built)
+    }
+
+    /// `Order::BurnTree`: spy `i` goes to set the tree at `tree` on fire; anyone else ignores it.
+    pub(crate) fn go_burn_tree(&mut self, i: usize, tree: (u16, u16)) {
+        if self.units[i].kind == UnitKind::Spy && self.burnable_tree(tree) {
+            self.units[i].start(Order::Stop);
+            self.units[i].tree_arson = Some(tree);
+        }
+    }
+
+    fn burnable_tree(&self, tree: (u16, u16)) -> bool {
+        self.trees
+            .iter()
+            .any(|t| (t.x, t.z) == tree && t.size > 0 && t.burning.is_none())
+    }
+
+    /// Every spy out to burn a tree: walks up to it, then aims, throws and lingers as at a building, its disguise
+    /// kept (nobody owns a tree to notice it, ours).
+    pub(crate) fn tend_tree_arson(&mut self) {
+        for i in 0..self.units.len() {
+            let Some(tree) = self.units[i].tree_arson else {
+                continue;
+            };
+            let u = &self.units[i];
+            match u.action {
+                _ if !u.is_alive() => self.units[i].tree_arson = None,
+                Action::TreeArson { stage, left, .. } => self.tree_arson_turn(i, tree, stage, left),
+                Action::Idle | Action::Stranded { .. } if u.in_the_open() => {
+                    let near = |d: i32| d.abs() <= ARRIVED_BESIDE;
+                    let there = near(torus_delta(u.x, tree.0)) && near(torus_delta(u.z, tree.1));
+                    if !self.burnable_tree(tree) {
+                        self.units[i].tree_arson = None;
+                    } else if there {
+                        self.units[i].face(tree);
+                        self.units[i].action = Action::TreeArson {
+                            tree,
+                            stage: Stage::Aim,
+                            left: Countdown::new(AIM_TICKS),
+                        };
+                    } else if let (Action::Idle, Some((x, z))) = (u.action, self.beside(i, tree)) {
+                        self.units[i].start(Order::MoveTo { x, z });
+                    } else {
+                        self.units[i].tree_arson = None; // no way there
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// One turn of spy `i`'s arson on the tree at `tree`.
+    fn tree_arson_turn(&mut self, i: usize, tree: (u16, u16), stage: Stage, mut left: Countdown) {
+        let done = left.tick();
+        let (owner, at) = (self.units[i].owner, (self.units[i].x, self.units[i].z));
+        let next = match stage {
+            Stage::Aim | Stage::Windup if !self.burnable_tree(tree) => None,
+            _ if !done => Some((stage, left)),
+            Stage::Aim => Some((Stage::Windup, Countdown::new(WINDUP_TICKS))),
+            Stage::Windup => {
+                self.apply_events(vec![WorldEvent::SpawnEffect(Effect::new(
+                    owner,
+                    at,
+                    Countdown::new(FIREBRAND_TICKS),
+                    EffectKind::Firebrand { to: tree },
+                ))]);
+                Some((Stage::Flight, Countdown::new(FLIGHT_TICKS)))
+            }
+            Stage::Flight => {
+                if let Some(t) = self.trees.iter_mut().find(|t| (t.x, t.z) == tree) {
+                    t.ignite();
+                }
+                self.units[i].show_itself();
+                Some((Stage::Withdraw, Countdown::new(WITHDRAW_TICKS)))
+            }
+            Stage::Withdraw => None,
+        };
+        self.units[i].action = match next {
+            Some((stage, left)) => Action::TreeArson { tree, stage, left },
+            None => Action::Idle,
+        };
+        if next.is_none() {
+            self.units[i].tree_arson = None;
         }
     }
 
@@ -459,6 +550,79 @@ mod tests {
         assert!(
             !u.disguised() && u.arson.is_none() && map.building(hut).unwrap().burning.is_none()
         );
+    }
+
+    #[test]
+    fn a_site_is_hacked_at_not_set_on_fire() {
+        let (mut map, hut, spy) = scene(UnitKind::Spy);
+        let attack = Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: spy,
+            order: Order::Attack {
+                target: crate::unit::Target::Building(hut),
+            },
+        };
+        map.apply(&attack);
+        assert_eq!(map.unit(spy).unwrap().arson, Some(hut), "complete");
+        let site = map.add_building(Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            60 * 512,
+            70 * 512,
+            0,
+        ));
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: spy,
+            order: Order::Attack {
+                target: crate::unit::Target::Building(site),
+            },
+        });
+        let u = map.unit(spy).unwrap();
+        assert_eq!(u.arson, None);
+        assert!(
+            matches!(u.action, Action::Attacking { .. }),
+            "{:?}",
+            u.action
+        );
+    }
+
+    #[test]
+    fn spies_alone_burn_a_tree_with_braves_they_only_walk_there() {
+        let (mut map, _, spy) = scene(UnitKind::Spy);
+        let (cx, cz) = map.unit(spy).unwrap().cell();
+        map.trees.clear();
+        map.trees.push(crate::tree::Tree::new((cx + 4, cz), 1, 4));
+        let at = (map.trees[0].x, map.trees[0].z);
+        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        let burns = |c: &Command| {
+            matches!(
+                c,
+                Command::OrderUnit {
+                    order: Order::BurnTree { .. },
+                    ..
+                }
+            )
+        };
+        assert!(
+            !map.cut_orders(TribeId::Blue, &[spy, brave], 0)
+                .iter()
+                .any(burns)
+        );
+        let orders = map.cut_orders(TribeId::Blue, &[spy], 0);
+        assert!(orders.len() == 1 && burns(&orders[0]));
+        map.apply(&orders[0]);
+        let lit = |m: &GameMap| m.trees[0].burning.is_some();
+        for _ in 0..40 {
+            map.tick();
+            let u = map.unit(spy).unwrap();
+            eprintln!("{:?} {:?} {:?}", u.action, u.tree_arson, (u.x, u.z, at));
+        }
+        assert!(until(&mut map, 600, lit).is_some(), "set on fire");
+        until(&mut map, 100, |m| m.unit(spy).unwrap().tree_arson.is_none()).expect("done");
+        assert_eq!(map.unit(spy).unwrap().action, Action::Idle);
+        let stayed = map.unit(spy).unwrap();
+        assert!(torus_delta(stayed.x, at.0).abs() <= ARRIVED_BESIDE);
     }
 
     #[test]

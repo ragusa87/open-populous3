@@ -382,7 +382,7 @@ targets. Explicit orders still go by the real tribe: a player can always attack 
   cursor (`CursorLook::RevealSpy`, our own punch badge). Never while it settles: it is an ordinary enemy then.
 
 **Arson** (`Order::Arson { building }`, `Action::Arson`, arson.rs): the computer's own order, and what a spy's
-attack on an enemy building does (user-confirmed in play: it never hacks at the door like other fighters; the
+attack on a complete enemy building does (user-confirmed in play: it never hacks at the door like other fighters; the
 original arms it for a selection of spies only, rev/orders.md "Arson"). The original's spy never goes in: it lights
 the building from outside its back wall and stays there. The spy walks to the middle
 of the building's back wall, opposite the door, wherever it comes from (`GameMap::arson_spot`, as the original's
@@ -403,7 +403,12 @@ notice (`GameMap::noticed`, as the original, "Arson" substate 4): a roll under t
 `SPY_DISCOVER_CHANCE` (0 for a tribe without a computer player: never), only for a human player's spy and never
 in a multiplayer game, unmasks it. A fight only interrupts
 it: back on its feet, it starts over, until the building burns or is gone, it dies, or gets another order.
-The original's wood-pile arson (kind 13) is never issued there: not implemented.
+A site under construction gets the ordinary attack, spies hacking at it like anyone (rev/orders.md "Arson" [exe]). A spy
+in a mixed selection still sets a complete building on fire (kept: user-confirmed in play), where the original's then
+hacks at it with the others.
+**Trees** (`Order::BurnTree { tree }`, `Action::TreeArson`; the original's kind 13): a click on a tree with wood, spies alone
+selected (`GameMap::cut_orders`), sends them to burn it: up to a free spot by it, the same aim, windup and firebrand,
+then it catches fire (`Tree::ignite`). They keep their disguise [ours: not traced].
 
 **Computer tribes** (ai_spy.rs): with `STATE_SABOTAGE` on, every 64 turns, idle spies up to `MAX_SPY_ATTACKS` out
 at once (concurrent sabotage raids, one spy each, as the original) are each sent against a random building (walls

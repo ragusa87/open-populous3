@@ -104,7 +104,8 @@ pub fn encode(msg: &Message) -> Vec<u8> {
 /// (`SetPatrolTarget`/`AddPatrolTargetPoint`), or nothing more (`ReleasePatrol`); tag 19 is retired (the old group
 /// formation command: formations now form on their own in the tick); for cancelling a guard, nothing more
 /// (`CancelGuard`); an order tag of `Order::Guard` takes no payload either, one of
-/// `Order::Disguise` a `u8` tribe, one of `Order::Arson` a `u32` building id.
+/// `Order::Disguise` a `u8` tribe, one of `Order::Arson` a `u32` building id, one of `Order::BurnTree`
+/// the tree's `u16 x, z`.
 fn encode_command(b: &mut Vec<u8>, command: &Command) {
     match command {
         Command::Cast { player, spell, on } => {
@@ -468,6 +469,11 @@ fn encode_order(b: &mut Vec<u8>, order: &Order) {
             b.push(17);
             put_id(b, *building);
         }
+        Order::BurnTree { tree } => {
+            b.push(18);
+            b.extend(tree.0.to_le_bytes());
+            b.extend(tree.1.to_le_bytes());
+        }
     }
 }
 
@@ -737,6 +743,9 @@ fn decode_order(c: &mut Cursor) -> Option<Order> {
             tribe: TribeId::from_u8(c.u8()?)?,
         },
         17 => Order::Arson { building: c.id()? },
+        18 => Order::BurnTree {
+            tree: (c.u16()?, c.u16()?),
+        },
         _ => return None,
     })
 }
@@ -1113,6 +1122,13 @@ mod tests {
                     unit: Id::from_raw(8),
                     order: Order::Arson {
                         building: Id::from_raw(9),
+                    },
+                },
+                Command::OrderUnit {
+                    player: TribeId::Green,
+                    unit: Id::from_raw(8),
+                    order: Order::BurnTree {
+                        tree: (300, 65_000),
                     },
                 },
                 Command::OpenMessage {
