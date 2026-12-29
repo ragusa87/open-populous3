@@ -80,7 +80,7 @@ pub fn make() -> Made {
         (CONVERT, 3),
         (BLAST, 3),
         (SWARM, 3),
-        (LIGHTNING, 4),
+        (LIGHTNING, 7),
         (LAND_BRIDGE, 3),
     ] {
         land.village((x as i32, z as i32), r);
@@ -120,6 +120,11 @@ pub fn make() -> Made {
         made.place(name, cell);
         made.pyramid(cell, facing, spell, time);
     }
+    made.place("BLAST_GUARDS", (46, 48));
+    made.place("SWARM_GUARDS", (52, 79));
+    made.place("TOWER1", (74, 55));
+    made.place("TOWER2", (74, 62));
+    made.place("HOME_TOWER", (92, 54));
     made.place("REDS", REDS);
     made.place("GREENS", GREENS);
     made.place("YELLOWS", YELLOWS);
@@ -136,7 +141,7 @@ pub fn make() -> Made {
     made.wild_crowd((25, 76), 7);
     made.wild_crowd((40, 80), 7);
     made.wild_crowd((28, 48), 6);
-    made.wild_crowd((52, 74), 6);
+    made.wild_crowd((44, 74), 6);
 
     made.building(RED, Hut { size: 1 }, (53, 23), 3);
     made.building(RED, Hut { size: 1 }, (57, 16), 2);
@@ -154,11 +159,18 @@ pub fn make() -> Made {
     made.building(GREEN, Hut { size: 1 }, (97, 71), 2);
     made.building(GREEN, WarriorTraining, (93, 62), 3);
     made.building(GREEN, Temple, (103, 53), 0);
+    made.building(GREEN, DrumTower, (74, 55), 3);
+    made.building(GREEN, DrumTower, (74, 62), 3);
     made.building(GREEN, DrumTower, (92, 54), 0);
     made.person(GREEN, UnitKind::Shaman, GREENS);
     made.crowd(GREEN, UnitKind::Brave, (102, 64), 13);
     made.crowd(GREEN, UnitKind::Warrior, (97, 58), 6);
     made.crowd(GREEN, UnitKind::Preacher, (96, 66), 3);
+    // At the ruins, each time what one kind of unit answers best: warriors for preachers, preachers for firewarriors,
+    // towers for spies.
+    made.crowd(RED, UnitKind::Warrior, (46, 48), 4);
+    made.crowd(GREEN, UnitKind::Preacher, (52, 79), 3);
+    made.crowd(GREEN, UnitKind::Firewarrior, (72, 58), 2);
 
     made.building(YELLOW, Hut { size: 1 }, (58, 102), 3);
     made.building(YELLOW, Hut { size: 1 }, (74, 103), 1);
@@ -215,12 +227,12 @@ pub const PLAYER: Player = Player {
         },
         Errand {
             people: 24,
-            fighters: 0,
+            fighters: 10,
             what: Learn(BLAST),
         },
         Errand {
             people: 40,
-            fighters: 10,
+            fighters: 16,
             what: Learn(SWARM),
         },
         Errand {
@@ -235,6 +247,7 @@ pub const PLAYER: Player = Player {
 mod tests {
     use super::*;
     use crate::checks::Checks;
+    use game_core::{map::GameMap, tribes::TribeId};
 
     #[test]
     fn four_ruins_are_walked_to_and_the_fifth_needs_a_boat() {
@@ -250,6 +263,38 @@ mod tests {
         assert!(checks.room(BoatHut, cell(HOME), 22) > 0);
         let huts = checks.room(Hut { size: 1 }, cell(HOME), 14);
         assert!(huts >= 8, "{huts} huts");
+    }
+
+    #[test]
+    fn the_guards_stay_at_their_ruins() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/levels/empty-hands/levl3021.dat"
+        );
+        let mut map = GameMap::load_custom(std::path::Path::new(file))
+            .unwrap()
+            .seeded(7);
+        for _ in 0..2160 {
+            map.tick();
+        }
+        let near = |kind, (x, z): Cell| {
+            let there = |v: u16, c: u8| (v as i32 / 512 - c as i32).abs() <= 7;
+            let units = map.units.iter();
+            units
+                .filter(|u| {
+                    u.owner != TribeId::Blue && u.kind == kind && there(u.x, x) && there(u.z, z)
+                })
+                .count()
+        };
+        assert!(near(UnitKind::Warrior, BLAST) >= 4, "Red's at Blast");
+        assert!(near(UnitKind::Preacher, SWARM) >= 3, "Green's at Swarm");
+        let manned = map.units.iter().filter(|u| {
+            u.kind == UnitKind::Firewarrior
+                && u.owner == TribeId::Green
+                && u.inside.is_some()
+                && u.x / 512 < 80
+        });
+        assert_eq!(manned.count(), 2, "both towers over the hollow");
     }
 
     #[test]

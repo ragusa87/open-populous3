@@ -4,6 +4,7 @@
   IF ( INT_GAME_TURN == 0 )
   {
 #village
+    DO STATE_POPULATE_DRUM_TOWER OFF
     DO SET_BASE_MARKER @GREENS
     DO SET_BASE_RADIUS 18
     DO SET_DEFENCE_RADIUS 12
@@ -17,6 +18,10 @@
     DO SET_BUCKET_USAGE ON
 #spell 0 BLAST 128 2 1 6
 #spell 1 SWARM 256 4 1 14
+    // At the ruins, until they fall: nobody replaces them.
+    DO SET_MARKER_ENTRY 0 @SWARM_GUARDS -1 0 0 0 3
+    DO ONLY_STAND_AT_MARKERS
+    DO MARKER_ENTRIES 0 -1 -1 -1
     SET $next 4320
     SET $whom 0
     SET $size 6
@@ -27,6 +32,17 @@
   }
   ELSE
   {
+    // One each in the towers over the hollow, once and for good: left to herself she moves them from tower to tower.
+    IF ( INT_GAME_TURN < 200 )
+    {
+      EVERY 32
+      {
+        DO PUT_PERSON_IN_DT INT_FIREWARRIOR @TOWER1.xz
+        DO PUT_PERSON_IN_DT INT_FIREWARRIOR @TOWER2.xz
+        DO PUT_PERSON_IN_DT INT_RELIGIOUS @HOME_TOWER.xz
+      }
+    }
+    ENDIF
     EVERY 32
     {
       IF ( $back == 0 && INT_GAME_TURN > 4320 )

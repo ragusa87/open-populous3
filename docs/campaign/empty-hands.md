@@ -14,8 +14,8 @@ Highland. Player at (32, 66), Red at (62, 24), Green at (102, 62), Yellow at (66
 
 ## Tribes
 - Player: 20 people, 5 buildings, no spell.
-- Red: 23 people, 6 buildings. From 6 minutes, on the player and Green in turn, 6 people, one more each time up to 14. Blast back at 5 minutes, Lightning at 11, Firestorm at 20.
-- Green: 23 people, 6 buildings. The same against Red, then the player; Blast at 6 minutes, Swarm at 10, Earthquake at 18. Lightning's pyramid taken turns her on the player.
+- Red: 27 people, four warriors of them standing at Blast, 6 buildings. From 6 minutes, on the player and Green in turn, 6 people, one more each time up to 14. Blast back at 5 minutes, Lightning at 11, Firestorm at 20.
+- Green: 28 people, 8 buildings: three preachers standing at Swarm, two drum towers over the hollow of Lightning with a firewarrior in each. The same against Red, then the player; Blast at 6 minutes, Swarm at 10, Earthquake at 18. Lightning's pyramid taken turns her on the player.
 - Yellow: 18 people, 4 buildings, allied both ways in the header. From 10 minutes, 5 to 9 people against Green and Red in turn.
 
 ## Messages
@@ -24,17 +24,19 @@ The texts are in `assets/levels/empty-hands/lang/`; this table is what they were
 | Number | When | Text |
 |---|---|---|
 | 1 | at the start | My hands are empty, and so are theirs, for now. Yellow stands with us in the south; she told me my name. The ruins next to the village remember the first spell of all. |
-| 2 | Convert back | The wild people hear me again. Blast lies in the north-east, Swarm in the south-east, Lightning in the hollow in the middle, and Land Bridge on the island: a boat will take me there. |
+| 2 | Convert back | The wild people hear me again. Blast lies in the north-east behind warriors: send preachers. Swarm in the south-east behind preachers: burn them from afar with firewarriors. Lightning in the hollow, under two towers: a spy can set them on fire. And a boat will take me to Land Bridge, on the island. |
 | 3 | Lightning back | Lightning is ours again. Green saw us take the hollow, and she will come for it. |
 | 4 | Land Bridge back | The land rises again when I ask. With Swarm or Lightning in hand, that is enough to finish this. |
 | 5 | Red has Blast again, at the side | Red has found Blast again by herself. Their spells are coming back, one after the other: waiting will not help us. |
 
 ## Numbers
 - 26 wild people, 51 trees.
-- Simulated medium player: won at 22 and 28 minutes, not over at 52 in one game of three, with four of the five.
+- Simulated medium player: won at 22 to 35 minutes in six games of six, with four of the five.
 
 ## Decisions
-- Not made: the guard of each pyramid suited to one kind of unit (README.md "Level 11"); left for after the user has played it ([level-data.md](../todo/level-data.md)).
+- Each guard is what one kind of unit answers best: preachers against the warriors, firewarriors against the preachers, spies against the towers. Nobody replaces them once they fall.
+- Green does not man her towers by herself here (`STATE_POPULATE_DRUM_TOWER OFF`): she would move the firewarriors from tower to tower.
+- Swarm's preachers stand on its north side: on the south one Yellow's people attack them at once.
 
 ## Tests
 None by the user yet.

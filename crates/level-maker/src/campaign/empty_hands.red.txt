@@ -18,6 +18,10 @@
 #spell 0 BLAST 128 2 1 6
 #spell 1 LIGHTNING 512 2 1 24
 #spell 2 FIRESTORM 1024 6 1 40
+    // At the ruins, until they fall: nobody replaces them.
+    DO SET_MARKER_ENTRY 0 @BLAST_GUARDS -1 0 4 0 0
+    DO ONLY_STAND_AT_MARKERS
+    DO MARKER_ENTRIES 0 -1 -1 -1
     SET $next 4320
     SET $whom 0
     SET $size 6
