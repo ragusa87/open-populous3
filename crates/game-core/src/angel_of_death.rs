@@ -1182,7 +1182,8 @@ impl GameMap {
     }
 
     /// The angel at `pos` sets off for `target`: every enemy person in the open on the 3 x 3 cells round it, no shaman nor
-    /// angel, runs off away from the angel, `PANIC_SPREAD` to either side at most.
+    /// angel, runs off away from the angel, `PANIC_SPREAD` to either side at most. Those aboard keep their seats, but
+    /// a frightened driver sets the vehicle off (`driver_panics`).
     fn angel_panic(&mut self, pos: (u16, u16), target: UnitId, owner: Owner) {
         let Some(at) = self.unit(target).map(Unit::cell) else {
             return;
@@ -1196,7 +1197,7 @@ impl GameMap {
             .filter(|&k| {
                 let (u, cell) = (&self.units[k], self.units[k].cell());
                 u.is_alive()
-                    && u.in_the_open()
+                    && (u.in_the_open() || self.drives(u).is_some())
                     && !matches!(u.kind, UnitKind::Shaman | UnitKind::AngelOfDeath)
                     && u.owner != owner
                     && !self.tribes.allied(owner, u.owner)
@@ -1205,6 +1206,10 @@ impl GameMap {
             })
             .collect();
         for k in scared {
+            if let Some(vehicle) = self.units[k].aboard {
+                self.driver_panics(vehicle);
+                continue;
+            }
             let u = &self.units[k];
             let away = angle::atan2(torus_delta(pos.1, u.z), torus_delta(pos.0, u.x));
             let aside = (self.rng.next_u32() % (2 * PANIC_SPREAD as u32 + 1)) as i32 - PANIC_SPREAD;

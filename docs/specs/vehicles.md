@@ -111,6 +111,10 @@ climbing in, and the balloon's bobbing left out]. The headcount
   closer she gets off and walks on to cast [guess: the original's rider drives it onto the shore and lands there].
   She casts nothing while she takes her seat (the 7
   turns of her own boarding, ours for the seat animation's countdown).
+- An Angel of Death setting off near them frightens people aboard too, but they keep their seats: only the driver's
+  fright shows (`GameMap::driver_panics`, rev/angel-of-death.md "Angel of Death mechanics" [exe]). A stopped vehicle
+  sets off for the driver's last destination (`Vehicle::last_to`: where it was last sent, or where they got on); a
+  balloon within 1040 units of it lets the driver off instead. The driver takes orders meanwhile [ours].
 - Aboard, the shaman cannot cast a land bridge (it starts at her feet; `GameMap::can_cast`, the cursor shows it
   invalid), unless the player is a god (`shaman_omni`: it starts at the view). Every other spell can be cast from there [exe].
 

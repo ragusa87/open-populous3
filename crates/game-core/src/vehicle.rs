@@ -202,6 +202,9 @@ pub enum State {
     },
 }
 
+/// How near its driver's last destination a balloon lets a panicked driver off, on both axes (world units, [exe]).
+const PANIC_ARRIVED: i32 = 1040;
+
 /// What a vehicle's turn does to others: the map applies it (`GameMap::tend_vehicles`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VehicleEvent {
@@ -257,6 +260,9 @@ pub struct Vehicle {
     /// traced]
     #[serde(default)]
     pub brought_home: bool,
+    /// Its driver's last destination: where it was last sent, or where they got on.
+    #[serde(default)]
+    last_to: Option<(u16, u16)>,
 }
 
 impl Vehicle {
@@ -287,6 +293,7 @@ impl Vehicle {
             driver_stopped: false,
             chasing: None,
             brought_home: false,
+            last_to: None,
         }
     }
 
@@ -364,6 +371,7 @@ impl Vehicle {
 
     /// Sets off to `to` (world units), planning its way on its next turn; nothing once destroyed or stranded.
     pub fn go(&mut self, to: (u16, u16)) {
+        self.last_to = Some(to);
         if self.is_destroyed() || matches!(self.state, State::Stranded { .. }) {
             return;
         }
@@ -407,6 +415,9 @@ impl Vehicle {
     /// `seat` for one of tribe `owner` counting as `apparent`: a disguised spy makes it his disguise's
     /// (rev/vehicles.md "Boarding and driving" [exe]).
     pub fn seat_as(&mut self, unit: UnitId, owner: Owner, apparent: Owner) {
+        if self.passengers.is_empty() {
+            self.last_to = Some((self.x, self.z));
+        }
         self.passengers.push(unit);
         self.brought_home = false;
         (self.owner, self.crew) = (apparent, owner);
@@ -925,6 +936,25 @@ impl GameMap {
         if free && v.chasing.is_none_or(far) {
             self.move_vehicle(id, goal);
             self.vehicles.get_mut(id).unwrap().chasing = Some(goal);
+        }
+    }
+
+    /// The driver of the vehicle `id` panics in their seat (rev/angel-of-death.md "Angel of Death mechanics" [exe]): a
+    /// parked one sets off for their last destination; a balloon already within `PANIC_ARRIVED` of it lets them off
+    /// instead, if they can get off there.
+    pub(crate) fn driver_panics(&mut self, id: VehicleId) {
+        let Some(v) = self.vehicle(id).filter(|v| v.state == State::Parked) else {
+            return;
+        };
+        let (Some(to), Some(&driver)) = (v.last_to, v.passengers.first()) else {
+            return;
+        };
+        let near = |a: u16, b: u16| crate::unit::torus_delta(a, b).abs() <= PANIC_ARRIVED;
+        let there = near(v.x, to.0) && near(v.z, to.1);
+        match v.kind {
+            VehicleKind::Balloon if there => self.get_off(id, &[driver]),
+            _ if there => {}
+            _ => self.move_vehicle(id, to),
         }
     }
 
@@ -1461,6 +1491,39 @@ mod tests {
         run(&mut map, (SUNK_DEPTH / SINK_STEP) as u32);
         assert!(map.vehicle(empty).is_none(), "gone under");
         assert!(map.vehicle(manned).is_some());
+    }
+
+    #[test]
+    fn a_panicked_driver_sets_off_a_stopped_boat_and_gets_off_a_balloon_that_has_arrived() {
+        let mut map = coast();
+        let v = boat(&mut map, (C + 5, C));
+        aboard(&mut map, v, 2);
+        run(&mut map, BOARD_WAIT.get());
+        map.driver_panics(v);
+        assert_eq!(
+            map.vehicle(v).unwrap().state,
+            State::Parked,
+            "nowhere to go"
+        );
+        map.move_vehicle(v, at((C + 14, C + 6)));
+        run(&mut map, 10);
+        map.vehicles.get_mut(v).unwrap().stop();
+        map.driver_panics(v);
+        assert!(matches!(
+            map.vehicle(v).unwrap().state,
+            State::Moving { .. }
+        ));
+        assert_eq!(map.vehicle(v).unwrap().passengers.len(), 2, "both seated");
+
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 10, C)),
+            Angle::ZERO,
+        ));
+        let people = aboard(&mut map, v, 2);
+        map.driver_panics(v);
+        assert_eq!(map.vehicle(v).unwrap().passengers, people[1..]);
     }
 
     #[test]
