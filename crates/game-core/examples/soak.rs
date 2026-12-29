@@ -61,11 +61,9 @@ fn check(make: &Make, seed: u32, ticks: u32) -> Result<(), String> {
         let mut sums = Vec::new();
         for t in 0..ticks {
             if reload == Some(t) {
-                let no_access = std::mem::take(&mut play.map.no_access);
                 let saved = game_core::save::encode(&(), &play.map);
                 let ((), map) = game_core::save::decode(&saved).expect("it loads");
                 play.map = map;
-                play.map.no_access = no_access;
                 play.map.after_load();
             }
             play.step();

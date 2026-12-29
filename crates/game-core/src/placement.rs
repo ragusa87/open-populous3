@@ -72,7 +72,7 @@ pub fn blocked_at(map: &GameMap, p: (u16, u16), except: Option<BuildingId>) -> O
         Some(Blocked::Totem)
     } else if !map.ashes.buildable(cell) {
         Some(Blocked::Ashes)
-    } else if map.no_access.contains(&cell) {
+    } else if map.no_access.as_ref().is_some_and(|n| n.contains(&cell)) {
         Some(Blocked::NoAccess)
     } else {
         None

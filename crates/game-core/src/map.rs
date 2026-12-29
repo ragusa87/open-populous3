@@ -93,10 +93,10 @@ pub struct GameMap {
     /// The cells nobody walks on whatever their slope (`refresh_blockers`): rebuilt, never saved.
     #[serde(skip)]
     pub blockers: crate::path::Blockers,
-    /// The level's no-access squares (rev/people.md "Walkable slope"), from its file (`load_original`;
-    /// a loaded save gets them back from its level file, `set_no_access`).
-    #[serde(skip)]
-    pub no_access: BTreeSet<(i32, i32)>,
+    /// The level's no-access squares (rev/people.md "Walkable slope"), from its file (`set_no_access`);
+    /// None once loaded from a save older than this field, which has to look in the level's file for them.
+    #[serde(default)]
+    pub no_access: Option<BTreeSet<(i32, i32)>>,
     /// Where the camera starts: an original level's header (None when it does not say), `OUR_MAPS_CAMERA`
     /// on generated maps and sandboxes.
     pub start_camera: Option<StartCamera>,
@@ -348,7 +348,7 @@ impl GameMap {
             guard_rings: Vec::new(),
             walls: Walls::default(),
             blockers: Default::default(),
-            no_access: BTreeSet::new(),
+            no_access: Some(BTreeSet::new()),
             start_camera: Some(OUR_MAPS_CAMERA),
             markers: None,
             object_bank: 0,
@@ -460,7 +460,7 @@ impl GameMap {
             guard_rings: Vec::new(),
             walls: Walls::default(),
             blockers: Default::default(),
-            no_access: BTreeSet::new(),
+            no_access: Some(BTreeSet::new()),
             start_camera: None,
             markers: None,
             object_bank: 0,
@@ -573,12 +573,13 @@ impl GameMap {
     /// The level's no-access squares, from its `no_access` layer (any non-zero byte, one per cell).
     pub fn set_no_access(&mut self, layer: &[u8]) {
         let size = self.terrain.size();
-        self.no_access = layer
+        let squares = layer
             .iter()
             .enumerate()
             .filter(|&(_, &b)| b != 0)
             .map(|(i, _)| ((i % size) as i32, (i / size) as i32))
             .collect();
+        self.no_access = Some(squares);
         self.refresh_blockers();
     }
 
@@ -589,6 +590,7 @@ impl GameMap {
         let cells: std::collections::BTreeMap<(i32, i32), Blocker> = self
             .no_access
             .iter()
+            .flatten()
             .map(|&c| (c, Blocker::NoAccess))
             .collect();
         self.blockers.set(cells);

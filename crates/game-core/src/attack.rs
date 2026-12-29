@@ -246,7 +246,7 @@ mod tests {
         let (mut map, a, t) = duel(UnitKind::Warrior, UnitKind::Brave);
         attack(&mut map, a, t);
         let cell = map.unit(t).unwrap().cell();
-        map.no_access.insert(cell);
+        map.no_access.get_or_insert_default().insert(cell);
         map.refresh_blockers();
         for _ in 0..2 * crate::unit::STUCK_WINDOW.get() {
             if let Some(u) = map.unit_mut(t) {

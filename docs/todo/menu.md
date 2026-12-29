@@ -43,9 +43,6 @@ ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
 
 ## Saved games
 - [ ] Multiplayer saves (savegame.md "Not yet").
-- [ ] The no-access squares in the save, so that it does not depend on the level's file, which may have changed since: today
-  `GameMap::no_access` is skipped and `Game::apply` (savegame.rs) reads it back from the current file, onto the saved land. Save it with a
-  default; a save without it (older) still reads the file. Test: a save loaded with its level's file changed or gone keeps its squares.
 
 ## Sandboxes
 - [ ] More sandboxes as features come (combat...).

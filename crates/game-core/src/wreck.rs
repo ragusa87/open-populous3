@@ -1187,7 +1187,7 @@ mod tests {
             u.x = u.x.wrapping_add(2048);
         }
         assert_eq!(goals(&map), drawn, "wherever they stand");
-        map.no_access.insert((
+        map.no_access.get_or_insert_default().insert((
             crate::unit::cell_of(drawn[0].0),
             crate::unit::cell_of(drawn[0].1),
         ));

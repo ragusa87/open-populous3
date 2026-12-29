@@ -280,6 +280,16 @@ pub fn level_index(levels: &LevelList, saved: Option<&Path>) -> Option<usize> {
     })
 }
 
+/// What a save made before the no-access squares were in it lacks: read from its level's `file`, if it is still there. A
+/// save that has them never looks at the file, which may have changed since.
+fn complete(map: &mut game_core::map::GameMap, file: Option<&Path>) {
+    if map.no_access.is_none()
+        && let Some(level) = file.and_then(|f| pop3_format::Level::load(f).ok())
+    {
+        map.set_no_access(&level.no_access);
+    }
+}
+
 /// `.../levels/<name>/levlNNNN.dat`, as our levels are kept.
 fn in_a_levels_dir(file: &Path) -> bool {
     file.ancestors()
@@ -446,14 +456,8 @@ impl Game<'_> {
         let Snapshot { mut map, schedule } = file.game.loaded();
         let saved = file.header.level_file.as_deref();
         let index = level_index(&self.levels, saved);
-        // Not saved: the level's no-access squares, read back from its own file.
-        if let Some(level) = index
-            .map(|i| self.levels.files[i].as_path())
-            .or(saved)
-            .and_then(|p| pop3_format::Level::load(p).ok())
-        {
-            map.set_no_access(&level.no_access);
-        }
+        let level = index.map(|i| self.levels.files[i].as_path()).or(saved);
+        complete(&mut map, level);
         self.install.install(map);
         self.install.schedule.0 = schedule;
         self.install.selection.units = file.client.selection;
@@ -747,6 +751,34 @@ mod tests {
         assert_eq!(back.header, file.header);
         assert_eq!(back.client, file.client);
         assert_eq!(back.game.loaded().map.checksum(), file.header.checksum);
+    }
+
+    #[test]
+    fn a_save_keeps_its_no_access_squares_whatever_becomes_of_the_level_s_file() {
+        let dir = std::env::temp_dir().join(format!("pop3-no-access-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("levl3001.dat");
+        let mut level = pop3_format::Level::empty();
+        level.no_access[128 * 7 + 5] = 1;
+        std::fs::write(&path, level.to_bytes()).unwrap();
+        let reload = |map: &GameMap, file: Option<&Path>| {
+            let ((), mut back): ((), GameMap) = save::decode(&save::encode(&(), map)).unwrap();
+            back.after_load();
+            complete(&mut back, file);
+            use game_core::path::Ground;
+            let blocked = |c| back.ground().blocked(c) == Some(game_core::path::Blocker::NoAccess);
+            (blocked((3, 4)), blocked((5, 7)))
+        };
+        let mut layer = vec![0; 128 * 128];
+        let mut map = GameMap::generate(2);
+        assert_eq!(reload(&map, Some(&path)), (false, false), "saved with none");
+        layer[128 * 4 + 3] = 1;
+        map.set_no_access(&layer);
+        assert_eq!(reload(&map, Some(&path)), (true, false), "the file changed");
+        assert_eq!(reload(&map, None), (true, false), "the file gone");
+        map.no_access = None;
+        assert_eq!(reload(&map, Some(&path)), (false, true), "an older save");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
