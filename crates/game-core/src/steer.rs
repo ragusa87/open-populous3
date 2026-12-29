@@ -136,7 +136,7 @@ pub fn next(
     free: impl Fn((i32, i32)) -> bool,
 ) -> Option<(i32, i32)> {
     if let Some((heading, turns, double)) = steer.sidestep {
-        steer.sidestep = (turns > 1).then_some((heading, turns - 1, double));
+        steer.sidestep = (turns > 1).then(|| (heading, turns - 1, double));
         if steer.sidestep.is_none() {
             steer.detours.over();
         }
@@ -169,7 +169,7 @@ pub fn next(
             let d = step(heading, length);
             if free(d) {
                 let hold = steer.detours.hold(k);
-                steer.sidestep = (hold > 1).then_some((heading, hold - 1, double));
+                steer.sidestep = (hold > 1).then(|| (heading, hold - 1, double));
                 return Some(d);
             }
         }
@@ -280,6 +280,13 @@ mod tests {
             next(&mut s, Angle::ZERO, false, 1000, only_far),
             Some(step(Angle::new(170), 120)),
             "then at twice her speed (count 1, odd: + first)"
+        );
+        let mut s = Steer::new((0, 0), (1000, 0), 60);
+        s.detours.clear = CLEAR_RESET;
+        assert!(next(&mut s, Angle::ZERO, false, 1000, not_east).is_some());
+        assert_eq!(
+            s.sidestep, None,
+            "the count starts again: (0 + 1) / 2 = 0 turns held"
         );
         let mut s = Steer::new((0, 0), (1000, 0), 60);
         assert_eq!(

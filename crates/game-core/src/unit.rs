@@ -3565,8 +3565,10 @@ pub fn is_sea(terrain: &Heightmap, (x, z): (i32, i32)) -> bool {
 }
 
 /// Signed shortest offset from `a` to `b` on the 65536-wide torus.
+///
+/// Half the way round is given as one unit less, so that the squares of two deltas always add up in an `i32`.
 pub fn torus_delta(a: u16, b: u16) -> i32 {
-    b.wrapping_sub(a) as i16 as i32
+    (b.wrapping_sub(a) as i16).max(-i16::MAX) as i32
 }
 
 /// A panic run's heading from two random numbers: any direction, `PANIC_REACH` long.
@@ -3648,6 +3650,14 @@ pub fn isqrt(n: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_squares_of_two_deltas_add_up_from_one_side_of_the_map_to_the_other() {
+        let d = torus_delta(100, 100 + 32768);
+        assert_eq!(d, -32767);
+        assert!((d * d).checked_add(d * d).is_some());
+        assert_eq!(torus_delta(65535, 1), 2, "across the edge");
+    }
 
     #[test]
     fn change_owner_keeps_a_kind_but_turns_a_wildman_into_a_brave() {
