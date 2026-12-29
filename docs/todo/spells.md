@@ -60,8 +60,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] The converted person gets a new id in the original (ours keeps the wildman's; also the site levelling's).
 
 ## Angel of Death
-- [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward and
-  trigger type 5; the spell, dev and the statue gift (effect 91) make one.
 - [ ] Visual guesses to confirm (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive"): the
   building and tree tops it clears when not swooping (`BUILDING_TOP` 400, `TREE_TOP` 300) and a drum tower's
   platform (`TOWER_PLATFORM` 250) - the simulation keeps no object heights; the bank's rate back to level (56).

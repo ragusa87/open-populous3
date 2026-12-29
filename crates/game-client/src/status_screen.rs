@@ -22,6 +22,11 @@ pub struct StatusRow {
     pub people: u16,
     pub buildings: usize,
     pub mana: u32,
+    /// Other tribes' people it killed, however.
+    pub kills: u32,
+    pub fights_won: u32,
+    /// Buildings that burnt down from a fire it lit.
+    pub burnt: u32,
 }
 
 /// Every tribe of the game, in owner order.
@@ -37,6 +42,14 @@ pub fn status_rows(map: &GameMap) -> Vec<StatusRow> {
                 .filter(|b| b.owner == tribe && b.stage() == Stage::Built)
                 .count(),
             mana: map.mana_held(tribe).0,
+            kills: map
+                .tribes
+                .all()
+                .filter(|&victim| victim != tribe)
+                .map(|victim| map.kills[tribe.as_usize()][victim.as_usize()])
+                .sum(),
+            fights_won: map.melee_wins[tribe.as_usize()],
+            burnt: map.fires_put_out[tribe.as_usize()],
         })
         .collect()
 }
@@ -63,21 +76,41 @@ pub fn played(ticks: u32) -> String {
 /// The screen's text.
 pub fn status_text(ticks: u32, rows: &[StatusRow]) -> String {
     let mut out = t_with("time-played", [("time", played(ticks).into())]) + "\n\n";
-    out.push_str(&format!(
-        "{:<10} {:>6} {:>10} {:>8}\n",
-        t("status-tribe"),
-        t("status-people"),
-        t("status-buildings"),
-        t("status-mana")
-    ));
-    for r in rows {
-        out.push_str(&format!(
-            "{:<10} {:>6} {:>10} {:>8}\n",
-            t_name(&r.tribe.to_string()),
-            r.people,
-            r.buildings,
-            r.mana
-        ));
+    let mut table = vec![[
+        t("status-tribe").to_string(),
+        t("status-people").to_string(),
+        t("status-buildings").to_string(),
+        t("status-mana").to_string(),
+        t("status-kills").to_string(),
+        t("status-fights").to_string(),
+        t("status-burnt").to_string(),
+    ]];
+    table.extend(rows.iter().map(|r| {
+        [
+            t_name(&r.tribe.to_string()).to_string(),
+            r.people.to_string(),
+            r.buildings.to_string(),
+            r.mana.to_string(),
+            r.kills.to_string(),
+            r.fights_won.to_string(),
+            r.burnt.to_string(),
+        ]
+    }));
+    // Each column as wide as its longest text, whatever the language.
+    let widths: [usize; 7] = std::array::from_fn(|c| {
+        let longest = table.iter().map(|line| line[c].chars().count()).max();
+        longest.unwrap_or(0).max(6)
+    });
+    for line in &table {
+        let cells: Vec<String> = std::iter::zip(line, widths)
+            .enumerate()
+            .map(|(c, (text, w))| match c {
+                0 => format!("{text:<w$}"),
+                _ => format!("{text:>w$}"),
+            })
+            .collect();
+        out.push_str(&cells.join("  "));
+        out.push('\n');
     }
     out
 }
@@ -240,18 +273,28 @@ mod tests {
 
     #[test]
     fn rows_count_each_tribes_people_buildings_and_mana() {
-        let map = GameMap::sandbox_buildings();
+        let mut map = GameMap::sandbox_buildings();
+        let red = TribeId::Red.as_usize();
+        (map.kills[0][red], map.kills[0][0]) = (12, 5);
+        (map.melee_wins[0], map.fires_put_out[0]) = (7, 3);
         let rows = status_rows(&map);
         assert_eq!(rows.len(), map.tribes.all().count());
         let blue = &rows[0];
         assert_eq!(blue.tribe, TribeId::Blue);
         assert_eq!(blue.people, map.headcount(TribeId::Blue).total());
         assert_eq!(blue.mana, map.mana_held(TribeId::Blue).0);
+        assert_eq!(
+            (blue.kills, blue.fights_won, blue.burnt),
+            (12, 7, 3),
+            "its own people it killed do not count"
+        );
         let own = visible_rows(rows.clone(), TribeId::Blue, false);
         assert_eq!(own, vec![blue.clone()], "only the player's own during play");
         assert_eq!(visible_rows(rows.clone(), TribeId::Blue, true), rows);
         let text = status_text(24, &rows);
         assert!(text.starts_with("Time played 0:02\n"));
         assert_eq!(text.lines().count(), 3 + rows.len());
+        let wide: Vec<usize> = text.lines().skip(2).map(|l| l.chars().count()).collect();
+        assert!(wide.iter().all(|&w| w == wide[0]), "a table: {text}");
     }
 }

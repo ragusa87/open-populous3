@@ -676,7 +676,7 @@ or a loss Space opens it, and only Space closes it then; blocked in the tutorial
 and the tutorial flag"). Ours: `Shortcut::Status` (S with dev mode off, Shift+S in dev mode, where S is the camera)
 opens it while playing and not over (`map.outcome` unset) and not in the tutorial; it pauses the game
 (`GameSpeed::paused`, put back as it was on closing) and any key press closes it. It shows our own contents [ours:
-the original's are not traced]: the time played and the player's own tribe's people, built buildings and mana
+the original's are not traced]: the time played and the player's own tribe's people, built buildings, mana, kills (`GameMap::kills`), fights won (`melee_wins`) and buildings its fires burnt down (`fires_put_out`)
 (`status_screen::status_rows`, `visible_rows`): nothing about the other tribes while the game goes on. `STATUS=1` opens it for `just shot`. At the end of a level Space opens
 the end dialog instead, which shows every tribe (outcome.md). Not yet: hiding the panel and HUD overlays under it
 (ours dims them).

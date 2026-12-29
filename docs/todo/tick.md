@@ -25,10 +25,6 @@ that does it; add what you leave undone.
   and record whether a passenger is enlisted (controller member lists), then dropped; repeat with the passengers
   themselves given a move order. Then decide whether ours should let a seated passenger be swept in.
 
-## Burning buildings
-- [ ] A stats tab reading `fires_put_out` (nothing surfaces it yet, like
-  `melee_wins`/`melee_deaths`).
-
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns
   are kept in game-core (a unit's landing tick), so a rejoining client draws it too; the sinking totem's smoke

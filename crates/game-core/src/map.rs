@@ -290,12 +290,12 @@ const SANDBOX_TOTEMS: [(u16, bool, bool); 7] = [
 ];
 
 /// What each of the Worship sandbox's totems gives, in `TotemKind::ALL` order: one cast of a spell,
-/// mana, or (the winged death totem) the Angel of Death's effect, not handled yet.
-fn sandbox_gift(k: usize) -> crate::building::Reward {
+/// mana, or (the winged death totem, standing at `at`) its angel.
+fn sandbox_gift(k: usize, at: (u16, u16)) -> crate::building::Reward {
     use crate::building::Reward;
     [
         Reward::OneShot(SpellKind::Blast),
-        Reward::Unhandled { kind: 7, model: 91 },
+        Reward::StatueAngel { at },
         Reward::OneShot(SpellKind::Swarm),
         Reward::OneShot(SpellKind::Lightning),
         Reward::Mana(50_000),
@@ -1247,13 +1247,14 @@ impl GameMap {
             let (prayers, shaman_only, summons_angel) = SANDBOX_TOTEMS[k];
             // The stone totem gives once, to show it turning, sinking and gone; the others give again and again.
             let occurrences = u8::from(kind == TotemKind::Totem);
+            let at = at(-12 + 4 * k as i32, -12);
             map.add_totem(Totem {
                 prayers,
                 shaman_only,
                 summons_angel,
-                gifts: vec![sandbox_gift(k)],
+                gifts: vec![sandbox_gift(k, at)],
                 occurrences,
-                ..Totem::new(kind, at(-12 + 4 * k as i32, -12))
+                ..Totem::new(kind, at)
             });
         }
         for n in 0..8 {

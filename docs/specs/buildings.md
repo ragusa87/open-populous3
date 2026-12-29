@@ -554,8 +554,7 @@ persistence as a unit's own `last_attacker`/`death_cause`, "Health"). When a fir
 (`fire::tend_fires`'s `FireTurn::Hit { destroyed: true }`), that tribe's `GameMap::fires_put_out` is tallied
 (`WorldEvent::BuildingBurnedDown`, "The tick" [exe] `stats[tribe][7]`) - fire-specific, unlike the building's own
 owner: `burn_down`/`ashes.rs` itself stays cause-agnostic and untouched, so an explosion or terrain destruction
-(`WorldEvent::Destroy`) never raises it. Not yet: the fire's own sound, and anywhere in the client reading
-`fires_put_out` (no stats tab exists yet).
+(`WorldEvent::Destroy`) never raises it. The status and end screens show it (`status_screen.rs`). Not yet: the fire's own sound.
 
 ### Doors
 Units enter and leave a building only through its door (the facing's side, local -z), the same way in and out:
