@@ -282,6 +282,90 @@ fn kit_staged(
     Some(staged)
 }
 
+/// What every building's parts are drawn with, made once per theme (as `FlameFrames`): with the original's art, a new
+/// one reads and decodes the theme's atlas.
+struct Skins {
+    made_for: (u8, bool),
+    /// The original models' textures: whole, and open while under construction (outer and inner side).
+    original: Option<Handle<StandardMaterial>>,
+    original_open: Option<(Handle<StandardMaterial>, Handle<StandardMaterial>)>,
+    /// The generated kit's, whole and open.
+    kit: (Handle<StandardMaterial>, Handle<StandardMaterial>),
+    /// The stand-in box's in its owner's colour, whole and open, and the inner side of all that is not the original's.
+    owned: HashMap<Owner, [Handle<StandardMaterial>; 3]>,
+    wood: Handle<StandardMaterial>,
+    mark: Handle<StandardMaterial>,
+    slab: (Handle<Mesh>, Handle<StandardMaterial>),
+    petal: Handle<Mesh>,
+}
+
+/// One side of an open building's faces: the outer one drawn as usual, or the inner one.
+fn one_side(of: StandardMaterial, inner: bool) -> StandardMaterial {
+    StandardMaterial {
+        cull_mode: Some(if inner { Face::Front } else { Face::Back }),
+        double_sided: inner,
+        ..of
+    }
+}
+
+impl Skins {
+    fn new(
+        levels: &LevelList,
+        theme: u8,
+        meshes: &mut Assets<Mesh>,
+        images: &mut Assets<Image>,
+        mats: &mut Assets<StandardMaterial>,
+    ) -> Skins {
+        let plain = |base_color, perceptual_roughness| StandardMaterial {
+            base_color,
+            perceptual_roughness,
+            ..default()
+        };
+        let original = original_material(levels, theme, images, mats);
+        let look = original.as_ref().and_then(|m| mats.get(m)).cloned();
+        let kit = generated_skin(images, mats);
+        let kit_open = mats.get(&kit).cloned().unwrap_or_default();
+        Skins {
+            made_for: (theme, levels.original_art),
+            original,
+            original_open: look.map(|m| {
+                let outer = mats.add(one_side(m.clone(), false));
+                (outer, mats.add(one_side(m, true)))
+            }),
+            kit: (kit, mats.add(one_side(kit_open, false))),
+            owned: HashMap::new(),
+            wood: mats.add(plain(WOOD, 0.9)),
+            mark: mats.add(mark_material()),
+            slab: (
+                meshes.add(Cuboid::from_size(crate::vault::SLAB)),
+                mats.add(plain(SLAB_STONE, 0.95)),
+            ),
+            petal: meshes.add(crate::vault::petal_mesh()),
+        }
+    }
+
+    /// `owner`'s stand-in box, whole and open, and inner side.
+    fn owned(
+        &mut self,
+        owner: Owner,
+        mats: &mut Assets<StandardMaterial>,
+    ) -> [Handle<StandardMaterial>; 3] {
+        let made = self.owned.entry(owner).or_insert_with(|| {
+            let whole = StandardMaterial {
+                base_color: tribe_color(owner),
+                perceptual_roughness: 0.9,
+                ..default()
+            };
+            [
+                mats.add(whole.clone()),
+                mats.add(one_side(whole.clone(), false)),
+                mats.add(one_side(whole, true)),
+            ]
+        });
+        made.clone()
+    }
+}
+
 /// Resources `respawn_buildings` needs besides its many queries and assets, bundled into one system
 /// parameter (Bevy caps how many a system function takes).
 #[derive(SystemParam)]
@@ -310,7 +394,7 @@ fn respawn_buildings(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
-    mut kit_skin: Local<Option<Handle<StandardMaterial>>>,
+    mut skins: Local<Option<Skins>>,
     mut kit: Local<KitMeshes>,
     mut drawn: Local<(Vec<Building>, u32)>,
     mut extras: BuildingExtras,
@@ -370,25 +454,24 @@ fn respawn_buildings(
         return;
     }
     let theme = map.0.theme.unwrap_or(DEFAULT_THEME);
-    let material = original_material(&levels, theme, &mut images, &mut mats);
-    let bank = objects.0.as_ref().filter(|_| material.is_some());
-    let wood = mats.add(StandardMaterial {
-        base_color: WOOD,
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let mark = mats.add(mark_material());
+    if skins
+        .as_ref()
+        .is_none_or(|s| s.made_for != (theme, levels.original_art))
+    {
+        *skins = Some(Skins::new(
+            &levels,
+            theme,
+            &mut meshes,
+            &mut images,
+            &mut mats,
+        ));
+    }
+    let Some(skins) = skins.as_mut() else {
+        return;
+    };
+    let bank = objects.0.as_ref().filter(|_| skins.original.is_some());
     let cell = WORLD_UNITS_PER_CELL as f32;
     let posable_vaults = bank.is_some() && crate::vault::Frames::from_bank(&objects).is_some();
-    let slab = (
-        meshes.add(Cuboid::from_size(crate::vault::SLAB)),
-        mats.add(StandardMaterial {
-            base_color: SLAB_STONE,
-            perceptual_roughness: 0.95,
-            ..default()
-        }),
-    );
-    let petal = meshes.add(crate::vault::petal_mesh());
     for b in fresh.iter().map(|&i| &map.0.buildings[i]) {
         let Building {
             kind,
@@ -405,7 +488,7 @@ fn respawn_buildings(
             commands.spawn((
                 SiteMark(b.id),
                 Mesh3d(meshes.add(empty)),
-                MeshMaterial3d(mark.clone()),
+                MeshMaterial3d(skins.mark.clone()),
                 NotShadowCaster,
                 Transform::default(),
             ));
@@ -415,12 +498,7 @@ fn respawn_buildings(
         let at = Vec2::new(x as f32 / cell, z as f32 / cell);
         let yaw = facing_yaw(facing);
         let tribe = owner.tribe().unwrap_or(TribeId::Blue);
-        let original = bank.zip(material.as_ref()).and_then(|(bank, mat)| {
-            Some((
-                bank.get(building_object(kind, owner, b.style)?)?,
-                mat.clone(),
-            ))
-        });
+        let original = bank.and_then(|bank| bank.get(building_object(kind, owner, b.style)?));
         let layers = b.cost.max(1);
         let pieces = match stage {
             Stage::UnderConstruction { used, of } | Stage::Dismantling { used, of } => {
@@ -440,39 +518,53 @@ fn respawn_buildings(
         let vault_slab = built_vault
             .filter(|_| generated.is_some())
             .map(|v| v.door_and_top());
-        let is_original = original.is_some();
-        let (look, skin, frame_skin, flames) = match (original, generated) {
-            (Some((obj, mat)), _) => {
-                let solid = solid_part(obj);
-                let look = original_staged(&solid, tribe, pieces, &mut meshes);
-                (look, mat, wood.clone(), flame::flame_mesh(obj))
-            }
-            (_, Some(look)) => {
-                let skin = kit_skin
-                    .get_or_insert_with(|| generated_skin(&mut images, &mut mats))
-                    .clone();
+        // Open while under construction: its faces' outer side as usual, their inner side in the
+        // tribe colour, so the inside of the building is not seen through the structure; an original
+        // model's inner side in its own textures instead, its frame being see-through beams.
+        let open = stage != Stage::Built;
+        let [box_whole, box_open, owner_inner] = skins.owned(owner, &mut mats);
+        let pick = |whole: &Handle<StandardMaterial>, opened: &Handle<StandardMaterial>| {
+            if open { opened } else { whole }.clone()
+        };
+        let (look, skin, inner_skin, frame_skin, flames) = match (original, generated) {
+            (Some(obj), _) => {
+                let look = original_staged(&solid_part(obj), tribe, pieces, &mut meshes);
+                let whole = skins.original.clone().unwrap_or_default();
+                let (outer, inner) = skins
+                    .original_open
+                    .clone()
+                    .unwrap_or_else(|| (whole.clone(), owner_inner));
+                let skin = pick(&whole, &outer);
                 (
                     look,
-                    skin.clone(),
                     skin,
-                    flame::crossed_boards_at(
-                        &generated_buildings::flame_bases(kind),
-                        BRAZIER_FLAME,
-                    ),
+                    inner,
+                    skins.wood.clone(),
+                    flame::flame_mesh(obj),
+                )
+            }
+            (_, Some(look)) => {
+                let bases = generated_buildings::flame_bases(kind);
+                let flames = flame::crossed_boards_at(&bases, BRAZIER_FLAME);
+                let (whole, opened) = &skins.kit;
+                (
+                    look,
+                    pick(whole, opened),
+                    owner_inner,
+                    whole.clone(),
+                    flames,
                 )
             }
             _ => {
                 let mut look = staged(&layered_box(BOX, layers), pieces, &mut meshes);
                 look.frame =
                     pieces.map(|_| meshes.add(to_mesh(beams(&box_frame(BOX, layers), BEAM))));
+                let skin = pick(&box_whole, &box_open);
                 (
                     look,
-                    mats.add(StandardMaterial {
-                        base_color: tribe_color(owner),
-                        perceptual_roughness: 0.9,
-                        ..default()
-                    }),
-                    wood.clone(),
+                    skin,
+                    owner_inner,
+                    skins.wood.clone(),
                     MeshData::default(),
                 )
             }
@@ -507,32 +599,6 @@ fn respawn_buildings(
         if let Some(frame) = look.frame {
             view.with_child((Mesh3d(frame), MeshMaterial3d(frame_skin)));
         }
-        // Open while under construction: its faces' outer side as usual, their inner side in the
-        // tribe colour, so the inside of the building is not seen through the structure; an original
-        // model's inner side in its own textures instead, its frame being see-through beams.
-        let open = !matches!(stage, Stage::Built);
-        let skin = match mats.get(&skin).filter(|_| open).cloned() {
-            Some(m) => mats.add(StandardMaterial {
-                cull_mode: Some(Face::Back),
-                double_sided: false,
-                ..m
-            }),
-            None => skin,
-        };
-        let inner_skin = match mats.get(&skin).filter(|_| is_original).cloned() {
-            Some(m) => mats.add(StandardMaterial {
-                cull_mode: Some(Face::Front),
-                double_sided: true,
-                ..m
-            }),
-            None => mats.add(StandardMaterial {
-                base_color: tribe_color(owner),
-                perceptual_roughness: 0.9,
-                cull_mode: Some(Face::Front),
-                double_sided: true,
-                ..default()
-            }),
-        };
         let inner = look.inner.map(|mesh| (mesh, inner_skin));
         let top = look.top;
         extras.heights.0.insert(b.id, top.y);
@@ -564,15 +630,15 @@ fn respawn_buildings(
                                 building: b.id,
                                 side,
                             },
-                            Mesh3d(petal.clone()),
-                            MeshMaterial3d(slab.1.clone()),
+                            Mesh3d(skins.petal.clone()),
+                            MeshMaterial3d(skins.slab.1.clone()),
                             crate::vault::petal_at(side, top),
                         ));
                     }
                     parts.spawn((
                         crate::vault::VaultSlab(b.id),
-                        Mesh3d(slab.0.clone()),
-                        MeshMaterial3d(slab.1.clone()),
+                        Mesh3d(skins.slab.0.clone()),
+                        MeshMaterial3d(skins.slab.1.clone()),
                         Transform::from_translation(crate::vault::slab_at(door)),
                     ));
                 }
@@ -785,6 +851,25 @@ pub fn redraw(drawn: &[Building], now: &[Building]) -> (Vec<BuildingId>, Vec<usi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tribes_skins_are_made_once_and_open_ones_show_one_side_each() {
+        let (mut meshes, mut images, mut mats) =
+            <(Assets<Mesh>, Assets<Image>, Assets<_>)>::default();
+        let levels = LevelList::default();
+        let mut skins = Skins::new(&levels, 0, &mut meshes, &mut images, &mut mats);
+        assert!(skins.original.is_none() && skins.original_open.is_none());
+        let blue = skins.owned(TribeId::Blue.into(), &mut mats);
+        let made = mats.len();
+        assert_eq!(skins.owned(TribeId::Blue.into(), &mut mats), blue);
+        assert_eq!(mats.len(), made);
+        assert_ne!(skins.owned(TribeId::Red.into(), &mut mats), blue);
+        let side =
+            |h: &Handle<StandardMaterial>| mats.get(h).map(|m| (m.cull_mode, m.double_sided));
+        assert_eq!(side(&blue[1]), Some((Some(Face::Back), false)));
+        assert_eq!(side(&blue[2]), Some((Some(Face::Front), true)));
+        assert_eq!(side(&skins.kit.1), Some((Some(Face::Back), false)));
+    }
 
     #[test]
     fn a_fire_starting_burning_on_or_going_out_never_rebuilds_the_views() {

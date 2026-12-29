@@ -315,7 +315,8 @@ the building shows it at once.
 - Client: a left click on one of the player's sites (within `AROUND`) with units selected sends braves to it
   (`selection::ground_click`); Shift + right click on a plan cancels it (`shift_right_click`, after the camp
   fires). Wood on a pile is drawn as wood pieces around the door (`Building::pile_point`, `wood::PileView`).
-  Building views are redone whenever a building changes. Units standing inside a built building are not
+  A building's view is redone when its look changes (`buildings::redraw`), the others keep theirs; what they are drawn
+  with is made once per theme (`buildings::Skins`), the original's atlas read then only. Units standing inside a built building are not
   drawn nor picked (`units::hidden_inside`), except up a lookout (`buildings::lookout`: a drum tower's
   platform, at 0.56 of the drawn model's height, `ModelHeights`), where they stand in its middle, pulled
   `PERCH_PULL` (0.55 cell) towards the camera, their head and shoulders seen over the drum's rim (the height is

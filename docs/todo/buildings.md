@@ -26,8 +26,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Generated kit: real per-part meshes revealed/hidden whole by `used / wood_cost` both ways instead of the
   height-sorted triangles; then damage/fire/rubble states, working-production animation, hut style variants and
   add-ons ([buildings.md "On screen"](../specs/buildings.md#on-screen-client-buildingsrs)).
-- [ ] Site visuals: update views per building (stable ids) instead of redoing them all on any change; compare the
-  part order and structure with the original; chimney position per hut model; busy look for kinds other than huts
+- [ ] Site visuals: compare the part order and structure with the original; chimney position per hut model; busy look for kinds other than huts
   and towers; the door pile drawn as a stack.
 - [ ] Building models (rev/buildings.md "Flattening jobs, levelling and plans"): the temple is the prayer hut
   in
