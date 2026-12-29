@@ -71,7 +71,7 @@ impl Building {
     }
 
     /// Loses one piece of the wood its blueprint asks for (`BuildingKind::wood_cost`); whether none is left. A kind
-    /// with no blueprint (`wood_cost` 0: guard post, gate...) has none to lose.
+    /// with no blueprint (`wood_cost` 0: guard post...) has none known to lose.
     pub(crate) fn lose_a_piece(&mut self) -> bool {
         if self.cost == 0 {
             return false;
@@ -389,6 +389,28 @@ mod tests {
             .iter()
             .filter(|u| people.contains(&u.id) && matches!(u.action, Action::Panicking { .. }))
             .count()
+    }
+
+    #[test]
+    fn a_building_stands_as_many_burns_as_its_wood_less_one() {
+        let burns = |kind: BuildingKind| {
+            let mut b = Building::new(kind, TribeId::Blue, 1000, 1000, 0);
+            (1..10)
+                .find(|_| {
+                    b.ignite(TribeId::Red);
+                    (0..BURN_TICKS.get()).any(|_| b.burn() == FireTurn::Hit { destroyed: true })
+                })
+                .unwrap()
+        };
+        assert_eq!(
+            [
+                BuildingKind::WallPiece,
+                BuildingKind::Hut { size: 3 },
+                BuildingKind::Gate
+            ]
+            .map(burns),
+            [2, 3, 5]
+        );
     }
 
     #[test]

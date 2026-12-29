@@ -149,6 +149,9 @@ impl BuildingKind {
             | BuildingKind::WarriorTraining
             | BuildingKind::FirewarriorTraining => 8,
             BuildingKind::AirshipHut => 11,
+            // Never built by anyone: only for how many burns they stand (rev/spells.md "Burning building" [exe]).
+            BuildingKind::WallPiece => 2,
+            BuildingKind::Gate => 5,
             _ => 0,
         }
     }

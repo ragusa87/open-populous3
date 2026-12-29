@@ -582,7 +582,7 @@ palettes.
 
 ## Next
 Open follow-ups: [todo/terrain.md](../todo/terrain.md) (removing the ash darken and `LavaView` once visually checked,
-`lava::downhill` reading the precomputed field, `synthetic_cliff`, consuming `fade0-X.dat`).
+`synthetic_cliff`, consuming `fade0-X.dat`).
 - Free theme packs for redistribution (the original files must not be shipped). The community packs on
   thebeginning.uk/textures have no licence (site: "All rights reserved") and keep Bullfrog data (palette
   128..255, some ship the original `BL320`): fine to load from the user's `data/`, not to bundle.

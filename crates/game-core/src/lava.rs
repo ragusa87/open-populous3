@@ -187,8 +187,8 @@ pub(crate) fn cell_centre((x, z): (i32, i32), size: i32) -> (u16, u16) {
 
 /// Which way lava at `pos` flows (rev/fire.md "Volcano lava flow"): the lowest of its 8 neighbours, the first in
 /// `COMPASS` order on a tie, if lower than `pos` itself; None when none is (flat). The original stores it on each
-/// cell whenever a height edit touches the cell; every edit of a neighbour is taken to refresh it too, so reading the
-/// live ground is the same [guess].
+/// cell, refreshed the turn after any height edit near it (rev/fire.md "Flow directions after a height edit"): the
+/// ground as this turn found it.
 fn downhill(world: &GameMap, pos: (i32, i32), size: i32) -> Option<(i32, i32)> {
     let h = world.terrain.get(pos.0, pos.1);
     COMPASS

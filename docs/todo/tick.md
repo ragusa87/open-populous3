@@ -26,16 +26,8 @@ that does it; add what you leave undone.
   themselves given a move order. Then decide whether ours should let a seated passenger be swept in.
 
 ## Burning buildings
-- [ ] The fire sound (needs audio) and a stats tab reading `fires_put_out` (nothing surfaces it yet, like
+- [ ] A stats tab reading `fires_put_out` (nothing surfaces it yet, like
   `melee_wins`/`melee_deaths`).
-- [ ] Edge cases left after the timeline matched the original (buildings.md, rev/fire.md "Burning
-  building"): (1) a kind with no wood cost - the original creates the stock at the type's full table cost on the
-  hit turn, so a 0-cost kind goes to -100 and is destroyed by its first burn unless fireproof, where ours keeps it
-  standing; check which 0-cost kinds can burn and the gate (500 wood in the original's table, 0 in ours);
-  (2) the original lights 4 flames around a big hut's footprint (ours: one), and smoke puffs plus embers stream
-  up along the building from the throw-out turn on (`smoke::damage` covers the hit only).
-
-## Panic
 
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns

@@ -529,7 +529,8 @@ burning, burns for `BURN_TICKS` (127 turns, `Building::burning`). On its 8th tur
 runs out by the door in panic (a `Panic` each, `Action::Panicking`), builders inside are released; on its 48th
 (`HIT_AT`) it loses one piece of the wood its blueprint asks for (the original's structural hit of 100 wood) with
 damage smoke (a `smoke::damage` effect, 3 s, drawn by `smoke::SmokeView` as dark puffs), and with none left it is
-removed. A kind with no blueprint (guard post, gate...) has no wood to lose. While it burns,
+removed. A wall has 2 pieces to lose, a gate 5 (rev/spells.md "Burning building" [exe]); a guard
+post's wood is not known, so it stands [guess]. While it burns,
 its braves only fetch wood and nobody builds in it. The library (vault) and the prison never burn
 (`BuildingKind::fireproof`). Those of its own people standing outside on the cell of one of its
 fires panic when it is lit (`GameMap::set_fire`). Drawn (rev/combat.md "Burning, flooding, attacks and moving ground"

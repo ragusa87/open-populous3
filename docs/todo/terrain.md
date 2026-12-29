@@ -11,8 +11,6 @@ commit that does it; add what you leave undone.
 - [ ] Remove the stand-ins the shared `cliff` path replaced, once checked visually against more original levels and
   effects (`just shot`/`just video` with an install): the ash darken step (`terrain_texture` ash coverage, the
   `channels` B channel) and `game-client/src/lava.rs`'s `LavaView` overlay mesh.
-- [ ] `game_core::lava::downhill`: read `GameMap::shading.downhill_dir` (the original's frozen precomputed direction)
-  instead of its live 8-neighbour recompute; check `lava.rs`'s spread-shape tests first.
 - [ ] Consume `fade0-X.dat` (loaded, read by nothing): object/sprite shading and fog of war
   (terrain-textures.md "fade"; see [level-data.md](level-data.md)'s object shading).
 - [ ] `procedural_theme::synthetic_cliff`'s own shape (the `blend` axis) never got its pass; only the row/band half was
