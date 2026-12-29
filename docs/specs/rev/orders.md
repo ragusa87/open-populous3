@@ -513,7 +513,7 @@ controller state (+0x79 / +0x7A timers, +0x26 ring angle):
     1 turn: angle += 45 a turn for 6 turns, then 0
     2 shrink: angle += 45, radius -= 57 a turn down to 152, then 3
     3 grow:   angle += 45, radius += 57 a turn up to 608, then 1
-    4 wave:   every 2 turns the next slot index (from 0) dances (person sub-state 3, a per-type animation once),
+    4 wave:   every 2 turns the next slot index (from 0) dances (person sub-state 3, below),
               until the index passes n or 100, then 1
 points, when n changed or the state is not 0: m = min(n, 100) points, point i at angle +0x26 + i * (2048 / m),
     controller position + (sin, cos) x R. R = the ring radius, unless one of the 3 x 3 cells round the post
@@ -525,6 +525,11 @@ each member: farther than 12 on either axis from its point: steer at it (0x4E9DD
     (sub-state 2), facing a quarter turn from the bearing to the controller; every 16 turns more than
     (6 + 2) x 256 = 2048 from the controller: walk back to it
 ```
+- **The dance** [exe] (read 2026-12-29) is the flattening jump: VSTART 12 (crouch, arms up, jump) from its first frame
+  for brave, warrior, preacher, spy and firewarrior alike; one carrying wood stands holding it (VSTART 10), the
+  shaman plays her idle (VSTART 53). Only a guard within 12 units of its point dances, and it goes back to holding after
+  frames x (draw-class step + 1) turns: 4 turns, a firewarrior 8 (its frames last twice as long), the shaman 5, a
+  wood carrier 1. The next guard starts 2 turns later, so neighbours overlap.
 - So for 1, 4 or 12 guards alike the ring is 608 from the post's cell centre (1.2 cells; 224 on a side next to an
   unusable cell), the guards evenly spread (2048 / n apart), arriving within 12 per axis. The ring turns 45/2048 a
   turn for 6 turns in every 12 (about 47 degrees, the guards walking round with it); with 4 or 5 guards 1 roll in 8

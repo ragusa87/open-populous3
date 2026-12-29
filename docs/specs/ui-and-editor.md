@@ -711,11 +711,11 @@ wood pieces, trees, totems and every building, any tribe or neutral (the player'
 but not highlighted). The reincarnation site gets
 none. Not over the panel, nor while a blueprint is out. While a spell is aimed the highlight shows what it would
 land on, and the spell is cast on a hovered building or totem's centre, like a click (`hovered_site`).
-- The player's own people and buildings are never highlighted, all the rest is (`stands_out`; rev/camera.md "The hovered
-  object" [exe]), a vehicle of theirs included. An enemy spy passing for one of theirs is not either [ours].
+- The player's own people and buildings are never highlighted, all the rest is (`stands_out` [ours]: the original does
+  nearly the reverse, rev/camera.md "Object face shading"), a vehicle of theirs included. An enemy spy passing for one of theirs is not either [ours].
 - 3D models (trees, buildings, totems, vehicles): covered 35 % by a flat grey 200 (`FLAT_COVER`), by a mesh tag the
   object shader reads (`object_light::FLAT`). The grey is the original's, which covers the model whole [exe]; seeing through it is ours. Smoke puffs are left out (`NoOutline`).
-- Sprites (units, wood pieces): a warm white outline [ours: the rule read is the 3D models'], a quad 2.5 px larger behind the sprite with `hover_outline.wesl`, which draws only
+- Sprites (units, wood pieces): a warm white outline [ours: the original draws corner brackets], a quad 2.5 px larger behind the sprite with `hover_outline.wesl`, which draws only
   the pixels within 1.5 px outside the sprite's alpha (16 samples), both sides.
 - Outline meshes are made once per source mesh and kept (`OutlineCache`).
 - Dev: `HOVER=unit:3` (a unit's id, or `building` and an id; or `wood`, `tree`, `totem` and an index in its `GameMap`

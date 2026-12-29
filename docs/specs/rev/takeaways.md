@@ -407,3 +407,5 @@ Part of the original engine analysis ([index](README.md)).
   wants a hut"](ai.md)).
 - **Land bridge smoke is small, opaque and steady** [exe]: a 16-pixel sprite per height point per turn, 5 turns
   each ([spell-effects.md "Land bridge smoke"](spell-effects.md)).
+- **The hover highlight means "yours, or free"** [exe]: own and neutral models by default, everything once people are
+  selected or a spell is aimed; people get corner brackets. See camera.md "Object face shading".

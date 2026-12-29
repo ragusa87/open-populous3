@@ -265,8 +265,11 @@ darker, above brighter). Its 4th per-corner attribute is the fog explored factor
 else 0): with fog on, each pixel is `fade[interpolated explored][colour]`, so unexplored land fades to black with a
 soft one-cell edge.
 
-**Footprints.** Each footstep (an animation-frame event, unless option bits turn it off) stores 4 marks (the foot
-point and 16 units -x, -z, +x) in a ring of 65 536 marks, at most 1500 per cell. Each mark adds 3 (cap 12) to a
+**Footprints.** There are no steps (corrected 2026-12-29): whoever shows a walk animation leaves marks on EVERY drawn frame,
+whatever the animation's frame, right at its own position, with no left or right foot. Only VSTART 0 (wildman), 5 (every follower), 9
+(brave carrying wood) and 27 (the unused old shaman) do it: the shaman (VSTART 77-80) and people running from bees (52) leave
+none. As positions change once a turn, the trail is one blot of 2 x 2 texels per turn, a turn's walk apart.
+Each time (unless option bits turn it off) it stores 4 marks (the position, then 16 units on by -x, -z, +x in turn: a square) in a ring of 65 536 marks, at most 1500 per cell. Each mark adds 3 (cap 12) to a
 32x32 texel tile of the cell; the ground there is drawn with `fade[32 + n]`, so footprints lighten the ground.
 
 **Sky (D3D)** (completed and corrected 2026-12-27; scroll, mode and `sky_rows` measured). Three textures per theme, 8-bit

@@ -3,11 +3,17 @@
 Part of the original engine analysis ([index](README.md)).
 
 ## Impact on our specs
+- **Hover highlight is mostly the reverse of ours** [exe]: the player's own things are highlighted, enemy ones only with
+  people selected or a spell aimed; people get corner brackets, wildmen nothing ([camera.md "Object face shading"](camera.md)).
+- **Footprints are a trail, not steps** [exe]: one blot a turn at the walker's own position, none for shamans
+  ([terrain.md "Terrain shading, footprints, sky and water scroll"](terrain.md)).
+- **Lightning's sparks hang still and its bolt forks** [exe]: no fall, no burst, a line to the bolt's start
+  ([fire.md "Lightning, from cast to corpse"](fire.md)).
 - spells.md "Lightning" / `game_core` `EffectKind::Lightning` ("Lightning, from cast to corpse"): ours kills the
   target cell's people outright on the effect's first turn. The original sets life 0 and person state 44, the
   companion simple blast (radius 5 cells, push 140, up 98, 3 turns) throws the bodies, and they die 17 turns
   later (state 3) wherever they are, a body still in the air included; state 44 skips the life step, so no
-  drowning on a sea landing. Draw: one turn carbonized (VSTART 97), then tumbling (VSTART 19) with a smoke puff
+  drowning on a sea landing. Draw: one turn carbonized (VSTART 97; the shaman and wildmen are not), then tumbling (VSTART 19) with a smoke puff
   and a small flame left each turn. Kill cell, fire and blast are at the target point even when the drawn bolt
   falls short. combat.md's "no healing after surviving a lightning hit" has no original counterpart: nobody
   survives state 44.

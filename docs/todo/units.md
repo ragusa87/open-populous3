@@ -16,10 +16,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] [spec] How a hovered person is highlighted (rev/camera.md "The hovered object" covers 3D models): is an enemy's or a
-  wildman's sprite drawn flat grey too, or not marked? Guess, ours: an outline, on all but the player's own.
-- [ ] [spec] What the two cursor modes (12 and 13) are in which anything is highlighted, the player's own included (same
-  section). Guess: some of the aimed spells; ours has no such mode.
+- [ ] Hover highlight (rev/camera.md "Object face shading"): the original highlights the player's own and neutral models, enemy
+  ones only with people selected or a spell aimed (an alerted enemy building always); ours never the player's own, always the enemy's
+  (`stands_out`). Decide whether to follow it.
+- [ ] Hovered people (same section): corner brackets round the sprite, pulsing, on the player's own, on any spy, and on enemies only with
+  people selected or a spell aimed; never on wildmen. Ours: an outline on all but the player's own.
 
 ## Statuses and physics
 - [ ] Statuses (units.md, spells.md): the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,

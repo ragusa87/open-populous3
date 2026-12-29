@@ -706,6 +706,18 @@ on a key event:
   stays while the button is held; it is refreshed every frame, and closes once the button is up and the cursor has
   left the queried thing. Releasing the button only ends the "held" part. The tab switches are separate keys
   (Insert, Home, PgUp), not these commands.
+- **On a person** [exe] (read 2026-12-29): only the player's own people answer; a wildman or another tribe's person shows
+  nothing. An enemy spy passing for one of the player's opens no window: the click queues the tribe command 0x4E on
+  it (the reveal, rev/orders.md "Spy disguise and infiltration").
+- The person's window has no text, neither name nor kind: a life bar (life of maximum life), and a row of order
+  icons, the order being carried out first, then those waiting, in turn order. Icons are `hfx0-0.dat` sprites:
+```text
+no order                                             39
+move and most plain orders (3, 4, 5, 9, 14, 17, 18, 20, 23, 24, 26, 32)   25
+attack (19, 21, 28)  26   | 8, 31, 34  27 | 7  28 (37 with the group's flag 0x8) | spy arson (13, 15)  29
+work on a site (6)   30   | 22  31, or 32 when its target is a boat | 10  33 | 27, 33 (vault)  34
+disguise (16)        35   | guard (11), 25, 30  36 | 29  38 | 0, 1, 2, 12  39
+```
 
 ### Holding a building plan [exe]
 Picking a building on the panel puts the game in a "plan held" input mode; the keymap then gives the mouse and

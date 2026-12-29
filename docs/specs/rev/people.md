@@ -824,7 +824,9 @@ nobody: idle braves (idle 256+ turns) join a damaged building's plan within 16 c
 (computer).
 
 Also settled: level header flag 0x20 has no reader in the exe; nothing creates message kind 7 ("return zoom" is the
-icon's own right-click flag on battle alerts, which jumps back to the view saved at creation).
+icon's own right-click flag on battle alerts, which jumps back to the view saved at creation). The two clicks of a
+battle, preaching or firebolt alert [exe] (read 2026-12-29): the first right click goes to its place and arms the return; the second
+goes back to the camera's cell and angle of when the alert was CREATED (not of the first click), and deletes the icon.
 
 Open: state 0x22 (what "noticing" a matched head/vehicle/enemy actually produces); the identity of vehicle
 type 3's accept list; which exact sub-state(8..19)/toggle in state 16 (or a different, not-yet-found

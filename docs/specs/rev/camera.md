@@ -179,11 +179,35 @@ Direct3D's specular switched off. Seen live: faces carrying the colour, in a dra
 27..39 at every depth from 10 cells before the focus to 8 beyond, within the table's 28..42 (+-1, the probe's
 precision). Zoomed out was not measured; the rule only uses the depth, and the camera's distance never changes.
 
-**The hovered object** (`object_to_polygons`; 0x87CACE, the thing under the mouse, while object highlighting is
-on): an enemy or neutral thing, any vehicle, anything at all in two cursor modes (0x89C6E7 = 12 or 13), or another
-tribe's angel of death, is drawn flat - every face the explicit colour grey 200 (78 %) or white, picked by a
-global display byte (0x897987, which also picks between two UI text colours elsewhere). Explicit colours skip the
-sun, and the depth darkening. The player's own buildings and people are not highlighted.
+**The hovered object** (`object_to_polygons`; 0x87CACE, the 3D model under the mouse, while object highlighting is
+on) is drawn flat: every face the explicit colour grey 200 (78 %) or white, picked by a global display byte
+(0x897987, which also picks between two UI text colours elsewhere). Explicit colours skip the sun, and the depth
+darkening. Which ones (corrected 2026-12-29, the test on the owner had been read the wrong way round):
+```text
+people selected, or a spell being aimed (pointer modes 0x89C6E7 = 12, 13): any model
+otherwise: the player's OWN things, neutral ones, any vehicle, an angel of death's companion (6/8),
+           and another tribe's building only while it is alerted (+0x9C bit 0x10, rev/ui.md "Watchtower sentry
+           scan and alarm"); another tribe's building is otherwise not highlighted
+never    : the player's own angel's companion
+```
+So by default the highlight says "yours, or free to use"; an enemy's building lights up once there is something to do
+to it. **The two pointer modes**: 12 is set whenever the pointer goes back to normal with at least one of the
+player's people selected; 13 while a spell is aimed, whichever it is.
+
+**The hovered person (and any hovered sprite)** is not drawn flat or outlined: four corner brackets are drawn over it,
+round its sprite's box on screen [exe].
+```text
+marked : the player's own people, and spies of ANY tribe, unless inside something or up a drum tower
+         a neutral wood pile (scenery 0x0B)
+         another tribe's people and things only with people selected or a spell aimed (modes 12, 13)
+never  : wildmen, and every other neutral sprite
+corners: two lines of 6 px along the box's sides at each corner, drawn 2 times, the second box 1 px further out
+         colour: tint 2 of the level's alpha table (rev/spell-art.md "Alpha tables and colour classes")
+         opacity = s x 16 / 256, s = 15 down to 9 and back over 12 drawn frames (15 - |triangle 0..6|)
+just clicked as a target: 4 boxes instead of 2 at s = 15, on every other drawn frame, for its short flash
+```
+A hovered enemy spy is therefore marked even with nothing selected, when a disguised one should pass for a friend: the
+marker does not look at the disguise, nor at whose spy it is.
 
 **Untextured faces are not meant to be drawn**: every face with tile 0xFFFF (3047 in bank 0) belongs to an animation
 frame object - the morph key frames (2-4, 8-11, 83-84, 101-106, 108-113), the angel's transition frames 114-116
