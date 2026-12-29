@@ -1574,7 +1574,8 @@ end
     (`ai_recruit`; free followers, not the shaman), and set off with however many there are. They first gather (`ai_muster.rs`) at the `SET_DRUM_TOWER_POS` spot, else the reincarnation site, unless
     `INT_ATTR_DONT_GROUP_AT_DT` > 0; they set off once all are within `GATHERED_CELLS` (3) of it or after `MUSTER_WAIT`
     (20 s), both guesses. With an `m1` marker the force then gathers again at its cell centre the same way
-    (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. `damage` tracks a `Sortie` per force, its kill score (`GameMap::ai_credit_kill`,
+    (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. Whoever was sent into a hut or a tower
+    meanwhile comes out when the force sets off. `damage` tracks a `Sortie` per force, its kill score (`GameMap::ai_credit_kill`,
     `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once reached or the target is dead).
   - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by
     `tend_ai_spellcasting`/`ai_cast_if_ready`: she casts the first slot with `min_people` enemies within the spell's

@@ -129,9 +129,10 @@ impl GameMap {
         self.ai_record_sortie(owner, target, fighters, damage, report, Vec::new());
     }
 
-    /// Each of `fighters` attacks `target`.
+    /// Each of `fighters` attacks `target`, out of the hut or tower it was sent into while the others gathered.
     pub(crate) fn ai_order_attack(&mut self, owner: TribeId, fighters: &[UnitId], target: Target) {
         for &unit in fighters {
+            self.ai_bring_out(unit);
             self.apply(&Command::OrderUnit {
                 player: owner,
                 unit,
@@ -246,5 +247,33 @@ mod tests {
         });
         assert!(set_off.is_some(), "set off in the end");
         assert!(regrouped, "all at m1 together first");
+    }
+
+    #[test]
+    fn a_fighter_housed_while_the_others_gather_comes_out_to_attack() {
+        use crate::building::{Building, BuildingKind};
+        let (mut map, shaman, fighters) = two_tribes();
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            26 * 512,
+            40 * 512,
+            0,
+        ));
+        map.ai_attack(TribeId::Blue, TribeId::Red, 2, AttackGoal::Shaman, 999);
+        let site = map.building(hut).map(|b| (b.x, b.z)).unwrap();
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: fighters[1],
+            order: Order::Enter { site },
+        });
+        let mut housed = false;
+        for _ in 0..MUSTER_WAIT.get() + 2 {
+            map.tick();
+            housed |= map.unit(fighters[1]).unwrap().inside.is_some();
+        }
+        assert!(housed, "in the hut meanwhile");
+        let late = map.unit(fighters[1]).unwrap();
+        assert!(late.inside.is_none() && attacking(&map, fighters[1], shaman));
     }
 }
