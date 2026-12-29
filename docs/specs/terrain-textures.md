@@ -298,7 +298,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   summed (mirrors `pop3_format::theme::Theme::water_shimmer`'s `height_offset = sum / 8`; `turn` reaches the
   shader as `params.w`/`ground_material::set_turn`, driven every frame by `world.rs::animate_water` independently
   of `rebuild_terrain` so the sea keeps rippling on frames nothing else touches) - converted into render units via
-  the live `terrain_mesh::CurveParams::height_scale` (`ground_material::set_height_scale`, respects a runtime
+  the live `terrain_mesh::CurveParams::height_scale` (`ground_material::set_curve`, respects a runtime
   relief change, `hud/view_menu.rs`). The two counter-scrolling samples are deliberate, not incidental: a single
   scrolling sample would show a fixed wave pattern moving in a fixed direction (an obvious prevailing wind);
   summing two scrolling in opposite directions cancels that net drift while still producing lots of local swirls
@@ -581,8 +581,7 @@ palettes.
 
 ## Next
 Open follow-ups: [todo/terrain.md](../todo/terrain.md) (removing the ash darken and `LavaView` once visually checked,
-`lava::downhill` reading the precomputed field, `synthetic_cliff`, consuming `fade0-X.dat`, curvature in a vertex
-shader over a static height texture: `terrain_mesh.rs` still bends vertices on the CPU every rebuild).
+`lava::downhill` reading the precomputed field, `synthetic_cliff`, consuming `fade0-X.dat`).
 - Free theme packs for redistribution (the original files must not be shipped). The community packs on
   thebeginning.uk/textures have no licence (site: "All rights reserved") and keep Bullfrog data (palette
   128..255, some ship the original `BL320`): fine to load from the user's `data/`, not to bundle.

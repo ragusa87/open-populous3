@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use game_core::map::GameMap;
 
 /// The cell under the mouse (dev mode, grid on, cursor over the map, a ground point under it): map
-/// coordinates, unwrapped (the disc's own, `terrain_mesh::build`'s doc comment) - `cell_line` wraps them for
+/// coordinates, unwrapped (the disc's own, `terrain_mesh::grid`) - `cell_line` wraps them for
 /// display.
 #[derive(Resource, Default, Clone, Copy, PartialEq)]
 pub struct HoveredCell(pub Option<(i32, i32)>);

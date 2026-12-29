@@ -1549,6 +1549,14 @@ fn screenshot(
     {
         rig.yaw += turned(degrees);
     }
+    if *frame > shot
+        && let Some(cells) = std::env::var("PAN")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+    {
+        rig.focus.x = (rig.focus.x + cells / crate::video::FPS as f32)
+            .rem_euclid(map.0.terrain.size() as f32);
+    }
     if let Some(step) = std::env::var("GLOBE_TOUR")
         .is_ok()
         .then(|| frame.checked_sub(shot).and_then(globe_tour))

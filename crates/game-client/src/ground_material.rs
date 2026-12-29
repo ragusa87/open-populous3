@@ -106,12 +106,14 @@ pub fn set_turn(material: &mut GroundMaterial, turn: u32) {
     material.params.w = (turn % 256) as f32;
 }
 
-/// `water_params.x` (`ground.wesl`'s vertex stage): the live `terrain_mesh::CurveParams::height_scale` (the
-/// same height-units-to-render-units conversion the CPU mesh build already uses, `camera::CurveParamsRes` - a
-/// relief slider can change it at runtime, `hud/view_menu.rs`), so the sea's own ripple displacement stays in the
-/// same units as everything else instead of a separately-guessed constant. Set every frame alongside `set_turn`.
-pub fn set_height_scale(material: &mut GroundMaterial, height_scale: f32) {
-    material.water_params.x = height_scale;
+/// `curve` (`ground.wesl`'s vertex stage): the live `terrain_mesh::CurveParams` (`camera::CurveParamsRes`, which dev
+/// mode's sliders change, `hud/view_menu.rs`). Set every frame alongside `set_turn`.
+pub fn set_curve(material: &mut GroundMaterial, curve: &crate::terrain_mesh::CurveParams) {
+    material.curve = curve_uniform(curve);
+}
+
+fn curve_uniform(curve: &crate::terrain_mesh::CurveParams) -> Vec4 {
+    Vec4::new(curve.height_scale, curve.curvature, 0.0, 0.0)
 }
 
 /// `GroundMaterial::highlight` for the cell the mouse hovers, `None` when there is none to show (not dev mode,
@@ -131,7 +133,7 @@ pub fn set_uniforms(
     set: impl Fn(&mut GroundMaterial),
 ) {
     let id = id.into();
-    let uniforms = |m: &GroundMaterial| (m.params, m.highlight, m.water_params);
+    let uniforms = |m: &GroundMaterial| (m.params, m.highlight, m.curve);
     let changes = mats.get(id).is_some_and(|m| {
         let mut after = m.clone();
         set(&mut after);
@@ -178,11 +180,9 @@ pub struct GroundMaterial {
     /// coordinates, z 1.0/0.0 on or off, w unused. `highlight_uniform` packs it.
     #[uniform(12)]
     pub highlight: Vec4,
-    /// x: `terrain_mesh::CurveParams::height_scale`, `set_height_scale`'s own field - the sea's vertex-stage
-    /// ripple displacement (`ground.wesl`'s `vertex`) converts into the same render units the CPU-built mesh
-    /// already uses. y, z, w: unused.
+    /// `terrain_mesh::CurveParams`, x: its height scale, y: its curvature (`set_curve`). z, w: unused.
     #[uniform(13)]
-    pub water_params: Vec4,
+    pub curve: Vec4,
     /// The local player's explored cells (R8Unorm, 255 explored, 0 not: `fog_bytes`): bilinear, repeat-wrapped,
     /// grid-vertex-aligned like `channels`, so each corner takes its own cell's brightness and unexplored land fades
     /// to black over one cell (rev/fog-of-war.md "Fog of war" "Drawing"). All white without fog; always map-sized,
@@ -195,6 +195,9 @@ pub struct GroundMaterial {
     #[texture(16)]
     #[sampler(17)]
     pub marks: Handle<Image>,
+    /// The ground's drawn height at each cell's corner, height units (R32Float, read exactly: `terrain_mesh::heights`).
+    #[texture(18, filterable = false)]
+    pub heights: Handle<Image>,
 }
 
 impl Material for GroundMaterial {
@@ -270,6 +273,17 @@ fn altitude_image(cells: &GroundCells) -> Image {
         altitude_bytes(&cells.altitude),
         filterable_sampler(),
     )
+}
+
+/// `heights`: a square of them, row by row.
+fn heights_image(heights: &[f32]) -> Image {
+    let side = heights.len().isqrt() as u32;
+    let bytes = heights_bytes(heights);
+    image((side, side), TextureFormat::R32Float, bytes, lut_sampler())
+}
+
+fn heights_bytes(heights: &[f32]) -> Vec<u8> {
+    heights.iter().flat_map(|h| h.to_le_bytes()).collect()
 }
 
 fn palette_image(theme: &Theme) -> Image {
@@ -356,7 +370,7 @@ pub fn placeholder(images: &mut Assets<Image>) -> GroundMaterial {
             filterable_sampler(),
         )),
         highlight: Vec4::ZERO,
-        water_params: Vec4::new(crate::terrain_mesh::BASE_HEIGHT_SCALE, 0.0, 0.0, 0.0),
+        curve: curve_uniform(&crate::terrain_mesh::CurveParams::default()),
         fog: images.add(fog_image(
             pop3_format::level::MAP_SIZE as u32,
             fog_bytes(None, pop3_format::level::MAP_SIZE),
@@ -367,6 +381,7 @@ pub fn placeholder(images: &mut Assets<Image>) -> GroundMaterial {
             vec![0],
             filterable_sampler(),
         )),
+        heights: images.add(heights_image(&[0.0])),
     }
 }
 
@@ -415,12 +430,14 @@ pub fn fill(
     material: &mut GroundMaterial,
     images: &mut Assets<Image>,
     cells: &GroundCells,
+    heights: &[f32],
     theme: &Theme,
     grid: bool,
 ) {
     material.params = params(cells.side, grid);
     material.channels = images.add(channels_image(cells));
     material.altitude = images.add(altitude_image(cells));
+    material.heights = images.add(heights_image(heights));
     material.palette = images.add(palette_image(theme));
     material.bigfade = images.add(bigfade_image(theme));
     material.cliff = images.add(cliff_image(theme));
@@ -429,9 +446,17 @@ pub fn fill(
     material.highlight = Vec4::ZERO;
 }
 
-/// Pushes `cells`'s current content to the GPU (a tick's worth of `terrain_texture::rebake_cells` dirty-rect
+/// Pushes `cells`'s and `heights`'s current content to the GPU (a tick's worth of `terrain_texture::rebake_cells` dirty-rect
 /// writes) and the grid toggle, without touching the theme LUTs or reallocating the per-cell textures.
-pub fn sync(material: &GroundMaterial, images: &mut Assets<Image>, cells: &GroundCells) {
+pub fn sync(
+    material: &GroundMaterial,
+    images: &mut Assets<Image>,
+    cells: &GroundCells,
+    heights: &[f32],
+) {
+    if let Some(mut image) = images.get_mut(&material.heights) {
+        image.data = Some(heights_bytes(heights));
+    }
     if let Some(mut image) = images.get_mut(&material.channels) {
         image.data = Some(cells.channels.clone());
     }
@@ -514,7 +539,8 @@ mod tests {
             disp: Handle::default(),
             water: Handle::default(),
             highlight: Vec4::ZERO,
-            water_params: Vec4::ZERO,
+            heights: Handle::default(),
+            curve: Vec4::ZERO,
             fog: Handle::default(),
             marks: Handle::default(),
         }
@@ -560,10 +586,15 @@ mod tests {
     }
 
     #[test]
-    fn set_height_scale_sets_only_water_params_x() {
+    fn the_curve_reaches_the_shader() {
         let mut material = test_material();
-        set_height_scale(&mut material, 0.5);
-        assert_eq!(material.water_params, Vec4::new(0.5, 0.0, 0.0, 0.0));
+        let params = crate::terrain_mesh::CurveParams {
+            radius: 64,
+            height_scale: 0.5,
+            curvature: 0.25,
+        };
+        set_curve(&mut material, &params);
+        assert_eq!(material.curve, Vec4::new(0.5, 0.25, 0.0, 0.0));
     }
 
     #[test]

@@ -8,9 +8,6 @@ undone.
   quad with a per-instance UV attribute (a custom instanced `Material`) instead of `animate_views`/`sync_unit_views`
   swapping `Mesh3d`/`MeshMaterial3d` handles every frame. Judged risky for a gain not yet measurable
   (performance.md "Unit sprites: shared atlases"); needs a steadier capture than `just profile`'s video path first.
-- [ ] Terrain mesh: the 129 x 129 mesh is rebuilt on every camera move (`world::rebuild_terrain`); rewrite only on a
-  real change, or move the planet curve to the vertex shader over a static grid (the mesh allocator's remaining
-  ~3 ms share).
 - [ ] Startup leftovers: the threads preparing unit sprites slow each other (one tribe ~0.3 s alone, ~2 s together);
   options: recolour tribes in the shader everywhere, a palette swap, or cache the result. Other loaders (markers,
   dust, wood, tooltip icons, cursor) and the map's own start work (terrain bake, tree meshes) could become boot jobs.

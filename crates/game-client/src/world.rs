@@ -6,7 +6,9 @@ use crate::level_texts::{self, LevelTexts};
 use crate::levels::LevelKind;
 use crate::terrain_mesh;
 use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::ecs::system::SystemParam;
+use bevy::mesh::MeshTag;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use game_core::landscape::Landscape;
@@ -19,7 +21,6 @@ use std::path::{Path, PathBuf};
 /// `SystemParam` tuple limit now that it also takes `TerrainGlide`/`SimClock`.
 #[derive(SystemParam)]
 struct TerrainAssets<'w> {
-    meshes: ResMut<'w, Assets<Mesh>>,
     mats: ResMut<'w, Assets<GroundMaterial>>,
     images: ResMut<'w, Assets<Image>>,
     theme: ResMut<'w, GroundTheme>,
@@ -94,7 +95,7 @@ impl CustomLevel {
 pub struct TerrainDirty(pub bool);
 
 /// Regions whose heights the simulation changed since the last frame: the ground texture is baked again and the
-/// terrain mesh patched (`terrain_mesh::patch`) there only (a land bridge changes a few cells every tick), unless
+/// heights drawn again (`terrain_mesh::touch_heights`) there only (a land bridge changes a few cells every tick), unless
 /// `TerrainDirty` asks for all of it.
 #[derive(Resource, Default)]
 pub struct TerrainPatches(pub Vec<DirtyRect>);
@@ -107,7 +108,9 @@ pub struct TerrainPatches(pub Vec<DirtyRect>);
 #[derive(Resource, Default)]
 pub struct TerrainGlide {
     pub prev: Option<game_core::terrain::Heightmap>,
+    /// The cells `landed` in the last turn and the one before.
     pub rects: Vec<DirtyRect>,
+    pub landed: Vec<DirtyRect>,
 }
 
 /// Cell borders drawn on the ground: on in the sandboxes, G toggles it.
@@ -555,7 +558,9 @@ impl Plugin for WorldPlugin {
                 Update,
                 (
                     (switch_level, toggle_grid).in_set(crate::menu::Gameplay),
-                    rebuild_terrain.after(crate::units::SimStep),
+                    (rebuild_terrain, place_terrain)
+                        .chain()
+                        .after(crate::units::SimStep),
                 )
                     .chain(),
             )
@@ -568,11 +573,18 @@ fn spawn_terrain(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<GroundMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    curve: Res<CurveParamsRes>,
 ) {
+    let grid = terrain_mesh::grid(curve.0.radius);
+    let up = vec![[0.0, 1.0, 0.0]; grid.positions.len()];
     let mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    );
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, grid.positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, up)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, grid.cells)
+    .with_inserted_indices(Indices::U32(grid.indices));
     let material = mats.add(crate::ground_material::placeholder(&mut images));
     commands.insert_resource(TerrainMaterial(material.clone()));
     commands.spawn((
@@ -580,6 +592,10 @@ fn spawn_terrain(
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(material),
         Transform::default(),
+        MeshTag::default(),
+        Visibility::Hidden,
+        // Around the camera, and its real heights are known to the shader only.
+        NoFrustumCulling,
     ));
 }
 
@@ -629,45 +645,23 @@ pub fn original_theme(theme: Option<u8>, original_art: bool) -> Option<u8> {
     theme.filter(|_| original_art)
 }
 
-/// Whether `rebuild_terrain` has anything to do this frame: a forced rebuild (`dirty`), new patches
-/// (`!changed_is_empty`), the focus moved, or a still-in-flight glide (`gliding`) that needs re-drawing towards
-/// its target even though nothing landed this frame.
-fn terrain_needs_rebuild(
-    dirty: bool,
-    changed_is_empty: bool,
-    focus_moved: bool,
-    gliding: bool,
-) -> bool {
-    dirty || !changed_is_empty || focus_moved || gliding
-}
-
 #[allow(clippy::too_many_arguments)]
 fn rebuild_terrain(
-    rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    params: Res<CurveParamsRes>,
     mut dirty: ResMut<TerrainDirty>,
     mut patches: ResMut<TerrainPatches>,
     mut glide: ResMut<TerrainGlide>,
     clock: Res<crate::units::SimClock>,
-    mut last_focus: Local<Option<Vec2>>,
-    mut baked: Local<Option<(Theme, crate::terrain_texture::GroundCells)>>,
-    mut geometry: Local<Option<terrain_mesh::TerrainGeometry>>,
+    mut baked: Local<Option<(crate::terrain_texture::GroundCells, Vec<f32>)>>,
     levels: Res<LevelList>,
     material: Res<TerrainMaterial>,
     mut assets: TerrainAssets,
     mut walkable_cache: Local<Vec<bool>>,
-    q: Query<&Mesh3d, With<TerrainMesh>>,
     grid: Res<ShowGrid>,
 ) {
     let changed = std::mem::take(&mut patches.0);
     let gliding = glide.prev.is_some() && !glide.rects.is_empty();
-    if !terrain_needs_rebuild(
-        dirty.0,
-        changed.is_empty(),
-        *last_focus != Some(rig.focus),
-        gliding,
-    ) {
+    if !dirty.0 && changed.is_empty() && !gliding {
         return;
     }
     // Merged once, shared below: an ongoing effect (Volcano's rise, its lava flow) can dirty a few hundred
@@ -676,20 +670,15 @@ fn rebuild_terrain(
     let changed = crate::terrain_texture::merge_dirty_rects(&changed);
     // `changed` is already merged above; `glide.rects` was merged once at capture time in `run_ticks`, so neither
     // branch here needs to merge again. While nothing landed this frame, the last tick's rects keep getting
-    // re-touched towards the same target as `clock.alpha()` climbs, until the glide catches up — shared by the
-    // texture bake below and the geometry patch further down.
-    let touch_set: &[DirtyRect] = if !changed.is_empty() {
-        &changed
-    } else {
-        &glide.rects
-    };
+    // re-touched towards the same target as `clock.alpha()` climbs, until the glide catches up.
+    let touch_set = &[changed.as_slice(), &glide.rects].concat();
     let glide_src = glide
         .prev
         .as_ref()
         .filter(|_| gliding)
         .map(|prev| (prev, clock.alpha()));
     match baked.as_mut().filter(|_| !dirty.0) {
-        Some((_, cells)) => {
+        Some((cells, heights)) => {
             // Dirty-rect limited (`rewalkable_cells`), not a whole-map scan: refreshed only on a real tick,
             // reused as-is on a pure reglide frame (the coastline doesn't move while a rim rises above it) so it
             // never runs every reglide frame either.
@@ -709,8 +698,9 @@ fn rebuild_terrain(
                         glide_src,
                     );
                 }
+                terrain_mesh::touch_heights(heights, &map.0.terrain, touch_set, glide_src);
                 if let Some(m) = assets.mats.get(&material.0) {
-                    crate::ground_material::sync(m, &mut assets.images, cells);
+                    crate::ground_material::sync(m, &mut assets.images, cells, heights);
                 }
             }
         }
@@ -730,55 +720,42 @@ fn rebuild_terrain(
                 &map.0.ashes,
                 &walkable_cache,
             );
+            let heights = terrain_mesh::heights(&map.0.terrain);
             if let Some(mut m) = assets.mats.get_mut(&material.0) {
-                crate::ground_material::fill(&mut m, &mut assets.images, &cells, &theme, grid.0);
+                let images = &mut assets.images;
+                crate::ground_material::fill(&mut m, images, &cells, &heights, &theme, grid.0);
             }
-            assets.theme.0 = Some(theme.clone());
-            *baked = Some((theme, cells));
+            assets.theme.0 = Some(theme);
+            *baked = Some((cells, heights));
         }
     }
-    // The camera moving needs every vertex recomputed (its curved bend is relative to the live focus); otherwise
-    // only `changed`'s own cells do, `terrain_mesh::patch` touching just those instead of the whole disc — the
-    // difference that matters while an ongoing effect (Volcano's rise, its lava flow) dirties the ground almost
-    // every tick with the camera standing still.
-    let focus_moved = dirty.0 || *last_focus != Some(rig.focus);
     dirty.0 = false;
-    *last_focus = Some(rig.focus);
-    let focus = (rig.focus.x, rig.focus.y);
-    let touched = if focus_moved || geometry.is_none() {
-        *geometry = Some(terrain_mesh::build(&map.0.terrain, focus, &params.0));
-        true
-    } else {
-        terrain_mesh::patch(
-            geometry.as_mut().unwrap(),
-            &map.0.terrain,
-            focus,
-            &params.0,
-            touch_set,
-            glide_src,
-        )
-    };
     if gliding && clock.alpha() >= 1.0 {
         glide.prev = None;
         glide.rects.clear();
     }
-    if !touched {
-        return;
-    }
-    let g = geometry.as_ref().unwrap();
-    for handle in &q {
-        if let Some(mut mesh) = assets.meshes.get_mut(&handle.0) {
-            mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, g.positions.clone());
-            mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, g.normals.clone());
-            if focus_moved {
-                mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, g.uvs.clone());
-                mesh.insert_indices(Indices::U32(g.indices.clone()));
-            }
-        }
+}
+
+/// Keeps the terrain's grid around the camera's focus (`terrain_mesh::placed`); hidden until the ground is baked.
+fn place_terrain(
+    rig: Res<CameraRig>,
+    map: Res<CurrentMap>,
+    theme: Res<GroundTheme>,
+    mut terrain: Query<(&mut Transform, &mut MeshTag, &mut Visibility), With<TerrainMesh>>,
+) {
+    let (at, tag) = terrain_mesh::placed(rig.focus, map.0.terrain.size());
+    for (mut transform, mut now, mut visibility) in &mut terrain {
+        transform.set_if_neq(Transform::from_translation(at));
+        now.set_if_neq(tag.clone());
+        visibility.set_if_neq(if theme.0.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
-/// Drives the sea's own ripple (`ground_material::set_turn`/`set_height_scale`, `ground.wesl`'s vertex/fragment
+/// Drives the sea's own ripple (`ground_material::set_turn`/`set_curve`, `ground.wesl`'s vertex/fragment
 /// stages) every frame, independently of `rebuild_terrain`: that system skips most frames outright (nothing else
 /// changed), but the sea must keep rippling regardless.
 fn animate_water(
@@ -789,7 +766,7 @@ fn animate_water(
 ) {
     crate::ground_material::set_uniforms(&mut mats, &material.0, |m| {
         crate::ground_material::set_turn(m, map.0.now.to_wire());
-        crate::ground_material::set_height_scale(m, curve.0.height_scale);
+        crate::ground_material::set_curve(m, &curve.0);
     });
 }
 
@@ -802,30 +779,6 @@ mod tests {
         assert_eq!(original_theme(Some(3), true), Some(3));
         assert_eq!(original_theme(Some(3), false), None);
         assert_eq!(original_theme(None, true), None);
-    }
-
-    #[test]
-    fn terrain_rebuild_gate() {
-        assert!(
-            !terrain_needs_rebuild(false, true, false, false),
-            "nothing changed, nothing to do"
-        );
-        assert!(
-            terrain_needs_rebuild(true, true, false, false),
-            "forced dirty"
-        );
-        assert!(
-            terrain_needs_rebuild(false, false, false, false),
-            "new patches"
-        );
-        assert!(
-            terrain_needs_rebuild(false, true, true, false),
-            "focus moved"
-        );
-        assert!(
-            terrain_needs_rebuild(false, true, false, true),
-            "still gliding"
-        );
     }
 
     #[test]

@@ -129,5 +129,10 @@ each on a software GPU, so only the CPU side counts and small differences are no
 render schedule's CPU part no slower. What the sky adds: its material's specialization check 0.28 ms and `sky::respawn_sky`
 0.07 ms a frame. The GPU cost is not measured (needs a real one).
 
+## Terrain mesh (done)
+The 129 x 129 mesh was built again and sent on every camera move; now the shader bends a grid that never changes (terrain.md
+"Planet illusion"). `PAN=8 just profile` of a generated map (`GAME_SEED=7 LANDSCAPE=meadow GAME_SPEED=0`), median of the last 50
+frames, camera moving: `rebuild_terrain` 0.86 ms, the mesh's extraction, allocation and upload 0.50 ms; after, none of
+them (each under 0.01 ms). Those 1.4 ms were spent in the dev build; the shader's five texture reads a point are not measured on a real GPU.
+
 ## Known costly patterns (open)
-- The 129 x 129 terrain mesh is rebuilt on every camera move (`world::rebuild_terrain`).

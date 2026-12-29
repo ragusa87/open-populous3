@@ -476,7 +476,7 @@ fn lit_vertices(e: &Effect, now: SimNow) -> std::collections::HashMap<(i32, i32)
 /// skipped outright, nothing to draw. UVs are absolute grid coordinates, not `0..1` per quad, so the repeating
 /// material (`lava_material`) tiles seamlessly regardless of which cells are lit.
 ///
-/// Each quad is split along the (1,0)-(0,1) diagonal, the same fold `terrain_mesh::build` uses for its own
+/// Each quad is split along the (1,0)-(0,1) diagonal, the same fold `terrain_mesh::grid` uses for its own
 /// cells: matching all 4 corners isn't enough on a slope — the other diagonal bends the quad's interior away
 /// from the terrain's own triangle there, so it reads as sunk under the ground on one half of the cell.
 fn ground_mesh_grid(
@@ -775,7 +775,7 @@ mod tests {
 
     #[test]
     fn ground_mesh_grid_splits_quads_along_the_terrain_s_own_diagonal() {
-        // Every quad is split (1,0)-(0,1) (indices 1 and 3 of each 4), the same fold `terrain_mesh::build` uses:
+        // Every quad is split (1,0)-(0,1) (indices 1 and 3 of each 4), the same fold `terrain_mesh::grid` uses:
         // matching all 4 corners isn't enough on a slope if the two meshes fold their quads differently.
         let terrain = Heightmap::new(16);
         let params = crate::terrain_mesh::CurveParams::default();

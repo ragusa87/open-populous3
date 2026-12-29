@@ -38,15 +38,17 @@ import bevy_pbr::render::{
 // The dev-mode grid's hovered cell (`cell_debug.rs`, `GroundMaterial::highlight`): x, y its own coordinates, z
 // 1.0/0.0 on or off, w unused.
 @group(constants::MATERIAL_BIND_GROUP) @binding(12) var<uniform> highlight: vec4<f32>;
-// x: terrain_mesh::CurveParams::height_scale (`ground_material::set_height_scale`), the sea's vertex-stage ripple
-// displacement's own render-unit conversion. y, z, w: unused.
-@group(constants::MATERIAL_BIND_GROUP) @binding(13) var<uniform> water_params: vec4<f32>;
+// terrain_mesh::CurveParams (`ground_material::set_curve`). x: render units per height unit, y: the planet's bend
+// (drop = y * distance²). z, w: unused.
+@group(constants::MATERIAL_BIND_GROUP) @binding(13) var<uniform> curve: vec4<f32>;
 // The local player's explored cells (rev/fog-of-war.md "Fog of war"): 1 explored, 0 not, grid-vertex-aligned.
 @group(constants::MATERIAL_BIND_GROUP) @binding(14) var fog_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(15) var fog_samp: sampler;
 // How much footprints lighten each texel, in fade levels out of 255 (footprints.rs), over the whole map.
 @group(constants::MATERIAL_BIND_GROUP) @binding(16) var marks_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(17) var marks_samp: sampler;
+// The ground's drawn height at each cell's corner, height units (terrain_mesh::heights).
+@group(constants::MATERIAL_BIND_GROUP) @binding(18) var heights_tex: texture_2d<f32>;
 
 const BIGFADE_WIDTH: i32 = 256;
 const BIGFADE_ROWS: i32 = 1152;
@@ -183,6 +185,18 @@ fn water_sea_factor(cell_uv: vec2<f32>, size: f32) -> f32 {
 // doesn't pop at the boundary; the normal is tilted by the same height field's own local slope and blended in by
 // the same `sea` factor, for `water_colour`'s matching lighting response (below) to read as a direct consequence
 // of this same ripple, not a separate effect.
+//
+// The terrain's own mesh (`terrain_mesh::grid`) is flat and never changes: each point takes the height of the cell it
+// stands over, `ground_y`, its UV holding its cell from the grid's middle and the mesh tag that middle's cell on the map
+// (`terrain_mesh::placed`). The globe's (VERTEX_COLORS) comes with its heights and map UVs.
+
+// How high the ground is drawn at the corner of map cell `cell`, `at` from the camera's focus.
+fn ground_y(cell: vec2<i32>, at: vec2<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(heights_tex));
+    let height = textureLoad(heights_tex, ((cell % size) + size) % size, 0).r;
+    return height * curve.x - curve.y * dot(at, at);
+}
+
 @vertex
 fn vertex(vertex: Vertex) -> VertexOutput {
     var out: VertexOutput;
@@ -191,15 +205,30 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     let size = params.x;
     let px_per_cell = params.z;
     let shift = params.w;
-    let height_scale = water_params.x;
+    let height_scale = curve.x;
 
-    let x = vertex.uv.x * size;
-    let z = vertex.uv.y * size;
+    var uv = vertex.uv;
+    var position = vertex.position;
+    var normal = vertex.normal;
+    @if(!VERTEX_COLORS) {
+        let tag = mesh_functions::get_tag(vertex.instance_index);
+        let cell = vec2<i32>(vertex.uv) + vec2<i32>(i32(tag & 0xffffu), i32(tag >> 16u));
+        let at = (world_from_local * vec4<f32>(position, 1.0)).xz;
+        // The game's z is drawn towards -z.
+        let west = ground_y(cell - vec2<i32>(1, 0), at - vec2<f32>(1.0, 0.0));
+        let east = ground_y(cell + vec2<i32>(1, 0), at + vec2<f32>(1.0, 0.0));
+        let south = ground_y(cell - vec2<i32>(0, 1), at + vec2<f32>(0.0, 1.0));
+        let north = ground_y(cell + vec2<i32>(0, 1), at - vec2<f32>(0.0, 1.0));
+        position.y = ground_y(cell, at);
+        normal = normalize(vec3<f32>(west - east, 2.0, north - south));
+        uv = vec2<f32>(cell) / size;
+    }
+
+    let x = uv.x * size;
+    let z = uv.y * size;
     let cell_uv = vec2<f32>(x + 0.5, z + 0.5) / size;
     let sea = water_sea_factor(cell_uv, size);
 
-    var position = vertex.position;
-    var normal = vertex.normal;
     if (sea > 0.0) {
         let pxf = x * px_per_cell * WATER_FREQUENCY;
         let pyf = z * px_per_cell * WATER_FREQUENCY;
@@ -211,7 +240,7 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     out.world_normal = mesh_functions::mesh_normal_local_to_world(normal, vertex.instance_index);
     out.world_position = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(position, 1.0));
     out.position = position_world_to_clip(out.world_position.xyz);
-    out.uv = vertex.uv;
+    out.uv = uv;
     // The planet view's globe light (`planet_view::globe_mesh`): only its mesh has vertex colours.
     @if(VERTEX_COLORS)
     out.color = vertex.color;
@@ -289,7 +318,7 @@ fn palette_rgb(index: u32) -> vec3<f32> {
 }
 
 // `d`'s shortest-path signed distance on a torus of circumference `size` (same idea as `grounded.rs`'s own
-// `wrap`): the disc's cell coordinates are absolute and unwrapped (`terrain_mesh::build`'s own doc comment), so a
+// `wrap`): the disc's cell coordinates are absolute and unwrapped (`vertex`), so a
 // cell picked by its wrapped coordinates (`cell_debug.rs`) still matches every fragment that draws it.
 fn wrap_signed(d: f32, size: f32) -> f32 {
     var w = (d + size * 0.5) % size;

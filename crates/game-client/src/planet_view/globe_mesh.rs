@@ -119,7 +119,7 @@ pub fn in_camera(p: Vec2, view: Vec2, fov: f32, depth: f32) -> Vec3 {
 /// The ground material as the globe draws it: the terrain's, without the sea's vertex ripple and the dev grid.
 pub fn globe_material(terrain: &GroundMaterial) -> GroundMaterial {
     let mut m = terrain.clone();
-    crate::ground_material::set_height_scale(&mut m, 0.0);
+    m.curve = Vec4::ZERO;
     m.params.y = 0.0;
     m.highlight = Vec4::ZERO;
     m
@@ -413,7 +413,7 @@ mod tests {
         terrain.highlight = Vec4::new(3.0, 4.0, 1.0, 0.0);
         let m = globe_material(&terrain);
         assert_eq!(
-            (m.params, m.highlight, m.water_params.x),
+            (m.params, m.highlight, m.curve.x),
             (Vec4::new(256.0, 0.0, 8.0, 17.0), Vec4::ZERO, 0.0)
         );
         assert_eq!(m.channels, terrain.channels);

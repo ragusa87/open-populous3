@@ -24,7 +24,7 @@ crates/
   game-client   Bevy app. One plugin per concern:
                   world.rs        CurrentMap, LevelList (`original_files`: the install may be read; `original_art`: draw
                                   with its art, off with --open-graphics), terrain entity rebuild
-                  terrain_mesh.rs pure mesh builder (curvature, colors, normals), unit-tested
+                  terrain_mesh.rs the flat grid and the heights the shader raises it by, unit-tested
                   grounded.rs     parts set on the curved terrain under them (sites, buildings...)
                   game_frame.rs   the game's left-handed frame and its mirror into Bevy (GamePos, GameYaw)
                   original_models.rs original 3D objects -> meshes + theme atlas (optional)
@@ -227,5 +227,5 @@ Rules:
 - `pop3-format` and `game-core` never depend on Bevy: they must run in tests, servers and tools.
 - Rendering reads simulation state, never the opposite.
 - Simulation changes only through `Command`s, so the same inputs replay identically on every peer.
-- Logic lives in pure functions (`terrain_mesh::build`, `spell_for_key`, `CameraRig::move_by`) with tests;
+- Logic lives in pure functions (`terrain_mesh::grid`, `spell_for_key`, `CameraRig::move_by`) with tests;
   Bevy systems stay thin.

@@ -8,7 +8,6 @@ use crate::camera::{GROUND_DISTANCE, GROUND_PITCH_DEG};
 use crate::object_scale::{ObjectGroup, ObjectScale};
 use crate::terrain_mesh::{CurveParams, DEFAULT_CURVATURE, DEFAULT_RELIEF};
 use crate::ui_button::Interaction;
-use crate::world::TerrainDirty;
 use bevy::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,18 +149,16 @@ impl Knob {
         }
     }
 
-    /// Steps the value by `delta` steps; true when the terrain must be rebuilt.
-    pub fn step(self, delta: f32, params: &mut CurveParams, scale: &mut ObjectScale) -> bool {
+    /// Steps the value by `delta` steps.
+    pub fn step(self, delta: f32, params: &mut CurveParams, scale: &mut ObjectScale) {
         let next = stepped(self.value(params, scale), delta);
         match self {
             Knob::Relief => {
                 *params = params.with_relief(next.clamp(RELIEF_RANGE.0, RELIEF_RANGE.1));
-                return true;
             }
             Knob::Objects => ObjectGroup::ALL.iter().for_each(|&g| scale.set(g, next)),
             Knob::Group(g) => scale.set(g, next),
         }
-        false
     }
 }
 
@@ -362,7 +359,6 @@ fn preset_clicks(
     mut menu: ResMut<ViewMenu>,
     mut rig: ResMut<CameraRig>,
     mut params: ResMut<CurveParamsRes>,
-    mut dirty: ResMut<TerrainDirty>,
 ) {
     for (interaction, button) in &q {
         if *interaction != Interaction::Pressed {
@@ -371,7 +367,6 @@ fn preset_clicks(
         let p = PRESETS[button.0];
         params.0 = p.curve(params.0);
         rig.set_ground_view(p.pitch_deg.to_radians(), p.distance);
-        dirty.0 = true;
         menu.active = Some(button.0);
         info!("view preset {}: {}", p.name, p.describe());
     }
@@ -381,15 +376,12 @@ fn knob_clicks(
     q: Query<(&Interaction, &KnobButton), Changed<Interaction>>,
     mut params: ResMut<CurveParamsRes>,
     mut scale: ResMut<ObjectScale>,
-    mut dirty: ResMut<TerrainDirty>,
 ) {
     for (interaction, button) in &q {
         if *interaction != Interaction::Pressed {
             continue;
         }
-        if button.knob.step(button.delta, &mut params.0, &mut scale) {
-            dirty.0 = true;
-        }
+        button.knob.step(button.delta, &mut params.0, &mut scale);
         info!(
             "view tuning: relief x{:.2}  {}",
             params.0.relief(),
@@ -488,12 +480,9 @@ mod tests {
     #[test]
     fn knobs_step_relief_and_object_scales() {
         let (mut params, mut scale) = (CurveParams::default(), ObjectScale::from_env(|_| None));
-        assert!(
-            Knob::Relief.step(-1.0, &mut params, &mut scale),
-            "relief rebuilds the terrain"
-        );
+        Knob::Relief.step(-1.0, &mut params, &mut scale);
         assert!((params.relief() - (DEFAULT_RELIEF - KNOB_STEP)).abs() < 1e-5);
-        assert!(!Knob::Group(ObjectGroup::Trees).step(5.0, &mut params, &mut scale));
+        Knob::Group(ObjectGroup::Trees).step(5.0, &mut params, &mut scale);
         assert!((scale.get(ObjectGroup::Trees) - 1.5).abs() < 1e-5);
         assert_eq!(scale.get(ObjectGroup::Units), UNITS_SCALE, "one group only");
         Knob::Objects.step(1.0, &mut params, &mut scale);

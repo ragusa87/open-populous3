@@ -5,11 +5,6 @@ Open work on terrain geometry and the ground/sea shader. Facts and traced behavi
 fixed and the dead ends not to retry). Priority tier: 3 (see [TODO.md](../../TODO.md)). Tick/remove an item in the
 commit that does it; add what you leave undone.
 
-## Geometry
-- [ ] Curvature in a vertex shader sampling an R16 height texture over a static grid (terrain.md "Planet illusion";
-  `terrain_mesh.rs` still bends every vertex on the CPU per rebuild). Also unblocks tying the bend to zoom
-  ([ai.md](ai.md) "Flybys and camera").
-
 ## Land colour
 - [ ] The table after `cliff0-X.dat` is `fade0-X.dat` and the 4th attribute the fog explored factor (same section):
   with fog on, unexplored land fades to black with a one-cell soft edge. Our fog shading should match.

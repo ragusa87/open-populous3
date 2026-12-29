@@ -980,8 +980,11 @@ pub(crate) fn run_ticks(
     if due > 0 {
         // Merged once here, not re-merged every reglide frame in `rebuild_terrain`: an ongoing effect (Volcano's
         // rise, lava flow) can hand back a few hundred adjacent small rects a tick, and this set gets walked by
-        // `terrain_mesh::patch` on every one of the ~5 render frames the glide is in-flight for, not just once.
-        glide.rects = crate::terrain_texture::merge_dirty_rects(&levelled);
+        // `rebuild_terrain` on every one of the ~5 render frames the glide is in-flight for, not just once. The turn
+        // before's cells too: its glide was cut short by this one, and they have their last bit to go.
+        let before = std::mem::replace(&mut glide.landed, levelled.clone());
+        let both = [levelled.as_slice(), before.as_slice()].concat();
+        glide.rects = crate::terrain_texture::merge_dirty_rects(&both);
     }
     if !levelled.is_empty() {
         patches.0.extend(levelled);
