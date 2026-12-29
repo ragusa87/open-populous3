@@ -16,6 +16,10 @@ bake-units *kind:
 make-levels:
     cargo run -p level-maker
 
+# Pictures of our levels from above, heights in bands, steep ground in red: just level-pictures <scratch folder>
+level-pictures folder:
+    cargo run -p level-maker -- --pictures "{{folder}}"
+
 # Keep saves of this release's games (crates/game-client/tests/saves/<release>), loaded by a test ever after
 keep-saves release:
     KEEP_SAVES="{{release}}" cargo test -p game-client keep_saves -- --ignored

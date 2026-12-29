@@ -339,6 +339,11 @@ assets/levels/<name>/
   its line.
 - Those made by code are functions of `crates/level-maker`, written out by `just make-levels`; a test holds the committed
   files equal to the code. A level's texts are written by hand.
+- `just level-pictures <scratch folder>` draws each of them from above, without starting the game (`level_maker::picture`),
+  x to the right and z down, 8 pixels a cell, a faint line every 16 cells: heights in bands of 64 with a line between two
+  (sand under 64, light green under 192, green under 384, tan under 576, brown under 832, white above), lit from the
+  top left, red where nobody can walk (the game's own `walkable`); trees as green dots, people and buildings in their
+  tribe's colour, wild people white.
 
 Rules for a committed level, the ones a test can check in `game-client/src/level_check.rs`:
 - made from an empty map, never from an original level, even much changed;

@@ -7,7 +7,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 |---|---|---|
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
 | [Our own campaign](campaign.md), levels made with AI | in progress | design agreed; three questions to a spec session (step 3); no level to be made before the user says so (step 6) |
-| [Tools to shape a level's land](land-tools.md), for our campaign | discussed | the user agreeing to it; needed before the campaign's first level is made |
+| [Tools to shape a level's land](land-tools.md), for our campaign | in progress | step 1 (pictures from above) done; needed before the campaign's first level is made |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
 | Community map packs | idea | a talk with the user |
 

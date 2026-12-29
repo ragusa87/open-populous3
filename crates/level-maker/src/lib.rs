@@ -4,6 +4,7 @@
 //! beside them.
 
 pub mod land;
+pub mod picture;
 mod two_shores;
 
 use game_core::building::BuildingKind;

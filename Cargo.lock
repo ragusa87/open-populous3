@@ -3612,6 +3612,7 @@ name = "level-maker"
 version = "0.2.0"
 dependencies = [
  "game-core",
+ "png",
  "pop3-ai-script",
  "pop3-format",
 ]

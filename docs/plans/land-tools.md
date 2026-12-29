@@ -1,6 +1,6 @@
 # Tools to shape a level's land
 
-**Status (2026-12-29):** proposed, nothing built. Next: the user agrees to it (stage "ready"), then step 1.
+**Status (2026-12-29):** agreed by the user; step 1 done (`just level-pictures <folder>`). Next: step 2.
 
 Part of [our own campaign](campaign.md), its step 5b: these tools come before the first level's files. What the land should look like is in
 [campaign/README.md](../campaign/README.md) "The land"; this plan is how to make it.
@@ -31,7 +31,7 @@ round islands, cone hills, round lakes and square level ground, with one size of
 The checks use the game's own rules (`walkable`, `placement`, `cast_range`), not copies of them.
 
 ## Steps
-- [ ] 1. `picture` first, to judge all the others; Two shores as it is now, to compare.
+- [x] 1. `picture` first, to judge all the others; Two shores as it is now, to compare.
 - [ ] 2. Curves, then `coast`, `ridge` and `valley`.
 - [ ] 3. `village`, `plateau` and `ramp`, with the checks for walking and building.
 - [ ] 4. `roughen` and `weather`; that they keep village ground and ramps usable is a test.

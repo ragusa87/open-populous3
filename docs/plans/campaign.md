@@ -19,7 +19,7 @@ Waiting on a spec session (`just spec-queue`):
   design files in Markdown, committed ("How a level is made").
 
 ## Needs first
-- Tools for land that looks real: [land-tools.md](land-tools.md), not started.
+- Tools for land that looks real: [land-tools.md](land-tools.md), in progress.
 - Where levels live, their texts, the menu: done (level-format.md "Making a level").
 - Playing levels in order, one opening the next: done (level-format.md "Making a level").
 
