@@ -61,6 +61,7 @@ no text for. Format: **Fluent** (`.ftl`, the `fluent` crates).
   `t_with("speed", [("n", ..)])` one with variables, in the language in use, else in English. A text written once and
   left on screen is spawned with `translated(key)`, which writes it again when the language changes. What
   `game-core` calls things (`UnitKind::name`...) goes through `t_name`: "Drum tower" is the text `name-drum-tower`.
+- **The Encyclopaedia** (`encyclopaedia/ours.rs`): `assets/lang/encyclopaedia/<code>.ftl`, a text per topic with the original's markup.
 - The language in use is a value of the whole program there, beside `PlayerLanguage` [ours]: the functions that word things are
   pure and called from everywhere, and nothing but what is drawn depends on it (never the simulation;
   tests see English).

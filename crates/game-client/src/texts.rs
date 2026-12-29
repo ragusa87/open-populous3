@@ -1,5 +1,5 @@
-//! Our own interface's texts (docs/specs/language.md "Our own texts"): `assets/lang/<code>.ftl`, Fluent files built into
-//! the game. `t` gives a text by its key in the language in use, in English when that language lacks it.
+//! Our own interface's texts (docs/specs/language.md "Our own texts"): `assets/lang/<code>.ftl`, and the Encyclopaedia's in
+//! `assets/lang/encyclopaedia`, Fluent files built into the game. `t` gives a text by its key in the language in use, in English when that language lacks it.
 //!
 //! The language in use is kept here for the whole program, next to `PlayerLanguage`: the functions that word things are
 //! pure and called from everywhere, and only what is on screen depends on it.
@@ -17,11 +17,19 @@ use std::sync::atomic::{AtomicU8, Ordering};
 const FILES: [(Language, &str); 2] = [
     (
         Language::English,
-        include_str!("../../../assets/lang/en.ftl"),
+        concat!(
+            include_str!("../../../assets/lang/en.ftl"),
+            "\n",
+            include_str!("../../../assets/lang/encyclopaedia/en.ftl")
+        ),
     ),
     (
         Language::French,
-        include_str!("../../../assets/lang/fr.ftl"),
+        concat!(
+            include_str!("../../../assets/lang/fr.ftl"),
+            "\n",
+            include_str!("../../../assets/lang/encyclopaedia/fr.ftl")
+        ),
     ),
 ];
 
@@ -92,8 +100,15 @@ pub fn t(key: &'static str) -> &'static str {
     find(key).unwrap_or(key)
 }
 
-fn find(key: &str) -> Option<&'static str> {
+/// The text `key`, if there is one.
+pub fn find(key: &str) -> Option<&'static str> {
     tables().find_map(|t| t.plain.get(key).map(String::as_str))
+}
+
+#[cfg(test)]
+pub fn find_in(language: Language, key: &str) -> Option<&'static str> {
+    let table = &TABLES.iter().find(|(l, _)| *l == language)?.1;
+    table.plain.get(key).map(String::as_str)
 }
 
 /// The text `key` with its variables filled.
@@ -198,7 +213,8 @@ mod tests {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         sources(&src, &mut code);
         let english = keys(FILES[0].1);
-        for key in english.keys().filter(|k| !k.starts_with("name-")) {
+        let by_word = |k: &String| k.starts_with("name-") || k.starts_with("topic-");
+        for key in english.keys().filter(|k| !by_word(k)) {
             assert!(
                 code.contains(&format!("\"{key}\"")),
                 "never asked for: {key}"
