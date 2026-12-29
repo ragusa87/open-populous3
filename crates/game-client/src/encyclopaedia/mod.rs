@@ -255,11 +255,12 @@ enum Choice {
 }
 
 impl Choice {
+    /// With their labels' texts.
     const ALL: [(Choice, &'static str); 4] = [
-        (Choice::Back, "Back"),
-        (Choice::Forward, "Forward"),
-        (Choice::Home, "Home"),
-        (Choice::Close, "Close"),
+        (Choice::Back, "back"),
+        (Choice::Forward, "forward"),
+        (Choice::Home, "home"),
+        (Choice::Close, "close"),
     ];
 }
 

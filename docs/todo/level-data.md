@@ -43,6 +43,6 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 
 ## Texts
 - [ ] Check with an install, in Polish: the message dialog's letters (language.md "The player's language", a guess).
-- [ ] Our own texts in Fluent (`assets/lang/<lang>.ftl`, named keys), a key -> original text number table, lookup from
-  `langNN.dat` with the original files and our `.ftl` otherwise (language.md "Our texts and the fallback"); due when
-  the game first shows translatable text of its own.
+- [ ] Our interface in the other languages of the setting (German, Spanish, Swedish, Dutch, Polish): language.md "Our own
+  texts"; someone who speaks each should read it over, French included (written by an agent).
+- [ ] The encyclopaedia in French (`encyclopaedia/ours.rs`, in the code in English; with an install, the original's pages).

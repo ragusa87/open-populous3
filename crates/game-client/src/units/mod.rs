@@ -471,7 +471,7 @@ pub struct UnitArtSource {
 pub type PreparedKinds = Vec<PreparedKind>;
 
 impl crate::boot::BootJob for UnitSpritesJob {
-    const LABEL: &'static str = "Unit sprites";
+    const LABEL: &'static str = "loading-sprites";
     type Input = UnitArtSource;
     type Output = PreparedKinds;
 

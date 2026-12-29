@@ -2,6 +2,7 @@
 //! reached (docs/specs/savegame.md "Campaign progress"), kept in our settings and in the original's
 //! `save/SAVGAM00.HDR`, merged on launch.
 
+use crate::texts::{t, t_with};
 use crate::user_settings::SaveSettings;
 use crate::world::LevelList;
 use bevy::prelude::*;
@@ -274,10 +275,10 @@ impl LevelEntry {
     /// says so when `tagged`, and that it was won.
     pub fn title(&self, tagged: bool) -> String {
         match self.number {
-            Some(n) if self.name.is_empty() => format!("Level {n}"),
+            Some(n) if self.name.is_empty() => t_with("level", [("n", n.into())]),
             Some(n) => format!("{n:02} : {}", self.name),
             None => {
-                let marks: Vec<&str> = [(tagged, "custom"), (self.won, "won")]
+                let marks: Vec<&str> = [(tagged, t("level-custom")), (self.won, t("level-won"))]
                     .into_iter()
                     .filter_map(|(is, mark)| is.then_some(mark))
                     .collect();
@@ -436,9 +437,9 @@ impl LevelFilter {
 
     pub fn label(self) -> &'static str {
         match self {
-            LevelFilter::All => "All",
-            LevelFilter::Original => "Original",
-            LevelFilter::Custom => "Custom",
+            LevelFilter::All => t("filter-all"),
+            LevelFilter::Original => t("filter-original"),
+            LevelFilter::Custom => t("filter-custom"),
         }
     }
 

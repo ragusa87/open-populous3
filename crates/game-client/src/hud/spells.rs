@@ -1,6 +1,6 @@
 //! Spells tab: a grid of tiles mirroring the player's `SpellBook`.
 //! Tile states: empty (hidden), "?" (discoverable), amber with a gift mark and its uses left (provided), blue
-//! with charge pips + recharge bar (known), marked "free" (unlimited, sandbox). The colour says what kind of
+//! with charge pips + recharge bar (known), marked t("spell-free") (unlimited, sandbox). The colour says what kind of
 //! spell it is; dimmed, that it has no charge to cast. Click selects (not a "?"),
 //! right click pauses / resumes a known spell's recharge (it then takes no mana).
 //! Spells cast on a spot (`ground_spell`, Teleport) are aimed with the mouse: the cursor shows the
@@ -17,6 +17,7 @@ use super::style::{self, CREAM, EDGE, GOLD, SLATE_DARK, shade};
 use crate::audio::{PlaySound, SoundCue};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
+use crate::texts::{t, t_name, t_with};
 use crate::ui_button::Interaction;
 use crate::units::{PLAYER, world_units};
 use crate::virtual_cursor::CursorLook;
@@ -139,7 +140,7 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
             style: TileStyle::Learnt,
             label,
             dots: dots(0, room, room),
-            badge: Some("free"),
+            badge: Some(t("spell-free")),
             ..base
         },
         Availability::Known => TileView {
@@ -157,30 +158,35 @@ pub fn tile_view(slot: &SpellSlot) -> TileView {
 
 /// One-line explanation shown under the grid for the hovered/selected spell.
 pub fn describe(slot: &SpellSlot) -> String {
-    let name = slot.kind.name();
+    let name = t_name(slot.kind.name());
     match slot.availability {
         Availability::Hidden => String::new(),
-        Availability::Discoverable => {
-            "Unknown spell\nDiscover it (worship a totem) to use it.".into()
-        }
-        Availability::Provided { shots } => {
-            format!(
-                "{name}\nProvided: {shots} use{} left, no recharge.",
-                if shots == 1 { "" } else { "s" }
-            )
-        }
-        Availability::Unlimited => format!("{name}\nUnlimited uses."),
+        Availability::Discoverable => t("spell-unknown").into(),
+        Availability::Provided { shots } => t_with(
+            "spell-provided",
+            [("name", name.into()), ("shots", shots.into())],
+        ),
+        Availability::Unlimited => format!("{name}\n{}", t("spell-unlimited")),
         Availability::Known => {
             let max = slot.stats.max_charges;
-            let percent = 100.0 * slot.recharge as f32 / slot.stats.cost as f32;
+            let percent = format!(
+                "{:.0}",
+                100.0 * slot.recharge as f32 / slot.stats.cost as f32
+            );
             let state = match (slot.paused, slot.is_recharging()) {
-                (true, _) => format!("paused at {percent:.0}% (right click to resume)"),
-                (false, true) => format!("recharging {percent:.0}% (right click to pause)"),
-                (false, false) => "full".into(),
+                (true, _) => t_with("spell-paused", [("percent", percent.into())]),
+                (false, true) => t_with("spell-recharging", [("percent", percent.into())]),
+                (false, false) => t("spell-full").into(),
             };
-            format!(
-                "{name}\n{}/{max} charges, {state}. Cost {} mana.",
-                slot.charges, slot.stats.cost
+            t_with(
+                "spell-charges",
+                [
+                    ("name", name.into()),
+                    ("charges", slot.charges.into()),
+                    ("max", max.into()),
+                    ("state", state.into()),
+                    ("cost", slot.stats.cost.to_string().into()),
+                ],
             )
         }
     }
@@ -188,26 +194,26 @@ pub fn describe(slot: &SpellSlot) -> String {
 
 pub fn short_label(kind: SpellKind) -> &'static str {
     match kind {
-        SpellKind::Blast => "Blast",
-        SpellKind::Convert => "Convert",
-        SpellKind::Swarm => "Swarm",
-        SpellKind::Invisibility => "Invis",
-        SpellKind::Hypnotism => "Hypno",
-        SpellKind::Whirlwind => "Whirl",
-        SpellKind::LandBridge => "Bridge",
-        SpellKind::Lightning => "Bolt",
-        SpellKind::Flatten => "Flatten",
-        SpellKind::Erosion => "Erode",
-        SpellKind::Swamp => "Swamp",
-        SpellKind::Earthquake => "Quake",
-        SpellKind::Firestorm => "Fire",
-        SpellKind::AngelOfDeath => "Angel",
-        SpellKind::Volcano => "Volcano",
-        SpellKind::Armageddon => "Armageddon",
-        SpellKind::GhostArmy => "Ghosts",
-        SpellKind::MagicalShield => "Shield",
-        SpellKind::Teleport => "Teleport",
-        SpellKind::Bloodlust => "Blood",
+        SpellKind::Blast => t("short-blast"),
+        SpellKind::Convert => t("short-convert"),
+        SpellKind::Swarm => t("short-swarm"),
+        SpellKind::Invisibility => t("short-invisibility"),
+        SpellKind::Hypnotism => t("short-hypnotism"),
+        SpellKind::Whirlwind => t("short-whirlwind"),
+        SpellKind::LandBridge => t("short-land-bridge"),
+        SpellKind::Lightning => t("short-lightning"),
+        SpellKind::Flatten => t("short-flatten"),
+        SpellKind::Erosion => t("short-erosion"),
+        SpellKind::Swamp => t("short-swamp"),
+        SpellKind::Earthquake => t("short-earthquake"),
+        SpellKind::Firestorm => t("short-firestorm"),
+        SpellKind::AngelOfDeath => t("short-angel-of-death"),
+        SpellKind::Volcano => t("short-volcano"),
+        SpellKind::Armageddon => t("short-armageddon"),
+        SpellKind::GhostArmy => t("short-ghost-army"),
+        SpellKind::MagicalShield => t("short-magical-shield"),
+        SpellKind::Teleport => t("short-teleport"),
+        SpellKind::Bloodlust => t("short-bloodlust"),
     }
 }
 

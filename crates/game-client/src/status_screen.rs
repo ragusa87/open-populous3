@@ -6,6 +6,7 @@
 use crate::game_speed::GameSpeed;
 use crate::keymap::{Shortcut, Shortcuts};
 use crate::menu::{DIM, HIGHLIGHT, ITEM, TEXT};
+use crate::texts::{t, t_name, t_with, translated};
 use crate::units::SimClock;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -61,12 +62,18 @@ pub fn played(ticks: u32) -> String {
 
 /// The screen's text.
 pub fn status_text(ticks: u32, rows: &[StatusRow]) -> String {
-    let mut out = format!("Time played {}\n\n", played(ticks));
-    out.push_str("Tribe      People  Buildings     Mana\n");
+    let mut out = t_with("time-played", [("time", played(ticks).into())]) + "\n\n";
+    out.push_str(&format!(
+        "{:<10} {:>6} {:>10} {:>8}\n",
+        t("status-tribe"),
+        t("status-people"),
+        t("status-buildings"),
+        t("status-mana")
+    ));
     for r in rows {
         out.push_str(&format!(
             "{:<10} {:>6} {:>10} {:>8}\n",
-            r.tribe.to_string(),
+            t_name(&r.tribe.to_string()),
             r.people,
             r.buildings,
             r.mana
@@ -192,7 +199,7 @@ fn spawn_root(mut commands: Commands, overlay: Single<Entity, With<crate::camera
             ))
             .with_children(|panel| {
                 panel.spawn((
-                    Text::new("Status"),
+                    translated("status"),
                     TextFont {
                         font_size: FontSize::Px(28.0),
                         ..default()
@@ -209,7 +216,7 @@ fn spawn_root(mut commands: Commands, overlay: Single<Entity, With<crate::camera
                     TextColor(TEXT),
                 ));
                 panel.spawn((
-                    Text::new("Press any key to go back"),
+                    translated("any-key-back"),
                     TextFont {
                         font_size: FontSize::Px(12.0),
                         ..default()

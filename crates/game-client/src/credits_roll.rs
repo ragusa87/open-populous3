@@ -4,8 +4,9 @@
 
 use crate::camera::OverlayCamera;
 use crate::levels::CustomWon;
-use crate::menu::pages::CREDITS;
+use crate::menu::pages::credits;
 use crate::menu::{AppState, TEXT};
+use crate::texts::t;
 use crate::world::LevelList;
 use bevy::prelude::*;
 
@@ -53,20 +54,17 @@ impl Size {
 
 /// The roll's lines: the credits page's ("what: who" on two lines) between a title and a farewell.
 fn lines() -> Vec<(Size, &'static str)> {
-    let credits = CREDITS
-        .iter()
-        .skip(1)
-        .flat_map(|l| match l.split_once(": ") {
-            Some((role, who)) => vec![(Size::Role, role), (Size::Line, who)],
-            None => vec![(Size::Role, ""), (Size::Line, l)],
-        });
+    let credits = credits().skip(1).flat_map(|l| match l.split_once(": ") {
+        Some((role, who)) => vec![(Size::Role, role.trim_end()), (Size::Line, who)],
+        None => vec![(Size::Role, ""), (Size::Line, l)],
+    });
     [
         (Size::Title, "Open Populous"),
-        (Size::Role, "by its contributors"),
+        (Size::Role, t("by-contributors")),
     ]
     .into_iter()
     .chain(credits)
-    .chain([(Size::Title, "Thank you for playing")])
+    .chain([(Size::Title, t("thank-you"))])
     .collect()
 }
 
@@ -257,7 +255,7 @@ mod tests {
     #[test]
     fn every_credit_is_in_the_roll() {
         let roll: String = lines().iter().map(|(_, l)| *l).collect();
-        for word in CREDITS.iter().flat_map(|l| l.split(": ")) {
+        for word in credits().flat_map(|l| l.split(": ")) {
             let whole = word.split(", by").next().unwrap();
             assert!(roll.contains(whole), "{word}");
         }

@@ -7,6 +7,7 @@
 use super::panel::ManaStrip;
 use super::style;
 use crate::sites::tribe_color;
+use crate::texts::t;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -32,7 +33,7 @@ pub struct ManaView {
 
 pub fn mana_view(pool: &ManaPool, held: Mana, owner: TribeId) -> ManaView {
     ManaView {
-        text: format!("Mana {}", format_amount(held)),
+        text: format!("{} {}", t("mana"), format_amount(held)),
         share: pool.advisor_fraction() * 100.0,
         fill_color: tribe_color(owner),
     }

@@ -4,7 +4,7 @@
 //! scaled to the window (`Scale`) [ours: free of the original's look].
 
 use super::nav::MenuNav;
-use super::pages::{Action, NOTICE, Page, Shown, device_note, label, title};
+use super::pages::{Action, Page, Shown, device_note, label, title};
 use super::scene::{self, MenuScene, SceneClock, SceneMaterial};
 use super::scene_motion::{SIZE, approach, breathe};
 use super::slide::{SlideIn, slide};
@@ -14,6 +14,7 @@ use crate::audio_mix::Mixer;
 use crate::camera::OverlayCamera;
 use crate::game_speed::GameSpeed;
 use crate::savegame::SaveNameField;
+use crate::texts::t;
 use bevy::prelude::*;
 use bevy::ui::UiTransform;
 
@@ -140,10 +141,10 @@ fn main_card(action: Action, last: Option<&str>) -> Option<Card> {
     let hint = |text: &str| Some(text.to_string());
     Some(match action {
         Action::Load(_) => ("continue", last.map(str::to_string)),
-        Action::NewGame => ("new-game", hint("Begin a new journey as a god")),
-        Action::Tutorial => ("tutorial", hint("Learn the basics of being a god")),
-        Action::Open(Page::LoadGame) => ("load-game", hint("Continue a saved world")),
-        Action::Open(Page::Sandbox) => ("sandbox", hint("Build and experiment freely")),
+        Action::NewGame => ("new-game", hint(t("new-game-hint"))),
+        Action::Tutorial => ("tutorial", hint(t("tutorial-hint"))),
+        Action::Open(Page::LoadGame) => ("load-game", hint(t("load-game-hint"))),
+        Action::Open(Page::Sandbox) => ("sandbox", hint(t("sandbox-hint"))),
         Action::Open(Page::OptionsSound) => ("options", None),
         Action::Open(Page::Credits) => ("credits", None),
         Action::Open(Page::ConfirmQuit) => ("quit", None),
@@ -566,8 +567,8 @@ fn spawn_panel(
             ))
             .with_children(|list| {
                 let heading = match now.page {
-                    Page::Shortcuts if now.shown.dev => "Shortcuts (dev mode)",
-                    Page::Shortcuts => "Shortcuts (original keys)",
+                    Page::Shortcuts if now.shown.dev => t("shortcuts-dev"),
+                    Page::Shortcuts => t("shortcuts-original"),
                     page => title(page),
                 };
                 let mut heading = list.spawn(look.text(heading, 32.0, TEXT));
@@ -798,10 +799,10 @@ fn spawn_foot(root: &mut ChildSpawnerCommands, look: &Look, paused: bool) {
         })
         .with_children(|keys| {
             for (key, what) in [
-                ("Up/Down", "Navigate"),
-                ("Left/Right", "Change"),
-                ("Enter", "Select"),
-                ("Esc", "Back"),
+                (t("key-up-down"), t("key-navigate")),
+                (t("key-left-right"), t("key-change")),
+                (t("key-enter"), t("key-select")),
+                (t("key-esc"), t("back")),
             ] {
                 keys.spawn((
                     Node {
@@ -822,7 +823,7 @@ fn spawn_foot(root: &mut ChildSpawnerCommands, look: &Look, paused: bool) {
             }
         });
         if !paused {
-            foot.spawn(look.text(super::original_draw::VERSION, 12.5, TEXT_SOFT));
+            foot.spawn(look.text(&super::original_draw::version(), 12.5, TEXT_SOFT));
         }
     });
 }
@@ -967,7 +968,7 @@ fn spawn_name_field(list: &mut ChildSpawnerCommands, look: &Look, level: &str) {
 }
 
 fn spawn_notice(list: &mut ChildSpawnerCommands, look: &Look) {
-    for text in NOTICE {
+    for text in ["notice-own", "notice-fan", "notice-shop"].map(t) {
         list.spawn((
             Text::new(text),
             look.scale.font(20.0),

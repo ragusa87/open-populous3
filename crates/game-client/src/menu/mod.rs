@@ -20,6 +20,7 @@ mod scene;
 mod scene_motion;
 mod slide;
 
+use crate::texts::{t, t_with};
 pub use nav::{MenuNav, Outcome};
 pub use pages::Page;
 
@@ -296,7 +297,7 @@ fn spawn_game_build(
     AsyncComputeTaskPool::get().spawn(async move {
         let map = match start {
             Start::Saved => {
-                let path = saved.ok_or_else(|| "No save picked".to_string())?;
+                let path = saved.ok_or_else(|| t("no-save-picked").to_string())?;
                 return crate::savegame::read(&path).map(|file| Built::Saved(Box::new(file)));
             }
             Start::NewGame => {
@@ -516,7 +517,7 @@ fn apply(
             Some(path) => {
                 out.load.write(LoadGameFrom(path));
             }
-            None => nav.note = Some("No saved game".to_string()),
+            None => nav.note = Some(t("no-save").to_string()),
         },
         Some(Outcome::Overwrite(i)) => {
             if let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone()) {
@@ -529,7 +530,7 @@ fn apply(
             if let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone())
                 && let Err(e) = std::fs::remove_file(&path)
             {
-                nav.note = Some(format!("Cannot delete: {e}"));
+                nav.note = Some(t_with("cannot-delete", [("why", e.to_string().into())]));
             }
         }
         Some(Outcome::SaveTyped) => {
@@ -550,10 +551,8 @@ fn apply(
                         }
                     }
                 }
-                (None, _) => {
-                    nav.note = Some("Type a name (letters, digits, space, - or _)".to_string())
-                }
-                (_, None) => nav.note = Some("No place to save to".to_string()),
+                (None, _) => nav.note = Some(t("type-a-name").to_string()),
+                (_, None) => nav.note = Some(t("no-place-to-save").to_string()),
             }
         }
         Some(Outcome::Intro) => {
@@ -619,7 +618,7 @@ fn apply(
         }
         Some(Outcome::OpenShop) => {
             if let Err(e) = crate::open_url::open(pages::SHOP_URL) {
-                nav.note = Some(format!("Cannot open the browser: {e}"));
+                nav.note = Some(t_with("no-browser", [("why", e.to_string().into())]));
             }
         }
         None => {}

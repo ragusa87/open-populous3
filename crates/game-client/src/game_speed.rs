@@ -5,6 +5,7 @@
 
 use crate::hud::RightOfPanel;
 use crate::keymap::{Shortcut, Shortcuts};
+use crate::texts::{t, t_with};
 use bevy::prelude::*;
 
 /// The original's speeds (rev/ui.md "Pause, game speed and cheat-mode keys" [exe]), and ours in dev mode.
@@ -89,9 +90,9 @@ impl GameSpeed {
     /// What the top of the view shows; None at normal speed.
     pub fn label(self) -> Option<String> {
         match (self.paused, self.times) {
-            (true, _) => Some("Paused".into()),
+            (true, _) => Some(t("paused").into()),
             (false, 1) => None,
-            (false, n) => Some(format!("Speed x{n}")),
+            (false, n) => Some(t_with("speed", [("n", n.into())])),
         }
     }
 }

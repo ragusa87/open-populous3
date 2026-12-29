@@ -9,6 +9,7 @@ use super::panel::TabContent;
 use super::style::{self, CREAM, EDGE, GOLD, SLATE_DARK, shade};
 use crate::audio::{PlaySound, SoundCue};
 use crate::blueprint::Plan;
+use crate::texts::t;
 use crate::ui_button::Interaction;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
@@ -102,7 +103,7 @@ impl Tile {
         match self {
             Tile::Slot(s) => build_tile_view(s),
             Tile::Campfire => BuildTileView {
-                label: "Camp fire",
+                label: t("camp-fire"),
                 shown: true,
                 unknown: false,
             },
@@ -129,12 +130,13 @@ impl Tile {
     }
 
     pub fn describe(&self) -> String {
-        const USE: &str =
-            "Right click: look at your next one. Shift+click with people selected: send them in.";
         match self {
             Tile::Slot(s) => describe_build(s),
             Tile::Campfire => format!(
-                "Camp fire\nLit at once, no wood, on flat free ground; left alone, it goes out. {USE}"
+                "{}\n{} {}",
+                t("camp-fire"),
+                t("camp-fire-about"),
+                t("use-building")
             ),
             Tile::Empty => String::new(),
         }
@@ -173,15 +175,15 @@ pub struct BuildTileView {
 
 pub fn panel_name(kind: BuildingKind) -> &'static str {
     match kind {
-        BuildingKind::Hut { .. } => "Hut",
-        BuildingKind::DrumTower => "Drum tower",
-        BuildingKind::Temple => "Temple",
-        BuildingKind::SpyTraining => "Spy hut",
-        BuildingKind::WarriorTraining => "Warrior hut",
-        BuildingKind::FirewarriorTraining => "Fire-warrior hut",
-        BuildingKind::BoatHut => "Boat hut",
-        BuildingKind::AirshipHut => "Airship hut",
-        _ => "Building",
+        BuildingKind::Hut { .. } => t("build-hut"),
+        BuildingKind::DrumTower => t("build-drum-tower"),
+        BuildingKind::Temple => t("build-temple"),
+        BuildingKind::SpyTraining => t("build-spy-hut"),
+        BuildingKind::WarriorTraining => t("build-warrior-hut"),
+        BuildingKind::FirewarriorTraining => t("build-firewarrior-hut"),
+        BuildingKind::BoatHut => t("build-boat-hut"),
+        BuildingKind::AirshipHut => t("build-airship-hut"),
+        _ => t("build-other"),
     }
 }
 
@@ -209,8 +211,10 @@ pub fn describe_build(slot: &BuildSlot) -> String {
     match slot.availability {
         BuildAvailability::Hidden | BuildAvailability::Discoverable => String::new(),
         BuildAvailability::Available => format!(
-            "{}\nClick to place it: Space turns it, right click on the map puts it away. Right click: look at your next one. Shift+click with people selected: send them in.",
-            panel_name(slot.kind)
+            "{}\n{} {}",
+            panel_name(slot.kind),
+            t("place-building"),
+            t("use-building")
         ),
     }
 }

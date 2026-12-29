@@ -4,6 +4,7 @@
 use super::panel::{ShamanPreview, ShamanStatus};
 use super::style;
 use crate::camera::CameraRig;
+use crate::texts::{t, t_name, t_with};
 use crate::ui_button::Interaction;
 use crate::units::selection::{Selection, selectable};
 use crate::units::{PLAYER, SimClock, UnitSprites, health_color, player_shaman_cell};
@@ -26,19 +27,22 @@ pub struct Status {
 pub fn status(unit: Option<&Unit>) -> Status {
     let Some(u) = unit else {
         return Status {
-            title: "No shaman".into(),
+            title: t("no-shaman").into(),
             health: 0.0,
             health_text: String::new(),
         };
     };
     let title = match u.action {
-        Action::Dead { left } => format!("Reincarnating in {}s", crate::sim_time::secs_left(left)),
-        a => format!("Shaman ({})", a.name()),
+        Action::Dead { left } => t_with(
+            "reincarnating",
+            [("secs", crate::sim_time::secs_left(left).to_string().into())],
+        ),
+        a => format!("{} ({})", t_name("Shaman"), t_name(a.name())),
     };
     Status {
         title,
         health: u.health.current() as f32 / u.health.max() as f32,
-        health_text: format!("HP {} / {}", u.health.current(), u.health.max()),
+        health_text: format!("{} {} / {}", t("hp"), u.health.current(), u.health.max()),
     }
 }
 

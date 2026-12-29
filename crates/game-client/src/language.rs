@@ -1,6 +1,6 @@
 //! The player's language: a setting (Options > Game), or `--language=<code>` for one run (docs/specs/language.md "The
 //! player's language"). It picks the original's `langNN.dat`, menu font, logo and intro, and our levels' `.ftl` texts;
-//! what a language lacks is read in English. Our own interface is written in English only.
+//! what a language lacks is read in English. Our own interface has its texts in `texts`.
 
 use crate::world::LevelList;
 use bevy::prelude::*;
@@ -96,7 +96,7 @@ pub fn from_flag(code: &str) -> Result<Language, String> {
 pub struct PlayerLanguage {
     pub now: Language,
     pub kept: Language,
-    /// Those with texts here, English always (`available`): what the setting offers.
+    /// Those with texts here (`available`): what the setting offers.
     pub choices: Vec<Language>,
 }
 
@@ -125,7 +125,7 @@ pub fn original_texts(levels: &LevelList, language: Language) -> Option<Texts> {
     })
 }
 
-/// The languages with texts: English, those of the install's language files, those one of our levels is written in.
+/// The languages with texts: our interface's, those of the install's language files, those one of our levels is written in.
 fn available(levels: &LevelList) -> Vec<Language> {
     let original = levels
         .data_dir
@@ -139,7 +139,7 @@ fn available(levels: &LevelList) -> Vec<Language> {
             // A language not in this release is a file of 3 bytes.
             Some(std::fs::metadata(path).ok()?.len() > 3)
         };
-        *l == Language::English
+        crate::texts::written_in(*l)
             || in_original() == Some(true)
             || levels.custom_files().any(|f| {
                 let ours = format!("lang/{}.ftl", l.code());
@@ -169,9 +169,20 @@ impl Plugin for LanguagePlugin {
         language.choices = choices;
         language.now = flag.unwrap_or(language.kept);
         let now = language.now;
+        crate::texts::set_language(now);
         world.resource_mut::<LevelList>().read_texts(now.code());
-        app.add_systems(Update, read_our_levels.run_if(switched));
+        app.add_systems(
+            PreUpdate,
+            (use_language, crate::texts::write_again)
+                .chain()
+                .run_if(switched),
+        )
+        .add_systems(Update, read_our_levels.run_if(switched));
     }
+}
+
+fn use_language(language: Res<PlayerLanguage>) {
+    crate::texts::set_language(language.now);
 }
 
 fn read_our_levels(
@@ -235,23 +246,25 @@ mod tests {
                 .collect::<Vec<u8>>()
         };
         std::fs::write(dir.join("lang00.dat"), text("made up")).unwrap();
-        std::fs::write(dir.join("lang01.dat"), text("invent\u{e9}")).unwrap();
+        std::fs::write(dir.join("lang04.dat"), text("invent\u{e9}")).unwrap();
         std::fs::write(dir.join("lang02.dat"), [0x20, 0x0D, 0x0A]).unwrap();
         let levels = LevelList {
             data_dir: root.join("data"),
             original_files: true,
             ..default()
         };
-        assert_eq!(available(&levels), [Language::English, Language::French]);
+        let ours = [Language::English, Language::French];
+        let spanish = [&ours[..], &[Language::Spanish]].concat();
+        assert_eq!(available(&levels), spanish);
         let first = |l| original_texts(&levels, l).unwrap().texts[0].clone();
-        assert!(first(Language::French).starts_with("invent"));
+        assert!(first(Language::Spanish).starts_with("invent"));
         assert_eq!(first(Language::German), "made up");
         assert_eq!(first(Language::Polish), "made up", "no file at all");
         let none = LevelList {
             original_files: false,
             ..levels
         };
-        assert_eq!(available(&none), [Language::English]);
+        assert_eq!(available(&none), ours);
         assert_eq!(original_texts(&none, Language::French), None);
         std::fs::remove_dir_all(&root).unwrap();
     }

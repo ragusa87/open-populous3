@@ -116,6 +116,7 @@ mod swamp;
 mod swarm;
 mod terrain_mesh;
 mod terrain_texture;
+mod texts;
 mod tooltip;
 mod totem_kit;
 mod totems;

@@ -26,6 +26,7 @@
 use crate::camera::CameraRig;
 use crate::keymap::{Shortcut, Shortcuts};
 use crate::sim_time::SimNow;
+use crate::texts::t;
 use crate::tooltip::Target;
 use crate::units::{GameSchedule, PLAYER};
 use crate::world::CurrentMap;
@@ -347,14 +348,14 @@ fn banner(
             vis.set_if_neq(Visibility::Hidden);
         }
         Some(active) if active.interrupted_at.is_some() => {
-            if text.0 != "Cancelled flyby" {
-                text.0 = "Cancelled flyby".to_string();
+            if text.0 != t("flyby-cancelled") {
+                text.0 = t("flyby-cancelled").to_string();
             }
             vis.set_if_neq(Visibility::Inherited);
         }
         Some(_) => {
-            if text.0 != "Flyby" {
-                text.0 = "Flyby".to_string();
+            if text.0 != t("flyby") {
+                text.0 = t("flyby").to_string();
             }
             let on = (time.elapsed_secs() * BLINK_HZ).fract() < 0.5;
             vis.set_if_neq(if on {

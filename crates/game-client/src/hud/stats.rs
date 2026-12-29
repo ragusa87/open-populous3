@@ -6,6 +6,7 @@
 
 use super::panel::TabContent;
 use super::style::{self, BRONZE, CREAM, EDGE, GOLD, SLATE, SLATE_DARK, text};
+use crate::texts::{Translated, t, t_name, t_with};
 use crate::tooltip::{Icon, IconImages};
 use crate::ui_button::Interaction;
 use crate::units::PLAYER;
@@ -50,13 +51,17 @@ pub const ROWS: [[Row; 3]; 2] = [
 
 impl Row {
     pub fn label(self) -> &'static str {
+        t(self.key())
+    }
+
+    fn key(self) -> &'static str {
         match self {
-            Row::Selected => "Selected",
-            Row::Doing(State::Idle) => "Idle",
-            Row::Doing(State::Housed) => "Housed",
-            Row::Doing(State::Working) => "Working",
-            Row::Doing(State::InBoat) => "In boat",
-            Row::Doing(State::InBalloon) => "In balloon",
+            Row::Selected => "row-selected",
+            Row::Doing(State::Idle) => "row-idle",
+            Row::Doing(State::Housed) => "row-housed",
+            Row::Doing(State::Working) => "row-working",
+            Row::Doing(State::InBoat) => "row-in-boat",
+            Row::Doing(State::InBalloon) => "row-in-balloon",
         }
     }
 
@@ -112,9 +117,9 @@ impl Cell {
 
     /// What hovering it says.
     pub fn describe(self, map: &GameMap, tribe: TribeId, selected: &[UnitId]) -> String {
-        let what = self.kind.map_or("units", |k| kind_plural(k));
+        let what = self.kind.map_or(t("units"), kind_plural);
         let Row::Doing(state) = self.row else {
-            return format!("Selected {what}.");
+            return t_with("cell-selected", [("what", what.into())]);
         };
         let units: Vec<UnitId> = map
             .units_in(tribe, state, self.kind)
@@ -122,9 +127,14 @@ impl Cell {
             .collect();
         let picked = units.iter().filter(|id| selected.contains(id)).count();
         let row = self.row.label().to_lowercase();
-        format!(
-            "{row}: {} {what}, {picked} selected.\nClick: the nearest one more. Ctrl + click: 5. Shift + click: all.",
-            units.len()
+        t_with(
+            "cell-people",
+            [
+                ("row", row.into()),
+                ("n", units.len().into()),
+                ("what", what.into()),
+                ("picked", picked.into()),
+            ],
         )
     }
 }
@@ -142,21 +152,21 @@ pub const PICK_MANY: usize = 5;
 
 fn kind_plural(kind: UnitKind) -> &'static str {
     match kind {
-        UnitKind::Brave => "braves",
-        UnitKind::Warrior => "warriors",
-        UnitKind::Firewarrior => "firewarriors",
-        UnitKind::Preacher => "preachers",
-        UnitKind::Spy => "spies",
-        UnitKind::Shaman => "shamans",
-        UnitKind::Wildman => "wildmen",
+        UnitKind::Brave => t("braves"),
+        UnitKind::Warrior => t("warriors"),
+        UnitKind::Firewarrior => t("firewarriors"),
+        UnitKind::Preacher => t("preachers"),
+        UnitKind::Spy => t("spies"),
+        UnitKind::Shaman => t("shamans"),
+        UnitKind::Wildman => t("wildmen"),
         // Never shown: not among the trainable `KINDS` this UI lists (docs/todo/spells.md "Angel of Death").
-        UnitKind::AngelOfDeath => "angels of death",
+        UnitKind::AngelOfDeath => t("angels-of-death"),
     }
 }
 
 /// The huts box's tiles: name, built huts of that size, the room they give.
 pub fn hut_tiles(h: &Housing) -> [(&'static str, u16, u16); 3] {
-    let names = ["Small", "Medium", "Large"];
+    let names = ["hut-small", "hut-medium", "hut-large"].map(t);
     std::array::from_fn(|i| (names[i], h.huts[i], h.huts[i] * SUPPLY[i]))
 }
 
@@ -226,7 +236,7 @@ fn spawn_huts(page: &mut ChildSpawnerCommands) {
         BorderColor::all(BRONZE),
     ))
     .with_children(|b| {
-        b.spawn(text("Huts", 13.0, GOLD));
+        b.spawn((text(t("huts"), 13.0, GOLD), Translated("huts")));
         for i in 0..3 {
             b.spawn((HutText(i), text("", 11.0, CREAM)));
         }
@@ -277,7 +287,7 @@ fn spawn_matrix(
                 align_items: AlignItems::End,
                 ..fixed(TOTAL_W)
             })
-            .with_child(text("All", 11.0, CREAM));
+            .with_child((text(t("all"), 11.0, CREAM), Translated("all")));
             for kind in KINDS {
                 let icon = icons.get(
                     Icon::Unit {
@@ -302,6 +312,7 @@ fn spawn_matrix(
             m.spawn(line(31.0)).with_children(|r| {
                 r.spawn(fixed(LABEL_W)).with_child((
                     text(row.label(), 11.0, CREAM),
+                    Translated(row.key()),
                     TextLayout::default().with_no_wrap(),
                 ));
                 for kind in std::iter::once(None).chain(KINDS.map(Some)) {
@@ -419,7 +430,7 @@ fn update_tab(
         .map(|(k, _)| k.0);
     let s = match (hovered_cell, hovered_kind) {
         (Some(cell), _) => cell.describe(&map.0, PLAYER, &selection.units),
-        (None, Some(kind)) => kind.name().to_string(),
+        (None, Some(kind)) => t_name(kind.name()),
         (None, None) => String::new(),
     };
     for mut t in &mut info {

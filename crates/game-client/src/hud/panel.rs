@@ -4,10 +4,13 @@
 
 use super::area::{BAR_HEIGHT, MINIMAP_ABOVE};
 use super::style::{self, BRONZE, CREAM, EDGE, GOLD, SLATE, SLATE_DARK, shade};
+use crate::texts::{Translated, t};
 use crate::ui_button::Interaction;
 use bevy::prelude::*;
 
 pub const TABS: [&str; 3] = ["Spells", "Build", "Stats"];
+/// Their labels' texts.
+const TAB_TEXTS: [&str; 3] = ["panel-spells", "panel-build", "panel-stats"];
 
 /// Our own icons (`assets/icons`, baked white) over the world.
 pub const ICON_OVER_WORLD: Color = Color::srgb(1.0, 0.92, 0.70);
@@ -262,11 +265,11 @@ fn spawn_tabs(pages: &mut ChildSpawnerCommands, assets: &AssetServer) {
             ..default()
         })
         .with_children(|row| {
-            for (i, label) in TABS.iter().enumerate() {
+            for (i, label) in TAB_TEXTS.into_iter().enumerate() {
                 row.spawn((TabButton(i), button(104.0)))
                     .with_children(|tab| {
                         spawn_tab_icon(tab, i, assets);
-                        tab.spawn(style::text(*label, 14.0, CREAM));
+                        tab.spawn((style::text(t(label), 14.0, CREAM), Translated(label)));
                     });
             }
             row.spawn((

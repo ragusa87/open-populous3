@@ -10,6 +10,7 @@
 use crate::buildings::{BuildingView, ModelHeights};
 use crate::camera::GameCamera;
 use crate::nature::{TreeModel, TreeView, size_factor};
+use crate::texts::{t, t_name, t_with};
 use crate::ui_button::Interaction;
 use crate::units::selection::Selection;
 use crate::world::{CurrentMap, LevelList};
@@ -179,9 +180,9 @@ impl Toggle {
     /// Its sprites (normal, hovered, pressed) and its text without the original files.
     pub fn look(self) -> ([usize; 3], &'static str) {
         match self {
-            Toggle::Dismantle { on: true, .. } => (REBUILD_BUTTON, "Rebuild"),
-            Toggle::Dismantle { on: false, .. } => (DISMANTLE_BUTTON, "Dismantle"),
-            Toggle::Unload { .. } => (UNLOAD_BUTTON, "Unload"),
+            Toggle::Dismantle { on: true, .. } => (REBUILD_BUTTON, t("rebuild")),
+            Toggle::Dismantle { on: false, .. } => (DISMANTLE_BUTTON, t("dismantle")),
+            Toggle::Unload { .. } => (UNLOAD_BUTTON, t("unload")),
         }
     }
 }
@@ -287,25 +288,27 @@ pub fn wood_row(wood: Wood) -> Vec<Slot> {
 
 fn reward_name(reward: Reward) -> String {
     match reward {
-        Reward::Spell(kind) => kind.name().to_string(),
-        Reward::Building(kind) => kind.name(),
-        Reward::OneShotBuilding(kind) => format!("{} (built once)", kind.name()),
-        Reward::OneShot(kind) => format!("{} (one cast)", kind.name()),
-        Reward::Mana(n) => format!("{n} mana"),
-        Reward::RevealFog { .. } => "Unexplored land revealed".to_string(),
+        Reward::Spell(kind) => t_name(&kind.name()),
+        Reward::Building(kind) => t_name(&kind.name()),
+        Reward::OneShotBuilding(kind) => {
+            t_with("reward-built-once", [("what", t_name(&kind.name()).into())])
+        }
+        Reward::OneShot(kind) => t_with("reward-one-cast", [("what", t_name(&kind.name()).into())]),
+        Reward::Mana(n) => t_with("reward-mana", [("n", n.to_string().into())]),
+        Reward::RevealFog { .. } => t("reward-fog").to_string(),
         Reward::Cast(spell) => spell
             .kind()
-            .map_or_else(|| "A spell's effect".to_string(), |k| k.name().to_string()),
-        Reward::Teleport { .. } => "The shaman moved".to_string(),
-        Reward::WakeTotem { .. } => "A totem risen".to_string(),
-        Reward::Person { .. } => "A person".to_string(),
-        Reward::PlaceBuilding { kind, .. } => kind.name().to_string(),
-        Reward::Vehicle { .. } => "A vehicle".to_string(),
-        Reward::StatueAngel { .. } => "Angels of Death".to_string(),
-        Reward::FillSpells => "Every spell charged".to_string(),
-        Reward::BurnCell { .. } => "Fire".to_string(),
-        Reward::Explosion { .. } => "An explosion".to_string(),
-        Reward::Unhandled { .. } => "Something unknown".to_string(),
+            .map_or_else(|| t("reward-cast").to_string(), |k| t_name(k.name())),
+        Reward::Teleport { .. } => t("reward-teleport").to_string(),
+        Reward::WakeTotem { .. } => t("reward-totem").to_string(),
+        Reward::Person { .. } => t("reward-person").to_string(),
+        Reward::PlaceBuilding { kind, .. } => t_name(&kind.name()),
+        Reward::Vehicle { .. } => t("reward-vehicle").to_string(),
+        Reward::StatueAngel { .. } => t("reward-angels").to_string(),
+        Reward::FillSpells => t("reward-spells").to_string(),
+        Reward::BurnCell { .. } => t("reward-fire").to_string(),
+        Reward::Explosion { .. } => t("reward-explosion").to_string(),
+        Reward::Unhandled { .. } => t("reward-unknown").to_string(),
     }
 }
 
@@ -321,7 +324,7 @@ pub fn building_model(
 ) -> TooltipModel {
     let b = &map.buildings[i];
     let mut model = TooltipModel {
-        lines: vec![b.kind.name()],
+        lines: vec![t_name(&b.kind.name())],
         picture: Some(b.kind),
         ..default()
     };
@@ -330,7 +333,7 @@ pub fn building_model(
         if let Some(reward) = vault.reward.filter(|_| !vault.is_spent()) {
             model
                 .lines
-                .push(format!("Teaches: {}", reward_name(reward)));
+                .push(t_with("teaches", [("what", reward_name(reward).into())]));
         }
         model.rows.extend(
             map.people_slots(holder)
@@ -377,7 +380,7 @@ pub fn building_model(
         on: b.dismantling,
     });
     if b.no_wood_nearby && map.hut_grow_target(b).is_some() {
-        model.lines.push("No wood nearby".into());
+        model.lines.push(t("no-wood").into());
     }
     model.bars.extend(map.hut_breed_target(b).map(|target| Bar {
         kind: BarKind::Birth,
@@ -415,7 +418,7 @@ pub fn building_model(
 pub fn vehicle_model(map: &GameMap, id: VehicleId, selected: &[UnitId]) -> Option<TooltipModel> {
     let v = map.vehicle(id)?;
     let mut model = TooltipModel {
-        lines: vec![v.kind.name().to_string()],
+        lines: vec![t_name(v.kind.name())],
         ..default()
     };
     if v.commander() == crate::units::PLAYER {
@@ -434,7 +437,7 @@ pub fn vehicle_model(map: &GameMap, id: VehicleId, selected: &[UnitId]) -> Optio
 /// A tree's tooltip: its name and its current wood (none for a tree without wood).
 pub fn tree_model(map: &GameMap, i: usize) -> Option<TooltipModel> {
     map.wood_slots(Holder::Tree(i)).map(|wood| TooltipModel {
-        lines: vec!["Tree".to_string()],
+        lines: vec![t("tree").to_string()],
         rows: vec![wood_row(wood)],
         ..default()
     })
@@ -473,7 +476,7 @@ pub fn totem_model(
     };
     Some(TooltipModel {
         picture: None,
-        lines: vec![totem.kind.name().to_string()],
+        lines: vec![t_name(totem.kind.name())],
         rows,
         bars,
         toggle: None,
@@ -508,7 +511,10 @@ pub fn swamp_model(
         })
         .collect();
     Some(TooltipModel {
-        lines: vec![format!("Swamp: {processed}/{cap} dead")],
+        lines: vec![t_with(
+            "swamp-dead",
+            [("n", processed.into()), ("cap", cap.into())],
+        )],
         rows: vec![row],
         ..default()
     })
@@ -535,7 +541,7 @@ pub fn campfire_model(map: &GameMap, id: u32, selected: &[UnitId]) -> Option<Too
         })
         .collect();
     Some(TooltipModel {
-        lines: vec!["Camp fire".to_string()],
+        lines: vec![t("camp-fire").to_string()],
         rows: if guards.is_empty() {
             Vec::new()
         } else {
@@ -550,9 +556,9 @@ pub fn campfire_model(map: &GameMap, id: u32, selected: &[UnitId]) -> Option<Too
 pub fn unit_model(map: &GameMap, id: UnitId) -> Option<TooltipModel> {
     let u = map.unit(id)?;
     let player = crate::units::PLAYER;
-    let mut lines = vec![u.shown_kind(player).name().to_string()];
+    let mut lines = vec![t_name(u.shown_kind(player).name())];
     if u.map_owner(player) == Owner::Tribe(player) {
-        lines.push(u.action.name().to_string());
+        lines.push(t_name(u.action.name()));
     }
     Some(TooltipModel { lines, ..default() })
 }
@@ -560,7 +566,7 @@ pub fn unit_model(map: &GameMap, id: UnitId) -> Option<TooltipModel> {
 /// A piece of wood on the ground's tooltip: its name only (docs/specs/tooltips.md "Per target").
 pub fn wood_model() -> TooltipModel {
     TooltipModel {
-        lines: vec!["Wood".to_string()],
+        lines: vec![t("wood").to_string()],
         ..default()
     }
 }
@@ -607,14 +613,11 @@ fn model_of(
         Target::Campfire(id) => campfire_model(map, id, selected),
         Target::Wood(_) => Some(wood_model()),
         Target::Ashes(_) => Some(TooltipModel {
-            lines: vec![
-                "Scorched ground".to_string(),
-                "Nothing can be built here yet".to_string(),
-            ],
+            lines: vec![t("ashes").to_string(), t("ashes-about").to_string()],
             ..default()
         }),
         Target::Unexplored(_) => Some(TooltipModel {
-            lines: vec!["Not explored yet".to_string()],
+            lines: vec![t("refused-fog").to_string()],
             ..default()
         }),
     }

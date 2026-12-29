@@ -8,6 +8,7 @@ use crate::camera::CameraRig;
 use crate::game_speed::GameSpeed;
 use crate::keymap::{Shortcut, Shortcuts};
 use crate::menu::AppState;
+use crate::texts::{t, t_with};
 use crate::world::{LevelList, MapInstall, custom_name};
 use bevy::prelude::*;
 use game_core::save::{self, SaveError, Snapshot};
@@ -183,7 +184,7 @@ impl Listed {
     /// Its line in the menus: the name, then the level and when, or why it cannot be loaded.
     pub fn line(&self) -> String {
         let name = if self.name == QUICK {
-            "Quick save"
+            t("quick-save")
         } else {
             &self.name
         };
@@ -197,13 +198,13 @@ impl Listed {
 /// The save's header if this version can load it, else why not.
 pub fn header_of(path: &Path) -> Result<Header, String> {
     std::fs::read(path)
-        .map_err(|_| "unreadable".to_string())
+        .map_err(|_| t("save-unreadable").to_string())
         .and_then(|b| {
             save::decode_header::<Header>(&b).map_err(|e| match e {
-                SaveError::TooOld => "old version".to_string(),
-                SaveError::Newer => "newer version".to_string(),
-                SaveError::NotASave => "not a save".to_string(),
-                SaveError::Corrupt(_) => "damaged".to_string(),
+                SaveError::TooOld => t("save-old").to_string(),
+                SaveError::Newer => t("save-newer").to_string(),
+                SaveError::NotASave => t("save-not").to_string(),
+                SaveError::Corrupt(_) => t("save-damaged").to_string(),
             })
         })
 }
@@ -260,12 +261,12 @@ pub fn utc_time(secs: u64) -> String {
 pub fn read(path: &Path) -> Result<SaveFile, String> {
     let bytes = std::fs::read(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            "No saved game".to_string()
+            t("no-save").to_string()
         } else {
-            format!("Cannot read the save: {e}")
+            t_with("cannot-read-save", [("why", e.to_string().into())])
         }
     })?;
-    SaveFile::decode(&bytes).map_err(|e| format!("Cannot load: {e}"))
+    SaveFile::decode(&bytes).map_err(|e| t_with("cannot-load", [("why", e.to_string().into())]))
 }
 
 /// The saved level's place in the level list, if it is one of them: an original level by its path, one of ours by its
@@ -410,7 +411,7 @@ impl Game<'_> {
 
     fn quick_save(&mut self) {
         let text = match quick_path() {
-            None => "No place to save to".to_string(),
+            None => t("no-place-to-save").to_string(),
             Some(path) => self.save_to(&path).unwrap_or_else(|e| e),
         };
         self.say(text);
@@ -418,9 +419,9 @@ impl Game<'_> {
 
     fn save_to(&self, path: &Path) -> Result<String, String> {
         crate::user_settings::write_atomic(path, &self.save_file().encode())
-            .map_err(|e| format!("Cannot save: {e}"))?;
+            .map_err(|e| t_with("cannot-save", [("why", e.to_string().into())]))?;
         info!("saved: {}", path.display());
-        Ok("Game saved".to_string())
+        Ok(t("game-saved").to_string())
     }
 
     fn load(&mut self, path: &Path) -> Result<(), String> {
@@ -436,7 +437,7 @@ impl Game<'_> {
         self.say(
             result
                 .as_ref()
-                .map_or_else(|e| e.clone(), |()| "Game loaded".to_string()),
+                .map_or_else(|e| e.clone(), |()| t("game-loaded").to_string()),
         );
         result
     }
@@ -505,7 +506,7 @@ fn quick_keys(
                 cursor.request = Some(false);
                 game.next.set(AppState::Paused);
             }
-            None => game.say("No saved game".to_string()),
+            None => game.say(t("no-save").to_string()),
         }
     }
 }

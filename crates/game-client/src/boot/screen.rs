@@ -5,6 +5,7 @@
 use super::{BootStatus, LoadTarget, Stage, TrackedAssets, stage};
 use crate::camera::OverlayCamera;
 use crate::menu::AppState;
+use crate::texts::{t, translated};
 use bevy::prelude::*;
 use bevy::render::render_resource::{CachedPipelineState, PipelineCache};
 use bevy::render::{Render, RenderApp, RenderSystems};
@@ -28,12 +29,19 @@ pub fn screen_text(stage: Stage, status: &BootStatus) -> (f32, String) {
     match stage {
         Stage::Boot => {
             let line = status.current().map_or_else(String::new, |j| {
-                format!("{} {}/{}", j.label, j.progress.done().min(j.total), j.total)
+                format!(
+                    "{} {}/{}",
+                    t(j.label),
+                    j.progress.done().min(j.total),
+                    j.total
+                )
             });
             (status.fraction(), line)
         }
-        Stage::Assets { loaded, total } => (1.0, format!("Models {loaded}/{total}")),
-        Stage::Map => (1.0, "Preparing the map".to_string()),
+        Stage::Assets { loaded, total } => {
+            (1.0, format!("{} {loaded}/{total}", t("loading-models")))
+        }
+        Stage::Map => (1.0, t("loading-map").to_string()),
     }
 }
 
@@ -157,7 +165,7 @@ fn spawn_screen(mut commands: Commands, overlay: Single<Entity, With<OverlayCame
         ))
         .with_children(|root| {
             root.spawn((
-                Text::new("Loading"),
+                translated("loading"),
                 TextFont {
                     font_size: FontSize::Px(40.0),
                     ..default()

@@ -6,6 +6,7 @@ use crate::audio_mix::{Channel, Mixer, Slot};
 use crate::game_speed::GameSpeed;
 use crate::levels::{LevelEntry, LevelFilter, entry_focus};
 use crate::savegame::Listed;
+use crate::texts::{t, t_with};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Page {
@@ -40,9 +41,9 @@ pub enum Page {
     ConfirmDelete(usize),
     /// The new save's name, typed.
     NameSave,
-    /// Who made the game and its free assets (`CREDITS`).
+    /// Who made the game and its free assets (`credits`).
     Credits,
-    /// Over the main menu at launch without the original's files: own the game (`NOTICE`).
+    /// Over the main menu at launch without the original's files: own the game.
     Notice,
 }
 
@@ -221,57 +222,40 @@ impl Context {
 }
 
 /// The credits page's lines: ours, and the free assets' authors and licences (assets/CREDITS.md has them in full).
-pub const CREDITS: [&str; 11] = [
-    "Open Populous, by its contributors",
-    "Code: AGPL-3.0-or-later",
-    "Characters, trees: Quaternius, CC0 1.0",
-    "Buildings, levels: Open Populous contributors, CC0 1.0",
-    "Sea, clouds, wood pile: Open Populous contributors, CC0 1.0",
-    "Menu picture, panel icons: Open Populous contributors, LGPL-2.1",
-    "Font: Fira Mono by Mozilla, OFL 1.1",
-    "Built with Bevy and Rust",
-    "A fan project, not affiliated with the original's makers",
-    "The original's files are read from your own install only",
-    "Full list: assets/CREDITS.md",
-];
+pub fn credits() -> impl Iterator<Item = &'static str> {
+    t("credits-lines").lines()
+}
 
 /// Where the notice sends to buy the original.
 pub const SHOP_URL: &str = "https://www.gog.com/en/game/populous";
 
-/// The notice's paragraphs, over its link and Continue.
-pub const NOTICE: [&str; 3] = [
-    "This game is a port of the Populous engine. You should own the original game to play it.",
-    "A fan project, not affiliated with or endorsed by Bullfrog or Electronic Arts, who own Populous. None of the \
-     original's files are included.",
-    "You can buy the original here:",
-];
 /// The notice's entry selected when it opens: Continue, not the link.
 pub const NOTICE_FOCUS: usize = 1;
 
-/// The most saves a page lists at once, newest first; "Older saves..." and "Newer saves..." turn to the others.
+/// The most saves a page lists at once, newest first; t("saves-older") and t("saves-newer") turn to the others.
 pub const SAVES_SHOWN: usize = 12;
 
 pub fn title(page: Page) -> &'static str {
     match page {
         Page::Main => "Open Populous",
-        Page::Levels => "New game",
-        Page::Sandbox => "Sandbox",
-        Page::Paused => "Paused",
-        Page::OptionsSound | Page::OptionsGame => "Options",
-        Page::Shortcuts => "Shortcuts",
-        Page::ConfirmLeave => "Leave this game?",
-        Page::ConfirmRestart => "Restart this game?",
-        Page::ConfirmQuit => "Quit?",
-        Page::ConfirmQuickLoad => "Do you want to load the quick save?",
-        Page::ConfirmTutorial => "First time here? Play the tutorial?",
-        Page::LoadGame => "Load game",
-        Page::SaveGame => "Save game",
-        Page::DeleteSave => "Delete a save",
-        Page::ConfirmOverwrite(_) => "Write over this save?",
-        Page::ConfirmDelete(_) => "Delete this save?",
-        Page::NameSave => "Name the save",
-        Page::Credits => "Credits",
-        Page::Notice => "Before you play",
+        Page::Levels => t("new-game"),
+        Page::Sandbox => t("sandbox"),
+        Page::Paused => t("paused"),
+        Page::OptionsSound | Page::OptionsGame => t("options"),
+        Page::Shortcuts => t("shortcuts"),
+        Page::ConfirmLeave => t("ask-leave"),
+        Page::ConfirmRestart => t("ask-restart"),
+        Page::ConfirmQuit => t("ask-quit"),
+        Page::ConfirmQuickLoad => t("ask-quick-load"),
+        Page::ConfirmTutorial => t("ask-tutorial"),
+        Page::LoadGame => t("load-game"),
+        Page::SaveGame => t("save-game"),
+        Page::DeleteSave => t("delete-save-title"),
+        Page::ConfirmOverwrite(_) => t("ask-overwrite"),
+        Page::ConfirmDelete(_) => t("ask-delete"),
+        Page::NameSave => t("name-save"),
+        Page::Credits => t("credits"),
+        Page::Notice => t("notice-title"),
     }
 }
 
@@ -291,17 +275,17 @@ fn tabs(active: Page) -> [(String, Action); 2] {
         )
     };
     [
-        tab("Sound", Page::OptionsSound),
-        tab("Game", Page::OptionsGame),
+        tab(t("tab-sound"), Page::OptionsSound),
+        tab(t("tab-game"), Page::OptionsGame),
     ]
 }
 
 fn confirm(yes: Action) -> Vec<(String, Action)> {
-    vec![line("Yes", yes), line("No", Action::Back)]
+    vec![line(t("yes"), yes), line(t("no"), Action::Back)]
 }
 
 pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
-    let back = line("Back", Action::Back);
+    let back = line(t("back"), Action::Back);
     let saves = ctx
         .saves
         .iter()
@@ -309,29 +293,32 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         .skip(ctx.saves_from)
         .take(SAVES_SHOWN);
     let turn = [
-        (ctx.saves_from > 0).then(|| line("Newer saves...", Action::TurnSaves { older: false })),
+        (ctx.saves_from > 0).then(|| line(t("saves-newer"), Action::TurnSaves { older: false })),
         (ctx.saves_from + SAVES_SHOWN < ctx.saves.len())
-            .then(|| line("Older saves...", Action::TurnSaves { older: true })),
+            .then(|| line(t("saves-older"), Action::TurnSaves { older: true })),
     ];
     let turn = turn.into_iter().flatten();
     match page {
         Page::Main => {
             let mut out = Vec::new();
-            out.extend(ctx.last_save().map(|_| line("Continue", Action::Load(0))));
-            out.push(line("New game", Action::NewGame));
-            out.extend(ctx.tutorial.map(|_| line("Tutorial", Action::Tutorial)));
+            out.extend(
+                ctx.last_save()
+                    .map(|_| line(t("continue"), Action::Load(0))),
+            );
+            out.push(line(t("new-game"), Action::NewGame));
+            out.extend(ctx.tutorial.map(|_| line(t("tutorial"), Action::Tutorial)));
             out.extend([
-                line("Load game", Action::Open(Page::LoadGame)),
-                line("Sandbox", Action::Open(Page::Sandbox)),
-                line("Options", Action::Open(Page::OptionsSound)),
-                line("Credits", Action::Open(Page::Credits)),
-                line("Quit", Action::Open(Page::ConfirmQuit)),
+                line(t("load-game"), Action::Open(Page::LoadGame)),
+                line(t("sandbox"), Action::Open(Page::Sandbox)),
+                line(t("options"), Action::Open(Page::OptionsSound)),
+                line(t("credits"), Action::Open(Page::Credits)),
+                line(t("quit"), Action::Open(Page::ConfirmQuit)),
             ]);
             out
         }
         Page::Levels => {
             let tagged = ctx.filters();
-            let show = format!("Show: {}", ctx.filter.label());
+            let show = t_with("levels-shown", [("which", ctx.filter.label().into())]);
             let mut out = Vec::new();
             out.extend(tagged.then_some((show, Action::Filter)));
             out.extend(ctx.shown_levels().iter().map(|l| {
@@ -344,21 +331,21 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             }));
             out.extend(
                 ctx.generated
-                    .map(|i| line("Random island", Action::PlayLevel(i))),
+                    .map(|i| line(t("random-island"), Action::PlayLevel(i))),
             );
             out.push(back);
             out
         }
         Page::Sandbox => {
             let sandboxes = [
-                ("Walk", Start::SandboxWalk),
-                ("Units", Start::SandboxUnits),
-                ("Buildings", Start::SandboxBuildings),
-                ("Worship", Start::SandboxWorship),
-                ("Spells", Start::SandboxSpells),
-                ("Vehicles", Start::SandboxVehicles),
-                ("Bridge", Start::SandboxBridge),
-                ("Whirlwind", Start::SandboxWhirlwind),
+                (t("sandbox-walk"), Start::SandboxWalk),
+                (t("sandbox-units"), Start::SandboxUnits),
+                (t("sandbox-buildings"), Start::SandboxBuildings),
+                (t("sandbox-worship"), Start::SandboxWorship),
+                (t("sandbox-spells"), Start::SandboxSpells),
+                (t("sandbox-vehicles"), Start::SandboxVehicles),
+                (t("sandbox-bridge"), Start::SandboxBridge),
+                (t("sandbox-whirlwind"), Start::SandboxWhirlwind),
             ];
             let mut out: Vec<_> = sandboxes
                 .iter()
@@ -368,28 +355,31 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             out
         }
         Page::Paused => {
-            let mut out = vec![line("Resume", Action::Resume)];
+            let mut out = vec![line(t("resume"), Action::Resume)];
             if ctx.pause.restart {
-                out.push(line("Restart", Action::Open(Page::ConfirmRestart)));
+                out.push(line(t("restart"), Action::Open(Page::ConfirmRestart)));
             }
             if ctx.pause.saves {
                 out.extend([
-                    line("Save game", Action::Open(Page::SaveGame)),
-                    line("Load game", Action::Open(Page::LoadGame)),
+                    line(t("save-game"), Action::Open(Page::SaveGame)),
+                    line(t("load-game"), Action::Open(Page::LoadGame)),
                 ]);
             }
             out.extend([
-                line("Options", Action::Open(Page::OptionsSound)),
-                line("Main menu", Action::Open(Page::ConfirmLeave)),
+                line(t("options"), Action::Open(Page::OptionsSound)),
+                line(t("main-menu"), Action::Open(Page::ConfirmLeave)),
             ]);
             out
         }
         Page::OptionsSound => {
             let mut out = vec![
-                line("Master", Action::Volume(Slot::Master)),
-                line("Music", Action::Volume(Slot::Channel(Channel::Music))),
-                line("Fx", Action::Volume(Slot::Channel(Channel::Fx))),
-                line("Mute all", Action::ToggleMuteAll),
+                line(t("volume-master"), Action::Volume(Slot::Master)),
+                line(
+                    t("volume-music"),
+                    Action::Volume(Slot::Channel(Channel::Music)),
+                ),
+                line(t("volume-fx"), Action::Volume(Slot::Channel(Channel::Fx))),
+                line(t("mute-all"), Action::ToggleMuteAll),
             ];
             out.extend(tabs(page));
             out.push(back);
@@ -397,13 +387,13 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         }
         Page::OptionsGame => {
             let mut out = vec![
-                line("Game speed", Action::Speed),
-                line("Dev mode", Action::ToggleDev),
-                line("Health bars", Action::ToggleHealthBars),
-                line("Tooltips", Action::ToggleTooltips),
-                line("Autosave", Action::ToggleAutosave),
-                line("Language", Action::Language),
-                line("Shortcuts", Action::Open(Page::Shortcuts)),
+                line(t("game-speed"), Action::Speed),
+                line(t("dev-mode"), Action::ToggleDev),
+                line(t("health-bars"), Action::ToggleHealthBars),
+                line(t("tooltips"), Action::ToggleTooltips),
+                line(t("autosave"), Action::ToggleAutosave),
+                line(t("language"), Action::Language),
+                line(t("shortcuts"), Action::Open(Page::Shortcuts)),
             ];
             out.extend(tabs(page));
             out.push(back);
@@ -413,9 +403,15 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         Page::ConfirmLeave => confirm(Action::Leave),
         Page::ConfirmRestart => confirm(Action::Restart),
         Page::ConfirmQuit => confirm(Action::Quit),
-        Page::ConfirmQuickLoad => vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)],
-        Page::ConfirmTutorial => vec![line("Yes", Action::Tutorial), line("No", Action::Campaign)],
-        Page::LoadGame if ctx.saves.is_empty() => vec![line("No saved games", Action::Inert), back],
+        Page::ConfirmQuickLoad => vec![
+            line(t("yes"), Action::QuickLoad),
+            line(t("no"), Action::Resume),
+        ],
+        Page::ConfirmTutorial => vec![
+            line(t("yes"), Action::Tutorial),
+            line(t("no"), Action::Campaign),
+        ],
+        Page::LoadGame if ctx.saves.is_empty() => vec![line(t("no-saves"), Action::Inert), back],
         Page::LoadGame => saves
             .map(|(i, s)| {
                 (
@@ -428,10 +424,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 )
             })
             .chain(turn)
-            .chain([
-                line("Delete a save...", Action::Open(Page::DeleteSave)),
-                back,
-            ])
+            .chain([line(t("delete-save"), Action::Open(Page::DeleteSave)), back])
             .collect(),
         Page::DeleteSave => saves
             .map(|(i, s)| (s.line(), Action::Open(Page::ConfirmDelete(i))))
@@ -440,24 +433,23 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             .collect(),
         Page::ConfirmOverwrite(i) => confirm(Action::Overwrite(i)),
         Page::ConfirmDelete(i) => confirm(Action::Delete(i)),
-        Page::SaveGame => std::iter::once(line("New save...", Action::Open(Page::NameSave)))
+        Page::SaveGame => std::iter::once(line(t("new-save"), Action::Open(Page::NameSave)))
             .chain(saves.map(|(i, s)| {
                 (
-                    format!("Over {}", s.line()),
+                    t_with("save-over", [("save", s.line().into())]),
                     Action::Open(Page::ConfirmOverwrite(i)),
                 )
             }))
             .chain(turn)
             .chain([back])
             .collect(),
-        Page::NameSave => vec![line("Save", Action::SaveTyped), back],
+        Page::NameSave => vec![line(t("save"), Action::SaveTyped), back],
         Page::Notice => vec![
             line(SHOP_URL, Action::OpenShop),
-            line("Continue", Action::Back),
+            line(t("continue"), Action::Back),
         ],
-        Page::Credits => CREDITS
-            .iter()
-            .map(|&text| line(text, Action::Inert))
+        Page::Credits => credits()
+            .map(|text| line(text, Action::Inert))
             .chain([back])
             .collect(),
     }
@@ -476,7 +468,7 @@ pub struct Shown {
 }
 
 fn on_off(on: bool) -> &'static str {
-    if on { "on" } else { "off" }
+    if on { t("on") } else { t("off") }
 }
 
 /// An entry's text; a setting reads "Name: value".
@@ -498,8 +490,8 @@ pub fn label((name, action): (&str, Action), shown: &Shown) -> String {
 pub fn device_note(device: bool, muted_by_flag: bool) -> Option<&'static str> {
     match (device, muted_by_flag) {
         (true, _) => None,
-        (false, true) => Some("Audio device off (--mute)"),
-        (false, false) => Some("Audio device off"),
+        (false, true) => Some(t("audio-off-flag")),
+        (false, false) => Some(t("audio-off")),
     }
 }
 
@@ -515,12 +507,16 @@ mod tests {
     #[test]
     fn the_credits_are_read_only_lines_then_back_and_name_every_asset_author() {
         let e = entries(Page::Credits, &Context::default());
-        assert_eq!(e.len(), CREDITS.len() + 1);
-        assert!(e[..CREDITS.len()].iter().all(|(_, a)| *a == Action::Inert));
+        assert_eq!(e.len(), credits().count() + 1);
+        assert!(
+            e[..credits().count()]
+                .iter()
+                .all(|(_, a)| *a == Action::Inert)
+        );
         assert_eq!(e.last().unwrap().1, Action::Back);
         let file = include_str!("../../../../assets/CREDITS.md");
         for author in ["Quaternius", "Open Populous contributors"] {
-            assert!(file.contains(author) && CREDITS.iter().any(|l| l.contains(author)));
+            assert!(file.contains(author) && credits().any(|l| l.contains(author)));
         }
     }
 

@@ -8,15 +8,15 @@ Read from the install's `language/` dir (`pop3_format::install::subdir`, next to
 ## The player's language [ours]
 `language.rs`: English, French, German, Spanish, Swedish, Dutch or Polish (`PlayerLanguage`), by its ISO 639-1 code.
 - **The setting**: Options > Game > Language, kept in `settings.json` (`language`, `"en"` by default). It goes round the
-  languages with texts: English always, those whose `langNN.dat` is more than a placeholder, those one of our levels
-  has an `.ftl` for. So with `--no-original` and levels in English only, it stays on English.
+  languages with texts: our interface's (English, French), those whose `langNN.dat` is more than a placeholder, those one of our levels
+  has an `.ftl` for.
 - **The flag**: `--language=fr` for one run, over the setting and not saved (changing the setting in the menu is).
 - **What follows it**, at once when it changes: the original's texts (`original_texts`: the panel's tooltips, the
   encyclopaedia, the messages, level names and briefings), the menus' font and logo (rev/menus.md "Files and widget
   placement"), the intro (`movie::intro_file`), our levels' names, briefings and messages. What is missing in it is English:
   a whole `langNN.dat` or intro file, a key of our `.ftl`.
-- **What does not**: our own interface (menus, HUD, dialogs) is written in English in the code ("Our texts and the
-  fallback"). Japanese, Chinese and Russian files are placeholders in the installs seen, so they are not offered.
+- **Our own interface** (menus, panel, tooltips, dialogs) is in English and French ("Our own texts"), so both are always
+  offered; with another language it is in English. Japanese, Chinese and Russian files are placeholders in the installs seen, so they are not offered.
 - **Accents**: Bevy's built-in font is a cut of Fira Mono without any accented letter; the whole font (`assets/fonts`,
   built into the game by `fonts.rs`) takes its place. In the original's fonts a character's glyph is its byte in the
   language's code page (`language::font_code`). Polish letters in the message dialog (`f00t3`, one font for all the
@@ -49,19 +49,27 @@ This spec never quotes the original texts: it gives their numbers and what kind 
   order. Level 3's name is text 647 and its briefing 648; level 4's name is 653, level 5's 660.
 - The last text is an error message.
 
-## Our texts and the fallback (design, only our levels' texts implemented)
-In use for our own levels (`level_texts.rs`, keys in level-format.md "Making a level"), in the player's language; the rest is due when the game first shows translatable text of its own.
-The original texts are never shipped, so the game needs its own for `--no-original` and for everything the
-original has no text for (sandboxes, new UI). Chosen format: **Fluent** (`.ftl`, the `fluent` crates).
+## Our own texts
+The original's texts are never shipped, so the game has its own, for `--no-original` and for everything the original has
+no text for. Format: **Fluent** (`.ftl`, the `fluent` crates).
 - Why not CSV: briefings span several lines and hold quotes and commas, and CSV has no place for plurals,
   variables or translator comments. Why not PO (gettext): the best translator tools (Poedit, Weblate), but its keys
   are usually the English sentence and its Rust support is thinner. Fluent has named keys, variables and plurals
   (`{ $count } braves`), multi-line texts and comments, maintained Rust crates, and Weblate supports it.
-- One file per language: `assets/lang/en.ftl`, `fr.ftl`... Keys are ours and named (`level-3-name`,
-  `brave-count`); game code only ever asks for a key, never for an original text number.
-- A table maps keys to original text numbers (`level-3-name` -> 647). With the original files, a key that has
-  a number reads `langNN.dat` (the player's language); without them, or for keys
-  without a number, our `.ftl` file of that language, then English.
+- **Our levels** (`level_texts.rs`): a file per language in the level's folder, read when the game starts (level-format.md "Making a level").
+- **The interface** (`texts.rs`): `assets/lang/en.ftl`, `fr.ftl`, built into the game. `t("new-game")` gives a text,
+  `t_with("speed", [("n", ..)])` one with variables, in the language in use, else in English. A text written once and
+  left on screen is spawned with `translated(key)`, which writes it again when the language changes. What
+  `game-core` calls things (`UnitKind::name`...) goes through `t_name`: "Drum tower" is the text `name-drum-tower`.
+- The language in use is a value of the whole program there, beside `PlayerLanguage` [ours]: the functions that word things are
+  pure and called from everywhere, and nothing but what is drawn depends on it (never the simulation;
+  tests see English).
+- **In English only**: what the log and dev mode say (info line, editor, view presets).
+- **To add a text**: in `en.ftl`, then in every other file. **To add a language**: copy `en.ftl`, translate it, add it to
+  `texts::FILES`; the setting then offers it. Tests check that every file has every key with the same variables, that the code asks
+  for no other and that none is left unused.
+- Where the original has the same text and its files are there, a few places show the original's (`MessageBook::label`,
+  the panel's tooltips); the rest is ours in both modes.
 - Our texts are written here, never copied from the original files.
 
 ## Open

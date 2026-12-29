@@ -3,6 +3,7 @@
 
 use super::panel::PopulationStrip;
 use super::style;
+use crate::texts::t;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -36,7 +37,7 @@ pub fn strip_view(h: &Housing) -> StripView {
         (h.population as f32 * 100.0 / room as f32).min(100.0)
     };
     StripView {
-        text: format!("People {} / {}", h.population, room),
+        text: format!("{} {} / {}", t("people"), h.population, room),
         share,
         full: h.full(),
     }

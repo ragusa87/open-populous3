@@ -5,6 +5,7 @@ use super::markup::{Line, Style, parse};
 use super::{Choice, Pages, topics};
 use crate::hud::{AbovePanel, RightOfPanel};
 use crate::menu::AppState;
+use crate::texts::translated;
 use crate::ui_button::{Interaction, button};
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
@@ -155,7 +156,7 @@ fn spawn(mut commands: Commands) {
                                     BackgroundColor(BOX),
                                 ))
                                 .with_child((
-                                    Text::new(label),
+                                    translated(label),
                                     font(14.0),
                                     TextColor(BODY),
                                     Pickable::IGNORE,

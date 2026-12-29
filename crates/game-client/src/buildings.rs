@@ -587,7 +587,7 @@ fn respawn_buildings(
         if stand_in {
             commands.spawn((
                 BuildingLabel(id),
-                Text::new(kind.name()),
+                Text::new(crate::texts::t_name(&kind.name())),
                 TextFont {
                     font_size: FontSize::Px(12.0),
                     ..default()

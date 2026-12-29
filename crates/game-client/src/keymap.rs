@@ -2,6 +2,7 @@
 //! `DevMode` (pause menu toggle, `POP3_DEV=0|1`, on by default). Dev mode also shows the info line and the
 //! camera readout. Systems ask `Shortcuts` for a `Shortcut`, never for a key.
 
+use crate::texts::t;
 use bevy::ecs::system::SystemParam;
 use bevy::input::keyboard::Key;
 use bevy::prelude::*;
@@ -108,106 +109,97 @@ impl Shortcut {
     pub fn describe(self) -> &'static str {
         use Shortcut::*;
         match self {
-            Forward => "Scroll forward",
-            Back => "Scroll back",
-            StrafeLeft => "Scroll left",
-            StrafeRight => "Scroll right",
-            RotateLeft => "Rotate left",
-            RotateRight => "Rotate right",
-            TiltUp => "Tilt up",
-            TiltDown => "Tilt down",
-            ZoomIn => "Zoom in",
-            ZoomOut => "Zoom out",
-            FovWider => "Wider field of view",
-            FovNarrower => "Narrower field of view",
-            Aerial => "Planet view",
-            AerialNow => "Planet view at once",
-            LookAtShaman => "Look at the shaman",
-            LookAtSite => "Look at the reincarnation site",
-            TurnPlan => "Turn the building plan",
-            Stop => "Stop the selection",
-            CastSelf => "Cast the selected spell",
-            NextLevel => "Next level",
-            QuickSave => "Quick save",
-            QuickLoad => "Quick load",
-            Encyclopaedia => "Encyclopaedia",
-            Follow => "Follow the follower ordered last",
-            FollowAngel => "Follow your Angel of Death",
-            Status => "Status screen",
-            PreviousLevel => "Previous level",
-            Grid => "Cell grid",
-            DebugOverlay => "Debug overlay",
-            Editor => "World editor",
-            ViewPresets => "View presets",
-            CameraReadout => "Camera readout",
-            Pause => "Pause the game",
-            Faster => "Game faster",
-            Slower => "Game slower",
-            ReleasePatrol => "Release the held followers' patrol",
-            CancelFlyby => "Cancel the current flyby",
-            Guard => "Guard the shaman / stop guarding",
-            CallToArms => "Call to arms: people near a warrior's tower attack",
+            Forward => t("do-forward"),
+            Back => t("do-back"),
+            StrafeLeft => t("do-strafe-left"),
+            StrafeRight => t("do-strafe-right"),
+            RotateLeft => t("do-rotate-left"),
+            RotateRight => t("do-rotate-right"),
+            TiltUp => t("do-tilt-up"),
+            TiltDown => t("do-tilt-down"),
+            ZoomIn => t("do-zoom-in"),
+            ZoomOut => t("do-zoom-out"),
+            FovWider => t("do-fov-wider"),
+            FovNarrower => t("do-fov-narrower"),
+            Aerial => t("do-aerial"),
+            AerialNow => t("do-aerial-now"),
+            LookAtShaman => t("do-look-at-shaman"),
+            LookAtSite => t("do-look-at-site"),
+            TurnPlan => t("do-turn-plan"),
+            Stop => t("do-stop"),
+            CastSelf => t("do-cast-self"),
+            NextLevel => t("do-next-level"),
+            QuickSave => t("do-quick-save"),
+            QuickLoad => t("do-quick-load"),
+            Encyclopaedia => t("do-encyclopaedia"),
+            Follow => t("do-follow"),
+            FollowAngel => t("do-follow-angel"),
+            Status => t("do-status"),
+            PreviousLevel => t("do-previous-level"),
+            Grid => t("do-grid"),
+            DebugOverlay => t("do-debug-overlay"),
+            Editor => t("do-editor"),
+            ViewPresets => t("do-view-presets"),
+            CameraReadout => t("do-camera-readout"),
+            Pause => t("do-pause"),
+            Faster => t("do-faster"),
+            Slower => t("do-slower"),
+            ReleasePatrol => t("do-release-patrol"),
+            CancelFlyby => t("do-cancel-flyby"),
+            Guard => t("do-guard"),
+            CallToArms => t("do-call-to-arms"),
         }
     }
 }
 
-/// Mouse and other inputs, the same in both keymaps, for the shortcuts page.
+/// Mouse and other inputs, the same in both keymaps, for the shortcuts page: the keys
+/// of their texts.
 pub const MOUSE: [(&str, &str); 15] = [
-    (
-        "Groups: select, see",
-        "1-6, Alt+1-6 (Shift+1-6: store the selection)",
-    ),
-    ("The selection before this one", "Shift+Backspace"),
-    ("Show the groups' numbers", ", (held)"),
-    ("Select a unit", "Left click (Ctrl: add)"),
-    ("Select in a box", "Left drag"),
-    (
-        "Order the selection",
-        "Left click: ground, tree, building, vehicle, enemy",
-    ),
-    ("Deselect", "Right click"),
-    ("Put out a camp fire, cancel a plan", "Shift + right click"),
-    ("Scroll", "Mouse against a window edge"),
-    ("Rotate and tilt", "Middle drag"),
-    ("Zoom (Ctrl: tilt, Shift: field of view)", "Wheel"),
-    ("Select the shaman alone", "Left click on her preview"),
-    ("Look at the shaman", "Right click on her preview"),
-    ("Pause menu", "Esc"),
-    ("Fullscreen", "F11"),
+    ("mouse-groups", "mouse-groups-how"),
+    ("mouse-before", "mouse-before-how"),
+    ("mouse-numbers", "mouse-numbers-how"),
+    ("mouse-select", "mouse-select-how"),
+    ("mouse-box", "mouse-box-how"),
+    ("mouse-order", "mouse-order-how"),
+    ("mouse-deselect", "mouse-deselect-how"),
+    ("mouse-put-out", "mouse-put-out-how"),
+    ("mouse-scroll", "mouse-scroll-how"),
+    ("mouse-rotate", "mouse-rotate-how"),
+    ("mouse-zoom", "mouse-zoom-how"),
+    ("mouse-shaman", "mouse-shaman-how"),
+    ("mouse-look", "mouse-look-how"),
+    ("mouse-pause", "key-esc"),
+    ("mouse-fullscreen", "mouse-fullscreen-how"),
 ];
 
 /// With dev mode off only (`stored.rs`).
-pub const POINT_KEYS: (&str, &str) = ("Camera points", "Z, X, C, V (Shift: store)");
+pub const POINT_KEYS: (&str, &str) = ("mouse-points", "mouse-points-how");
 
-pub const PANEL_KEYS: (&str, &str) = (
-    "Panel tabs, Commandee toggle",
-    "Insert buildings, Home spells, PgUp followers, L",
-);
+pub const PANEL_KEYS: (&str, &str) = ("mouse-tabs", "mouse-tabs-how");
 
 /// Dev mode only, in the world editor (`editor.rs`).
-pub const EDITOR_KEYS: (&str, &str) = (
-    "Editor brushes",
-    "R raise, F lower (Shift: level), T flatten, Y smooth, M mark, B bridge, [ ] radius, O plant a tree (click), Ctrl+S save",
-);
+pub const EDITOR_KEYS: (&str, &str) = ("mouse-editor", "mouse-editor-how");
 
 /// A key's name as printed on the shortcuts page.
 pub fn key_name(code: KeyCode) -> String {
     let name = format!("{code:?}");
     match code {
-        KeyCode::ArrowUp => "Up".into(),
-        KeyCode::ArrowDown => "Down".into(),
-        KeyCode::ArrowLeft => "Left".into(),
-        KeyCode::ArrowRight => "Right".into(),
-        KeyCode::PageUp => "PgUp".into(),
-        KeyCode::PageDown => "PgDn".into(),
+        KeyCode::ArrowUp => t("key-up").into(),
+        KeyCode::ArrowDown => t("key-down").into(),
+        KeyCode::ArrowLeft => t("key-left").into(),
+        KeyCode::ArrowRight => t("key-right").into(),
+        KeyCode::PageUp => t("key-page-up").into(),
+        KeyCode::PageDown => t("key-page-down").into(),
+        KeyCode::Enter => t("key-enter").into(),
+        KeyCode::Space => t("key-space").into(),
         KeyCode::Equal => "+".into(),
         KeyCode::Minus => "-".into(),
-        KeyCode::NumpadAdd => "Numpad +".into(),
-        KeyCode::NumpadSubtract => "Numpad -".into(),
-        KeyCode::NumpadEnter => "Numpad Enter".into(),
+        KeyCode::NumpadAdd => format!("{} +", t("key-numpad")),
+        KeyCode::NumpadSubtract => format!("{} -", t("key-numpad")),
+        KeyCode::NumpadEnter => t("key-numpad-enter").into(),
         _ => match (name.strip_prefix("Key"), name.strip_prefix("Numpad")) {
             (Some(letter), _) => letter.into(),
-            (_, Some(digit)) => format!("Numpad {digit}"),
+            (_, Some(digit)) => format!("{} {digit}", t("key-numpad")),
             _ => name,
         },
     }
@@ -220,7 +212,7 @@ pub fn binding_name(b: &Binding) -> String {
         Input::Char(c) => c.to_string(),
     };
     let ctrl = if b.mods.ctrl { "Ctrl+" } else { "" };
-    let shift = if b.mods.shift { "Shift+" } else { "" };
+    let shift = if b.mods.shift { t("key-shift") } else { "" };
     format!("{ctrl}{shift}{key}")
 }
 
@@ -236,15 +228,18 @@ pub fn shortcut_lines(dev: bool) -> Vec<(&'static str, String)> {
             )
         })
     });
-    let editor = dev.then(|| (EDITOR_KEYS.0, EDITOR_KEYS.1.to_string()));
-    let original = [POINT_KEYS, PANEL_KEYS]
-        .into_iter()
-        .filter(move |_| !dev)
-        .map(|(what, how)| (what, how.to_string()));
-    keys.chain(editor)
-        .chain(original)
-        .chain(MOUSE.iter().map(|&(what, how)| (what, how.to_string())))
-        .collect()
+    let others = if dev {
+        vec![EDITOR_KEYS]
+    } else {
+        vec![POINT_KEYS, PANEL_KEYS]
+    };
+    keys.chain(
+        others
+            .into_iter()
+            .chain(MOUSE)
+            .map(|(what, how)| (t(what), t(how).to_string())),
+    )
+    .collect()
 }
 
 /// A key on the keyboard, or a character wherever the layout puts it (`>`).

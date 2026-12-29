@@ -7,6 +7,7 @@ use super::{Choice, Falling, MessageBook, dialog_art};
 use crate::hud::frames::FrameSet;
 use crate::hud::original_panel::{Framed, Held, SMALL_BUTTON, stretched, ux, uy};
 use crate::hud::{AbovePanel, PanelLook, RightOfPanel};
+use crate::texts::t;
 use crate::tooltip::IconImages;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -81,12 +82,12 @@ pub fn our_tile(kind: MessageKind) -> (char, Color) {
 /// The buttons in order, with their labels.
 pub fn choices(buttons: Buttons) -> &'static [(Choice, &'static str)] {
     match buttons {
-        Buttons::Ok => &[(Choice::Ok, "OK")],
-        Buttons::OkDelete => &[(Choice::Ok, "OK"), (Choice::Delete, "Delete")],
+        Buttons::Ok => &[(Choice::Ok, "ok")],
+        Buttons::OkDelete => &[(Choice::Ok, "ok"), (Choice::Delete, "delete")],
         Buttons::OkSaveExit => &[
-            (Choice::Ok, "OK"),
-            (Choice::Save, "Save"),
-            (Choice::Exit, "Exit"),
+            (Choice::Ok, "ok"),
+            (Choice::Save, "save"),
+            (Choice::Exit, "exit"),
         ],
     }
 }
@@ -513,7 +514,7 @@ fn spawn_original(
         .map(|(c, l)| {
             (
                 *c,
-                render_text(font, &art.palette, &[book.label(label_text(*c), l)]),
+                render_text(font, &art.palette, &[book.label(label_text(*c), t(l))]),
             )
         })
         .collect();
@@ -609,7 +610,7 @@ fn spawn_ours(
     book: &MessageBook,
 ) {
     let (_, accent) = kind.map_or(('i', Color::srgb(0.45, 0.48, 0.52)), our_tile);
-    let title = kind.map_or_else(|| "Message".to_string(), |k| book.tooltip(k));
+    let title = kind.map_or_else(|| t("message").to_string(), |k| book.tooltip(k));
     let card = Node {
         flex_direction: FlexDirection::Column,
         padding: UiRect::all(px(18)),
@@ -668,7 +669,7 @@ fn spawn_ours(
                         BackgroundColor(fill),
                     ))
                     .with_child((
-                        Text::new(*label),
+                        Text::new(t(label)),
                         TextFont {
                             font_size: FontSize::Px(15.0),
                             ..default()

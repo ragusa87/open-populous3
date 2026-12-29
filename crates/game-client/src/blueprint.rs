@@ -14,6 +14,7 @@
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{ground_point, pick_ground};
 use crate::hud::PanelArea;
+use crate::texts::t;
 use crate::ui_button::Interaction;
 use crate::units::{PLAYER, world_units};
 use crate::virtual_cursor::CursorLook;
@@ -459,16 +460,16 @@ fn blueprint_input(
 /// Why the plan cannot stand there, in our words.
 pub fn refusal_text(why: Refusal, kind: BuildingKind) -> &'static str {
     match why {
-        Refusal::TooMany => "Too many buildings",
-        Refusal::TooClose => "Too close to a building",
-        Refusal::TooFar => "Too far from your buildings",
-        Refusal::Water if kind == BuildingKind::BoatHut => "Needs a shore",
-        Refusal::Water => "Too close to the water",
-        Refusal::TooSteep => "Too steep",
-        Refusal::Obstacle => "Something is in the way",
-        Refusal::Site => "On a reincarnation site",
-        Refusal::Ashes => "On damaged ground",
-        Refusal::Fog => "Not explored yet",
+        Refusal::TooMany => t("refused-many"),
+        Refusal::TooClose => t("refused-close"),
+        Refusal::TooFar => t("refused-far"),
+        Refusal::Water if kind == BuildingKind::BoatHut => t("refused-shore"),
+        Refusal::Water => t("refused-water"),
+        Refusal::TooSteep => t("refused-steep"),
+        Refusal::Obstacle => t("refused-obstacle"),
+        Refusal::Site => t("refused-site"),
+        Refusal::Ashes => t("refused-ashes"),
+        Refusal::Fog => t("refused-fog"),
     }
 }
 

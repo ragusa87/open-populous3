@@ -10,6 +10,7 @@ use crate::boot::LoadTarget;
 use crate::credits_roll::{RollCredits, ends_campaign};
 use crate::levels::{CustomWon, Progress, playing_campaign, playing_custom};
 use crate::menu::{AppState, DIM, GameSetup, HIGHLIGHT, ITEM, MenuNav, TEXT, leave_to_menu};
+use crate::texts::{t, t_name, t_with, translated};
 use crate::ui_button::Interaction;
 use crate::units::PLAYER;
 use crate::world::{CurrentMap, LevelList};
@@ -52,15 +53,17 @@ pub struct EndView {
 
 pub fn end_view(verdict: Verdict, reason: Reason, tribes: Vec<(TribeId, u16)>) -> EndView {
     let headline = match verdict {
-        Verdict::Victory => "Victory".to_string(),
-        Verdict::Defeat => "Defeat".to_string(),
-        Verdict::Draw => "Draw".to_string(),
-        Verdict::Announced(tribe) => format!("Tribe {tribe} has won"),
+        Verdict::Victory => t("victory").to_string(),
+        Verdict::Defeat => t("defeat").to_string(),
+        Verdict::Draw => t("draw").to_string(),
+        Verdict::Announced(tribe) => {
+            t_with("tribe-won", [("tribe", t_name(&tribe.to_string()).into())])
+        }
     };
     let subtext = match reason {
-        Reason::Eliminated => "Every other tribe has been wiped out.",
-        Reason::Armageddon => "Armageddon has settled the match.",
-        Reason::Scripted => "The level has ended.",
+        Reason::Eliminated => t("end-eliminated"),
+        Reason::Armageddon => t("end-armageddon"),
+        Reason::Scripted => t("end-scripted"),
     }
     .to_string();
     EndView {
@@ -191,7 +194,7 @@ fn show_hint(map: Res<CurrentMap>, mut hint: Query<(&mut Text, &mut Visibility),
 }
 
 pub fn hint_line(headline: &str) -> String {
-    format!("{headline} - press Space to continue")
+    t_with("end-hint", [("headline", headline.into())])
 }
 
 fn spawn_hint(mut commands: Commands, overlay: Single<Entity, With<crate::camera::OverlayCamera>>) {
@@ -283,7 +286,7 @@ fn spawn_end_root(
                 BorderColor::all(HIGHLIGHT),
             ))
             .with_child((
-                Text::new("Press Space or click to continue"),
+                translated("end-continue"),
                 TextFont {
                     font_size: FontSize::Px(13.0),
                     ..default()

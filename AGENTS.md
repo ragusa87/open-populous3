@@ -208,6 +208,8 @@ None of this persists across cloud sessions: put it in the environment's setup s
   regenerate a kept save (`crates/game-client/tests/saves`) to get its test to pass.
 - All grid access wraps (`rem_euclid`): the map is a torus.
 - Bevy APIs change between versions: check `~/.cargo/registry/src/*/bevy_*-0.20.*` before guessing.
+- A text the player reads goes in `assets/lang/en.ftl` and every other file there, asked for by its key (`texts::t`), never written in
+  the code (docs/specs/language.md "Our own texts"); dev-mode and log texts stay in the code.
 - Shaders are WESL (`.wesl`, Bevy 0.20): `import bevy_pbr::render::forward_io::VertexOutput;`, `@group(constants::MATERIAL_BIND_GROUP)`, `@if(DEF)`; a `ShaderDefVal::UInt`/`Int` def is read as `constants::NAME`.
 - Never `rm` paths built from shell variables that may be empty. Write temp files to a scratch dir and overwrite.
 - Commits: one logical step per commit, short message, no body, no co-author footer. Do not push.

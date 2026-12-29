@@ -3,6 +3,7 @@
 //! words. On a level of ours, that level's own texts come first (`level_texts`). Callers only ask `get_message` and `tooltip`.
 
 use crate::level_texts::{LevelTexts, message_key};
+use crate::texts::{t, t_with};
 use bevy::prelude::*;
 use game_core::message::{MessageKind, MessageText, TIP_MANA_WASTED, TIP_SLOW_CHARGE};
 use pop3_format::language::{Language, script_message_text};
@@ -33,10 +34,10 @@ impl MessageBook {
         match text {
             MessageText::Script(n) => match self.level.get(&message_key(n.into())) {
                 Some(ours) => ours.to_string(),
-                None if self.follows.is_some() => format!("Message {n}"),
+                None if self.follows.is_some() => t_with("message-n", [("n", n.into())]),
                 None => script_message_text(n)
                     .and_then(|t| self.language.as_ref()?.get(t))
-                    .map_or_else(|| format!("Message {n}"), clean),
+                    .map_or_else(|| t_with("message-n", [("n", n.into())]), clean),
             },
             MessageText::Tip(n) => self.label(n as u32, our_tip(n)),
         }
@@ -62,31 +63,23 @@ impl MessageBook {
 
 fn ours(kind: MessageKind) -> &'static str {
     match kind {
-        MessageKind::Narrative => "Story",
-        MessageKind::Objective => "Objective",
-        MessageKind::Information => "Information",
-        MessageKind::SpellCastAlert => {
-            "Spell cast\nClick: look there, again: come back. Shift + right click: delete."
-        }
+        MessageKind::Narrative => t("message-story"),
+        MessageKind::Objective => t("message-objective"),
+        MessageKind::Information => t("message-information"),
+        MessageKind::SpellCastAlert => t("alert-spell"),
         MessageKind::BattleAlert | MessageKind::PreachAlert | MessageKind::FireboltAlert => {
-            "Battle\nClick: look there, again: come back. Shift + right click: delete."
+            t("alert-battle")
         }
-        MessageKind::WorshipAlert => {
-            "Worship\nClick: look there, again: come back. Shift + right click: delete."
-        }
-        MessageKind::ReturnZoom => "Go back",
+        MessageKind::WorshipAlert => t("alert-worship"),
+        MessageKind::ReturnZoom => t("message-return"),
     }
 }
 
 /// Our own words for an engine tip, for a game without the original's texts.
 fn our_tip(text: u16) -> &'static str {
     match text {
-        TIP_MANA_WASTED => {
-            "Mana is being lost: every spell still to charge is paused. Right-click a paused spell to resume it."
-        }
-        TIP_SLOW_CHARGE => {
-            "Your spells charge slowly. More followers, busy ones above all, bring more mana."
-        }
+        TIP_MANA_WASTED => t("tip-mana-lost"),
+        TIP_SLOW_CHARGE => t("tip-slow-charge"),
         _ => "",
     }
 }

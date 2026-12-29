@@ -30,11 +30,10 @@ pub const BOX_PADDING: i32 = 6;
 const TILE: i32 = 16;
 /// The main menu's version string and its top-left (rev/menus.md "Files and widget placement"): ours with the
 /// licence and that the project is not the original makers'.
-pub const VERSION: &str = concat!(
-    "v",
-    env!("CARGO_PKG_VERSION"),
-    "  AGPL-3.0  Not affiliated with Bullfrog or EA"
-);
+pub fn version() -> String {
+    let affiliation = crate::texts::t("not-affiliated");
+    format!("v{}  AGPL-3.0  {affiliation}", env!("CARGO_PKG_VERSION"))
+}
 pub const VERSION_AT: (i32, i32) = (10, 460);
 /// The logo's centre height.
 pub const LOGO_Y: i32 = 60;
@@ -255,10 +254,10 @@ pub fn layout(
         };
     if page == Page::Main {
         out.texts.push(Placed {
-            text: VERSION.to_string(),
+            text: version(),
             x: VERSION_AT.0,
             y: VERSION_AT.1,
-            w: m.width(Size::Small, VERSION),
+            w: m.width(Size::Small, &version()),
             h: m.height(Size::Small),
             size: Size::Small,
             state: State::Label,
@@ -759,7 +758,7 @@ mod tests {
             layout(page, &e, &l, None, 0, "", None, &Fixed)
                 .texts
                 .into_iter()
-                .find(|p| p.text == VERSION)
+                .find(|p| p.text == version())
         };
         let v = version(Page::Main).unwrap();
         assert_eq!(
