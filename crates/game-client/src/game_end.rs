@@ -7,6 +7,7 @@
 //! once, with no dialog (rev/levels.md "Campaign progress and the tutorial flag").
 
 use crate::boot::LoadTarget;
+use crate::credits_roll::{RollCredits, ends_campaign};
 use crate::levels::{CustomWon, Progress, playing_campaign, playing_custom};
 use crate::menu::{AppState, DIM, GameSetup, HIGHLIGHT, ITEM, MenuNav, TEXT, leave_to_menu};
 use crate::ui_button::Interaction;
@@ -164,9 +165,11 @@ fn leave_at_once(
     mut game: GameSetup,
     mut nav: ResMut<MenuNav>,
     mut state: ResMut<NextState<AppState>>,
+    mut credits: MessageWriter<RollCredits>,
 ) {
     if std::mem::take(&mut leave.0) {
-        dismiss(&mut game, &mut nav, &mut state, false);
+        let won = LastWin::Nothing;
+        dismiss(&mut game, &mut nav, &mut state, &mut credits, won);
     }
 }
 
@@ -354,9 +357,16 @@ fn lost_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> bool
         && verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t)) == Verdict::Defeat
 }
 
-/// Whether the match just ended won a level of the level page (the campaign's or ours), for the dialog's dismiss.
-#[derive(Resource, Default)]
-struct LastWin(bool);
+/// What the match just ended won, for the dialog's dismiss.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum LastWin {
+    #[default]
+    Nothing,
+    /// A level of the level page (the campaign's or ours).
+    Level,
+    /// The level its campaign ends with.
+    Campaign,
+}
 
 /// The level of ours the player won, if any: its folder.
 fn won_custom<'a>(map: &CurrentMap, levels: &'a LevelList, target: &LoadTarget) -> Option<&'a str> {
@@ -380,7 +390,13 @@ fn record_win(
 ) {
     let campaign = won_level(&map, &levels, &target);
     let custom = won_custom(&map, &levels, &target);
-    last.0 = campaign.is_some() || custom.is_some();
+    *last = if ends_campaign(campaign, custom, &levels, &custom_won) {
+        LastWin::Campaign
+    } else if campaign.is_some() || custom.is_some() {
+        LastWin::Level
+    } else {
+        LastWin::Nothing
+    };
     if let Some(folder) = custom {
         if custom_won.0.insert(folder.to_string()) {
             save.write_default();
@@ -396,11 +412,21 @@ fn record_win(
     }
 }
 
-/// Back to the main menu, on the level page after a win there.
-fn dismiss(game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>, won: bool) {
+/// Back to the main menu: on the level page after a win there, under the credits at the campaign's end.
+fn dismiss(
+    game: &mut GameSetup,
+    nav: &mut MenuNav,
+    state: &mut NextState<AppState>,
+    credits: &mut MessageWriter<RollCredits>,
+    won: LastWin,
+) {
     leave_to_menu(game, nav, state);
-    if won {
-        nav.open_levels();
+    match won {
+        LastWin::Nothing => {}
+        LastWin::Level => nav.open_levels(),
+        LastWin::Campaign => {
+            credits.write_default();
+        }
     }
 }
 
@@ -410,9 +436,10 @@ fn dismiss_keys(
     mut game: GameSetup,
     mut nav: ResMut<MenuNav>,
     mut state: ResMut<NextState<AppState>>,
+    mut credits: MessageWriter<RollCredits>,
 ) {
     if keys.just_pressed(KeyCode::Space) {
-        dismiss(&mut game, &mut nav, &mut state, last.0);
+        dismiss(&mut game, &mut nav, &mut state, &mut credits, *last);
     }
 }
 
@@ -422,9 +449,10 @@ fn dismiss_mouse(
     mut game: GameSetup,
     mut nav: ResMut<MenuNav>,
     mut state: ResMut<NextState<AppState>>,
+    mut credits: MessageWriter<RollCredits>,
 ) {
     if buttons.iter().any(|i| *i == Interaction::Pressed) {
-        dismiss(&mut game, &mut nav, &mut state, last.0);
+        dismiss(&mut game, &mut nav, &mut state, &mut credits, *last);
     }
 }
 

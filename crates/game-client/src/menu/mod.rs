@@ -130,7 +130,10 @@ impl Plugin for MenuPlugin {
                 MenuNav::default()
             })
             .init_resource::<NewGameBuild>()
-            .configure_sets(Update, MenuSystems.run_if(crate::movie::no_movie))
+            .configure_sets(
+                Update,
+                MenuSystems.run_if(crate::movie::no_movie.and_then(crate::credits_roll::no_roll)),
+            )
             .configure_sets(
                 Update,
                 Gameplay.run_if(in_state(AppState::Playing).or_else(in_state(AppState::Ended))),

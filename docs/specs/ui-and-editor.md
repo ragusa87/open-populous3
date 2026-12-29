@@ -572,7 +572,7 @@ tag: first those of our own campaign in its order, each open once the one before
 original's save are never touched). With an install its first entry is a filter, All / Original / Custom
 (`levels::LevelFilter`, kept in the settings), turned by Enter, a click or Left/Right. Without one New game opens the
 page too: our levels, then "Random island", the generated map. The selected level's briefing shows under the list. Any
-level started from the page and won leads back to it.
+level started from the page and won leads back to it, the last of a campaign to the credits ("Credits roll").
 Options: two tabs, Sound (Master, Music, Fx volumes, Mute all; a note when there is no audio device) and Game (Game
 speed, Dev mode, Language: language.md, Autosave: savegame.md, Health bars: over the player's damaged people, units.md, Tooltips: the world's and the panel's, `tooltip::TooltipsOff`, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
 other switches in place, Back leaves both; settings apply at once and are kept on leaving (`user_settings`).
@@ -624,6 +624,14 @@ and `p3intro2`). The intro by language is the original's table (rev/menus.md "In
 in the player's language,
 falling back to `p3intro1`'s first soundtrack when the file is missing.
 `MOVIE=intro` plays it over the main menu at start (with `POP3_START=menu`, for shots).
+
+## Credits roll (`credits_roll.rs`)
+Winning the level a campaign ends with leads from the end dialog to the credits, not to the level page: the original's
+level 25 (rev/levels.md "Campaign progress and the tutorial flag"), or the last level `assets/levels/campaign.txt` lists, once all
+of them are won (`ends_campaign`). Every such win rolls them again. The look is ours: `pages::CREDITS`, what and who on
+two lines, rises over the main menu at 9% of the window's height a second, the menu music playing on; any key or
+click ends it, the menu ignores input meanwhile (`no_roll`). `CREDITS_AT=<secs>` opens it that far in (with
+`POP3_START=menu`, for shots).
 
 ## Tutorial
 The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (rev/levels.md

@@ -42,6 +42,7 @@ mod construction;
 mod control;
 mod convert_flash;
 mod convert_ring;
+mod credits_roll;
 mod cursor_debug;
 mod debug_overlay;
 mod dev;
@@ -188,6 +189,7 @@ fn main() {
             audio_world::AudioWorldPlugin,
             audio_moments::AudioMomentsPlugin,
             audio_ambience::AudioAmbiencePlugin,
+            credits_roll::CreditsRollPlugin,
             movie::MoviePlugin {
                 fmv_dir: opts
                     .use_original
