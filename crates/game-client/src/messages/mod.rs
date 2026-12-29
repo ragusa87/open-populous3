@@ -26,6 +26,7 @@ impl Plugin for MessagesPlugin {
         app.init_resource::<MessageBook>()
             .init_resource::<Falling>()
             .init_resource::<ReturnPoint>()
+            .init_resource::<BattleViews>()
             .init_resource::<view::DialogAssets>()
             .add_systems(Startup, (book::load, view::spawn))
             .add_systems(Update, book::load.run_if(crate::language::switched))
@@ -76,11 +77,11 @@ fn place(m: &Message) -> Option<Vec2> {
 }
 
 /// Where an alert's click takes a camera that looks at `focus` or is on its way there: to its place, or, already there,
-/// back to the view it was looked at from (`back`).
+/// back to the view it was looked at from (`back`) [ours], but for a battle alert (`BattleViews`).
 fn alert_view(m: &Message, back: Option<(MessageId, Vec2)>, focus: Vec2) -> Option<Vec2> {
     let at = place(m)?;
     let there = crate::camera::torus_delta(focus, at).length() < IN_SIGHT;
-    let from = back.filter(|b| m.text.is_none() && there && b.0 == m.id);
+    let from = back.filter(|b| m.text.is_none() && !m.kind.is_battle() && there && b.0 == m.id);
     Some(from.map_or(at, |(_, from)| from))
 }
 
@@ -91,12 +92,44 @@ const IN_SIGHT: f32 = 8.0;
 #[derive(Resource, Default)]
 struct ReturnPoint(Option<(MessageId, Vec2, f32)>);
 
+/// The camera's view as each battle alert on screen was made, which its second click goes back to (rev/people.md, the
+/// "return zoom" flag [exe]).
+#[derive(Resource, Default)]
+struct BattleViews(Vec<BattleView>);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct BattleView {
+    of: MessageId,
+    focus: Vec2,
+    yaw: f32,
+    /// Its place was looked at: the next click goes back.
+    looked: bool,
+}
+
+impl BattleViews {
+    /// Follows the messages: `new` battle alerts were made while looking at `focus` with `yaw`; those not in `all` are gone.
+    fn follow(&mut self, all: &[MessageId], new: &[MessageId], (focus, yaw): (Vec2, f32)) {
+        self.0.retain(|v| all.contains(&v.of));
+        self.0.extend(new.iter().map(|&of| BattleView {
+            of,
+            focus,
+            yaw,
+            looked: false,
+        }));
+    }
+
+    /// A click on `m`: the view to go back to, on the second one on a battle alert.
+    fn click(&mut self, m: MessageId) -> Option<(Vec2, f32)> {
+        let v = self.0.iter_mut().find(|v| v.of == m)?;
+        std::mem::replace(&mut v.looked, true).then_some((v.focus, v.yaw))
+    }
+}
+
 /// Whether a battle alert just made is about a place already in sight, within 8 cells of the camera's look point
 /// `focus`: it never shows, deleted before its icon falls (rev/ui.md "Alerts, group numbers and tower coverage").
 fn in_sight(m: &game_core::message::Message, focus: Vec2) -> bool {
-    use game_core::message::MessageKind as K;
-    let battle = matches!(m.kind, K::BattleAlert | K::PreachAlert | K::FireboltAlert);
-    battle && place(m).is_some_and(|at| crate::camera::torus_delta(focus, at).length() < IN_SIGHT)
+    m.kind.is_battle()
+        && place(m).is_some_and(|at| crate::camera::torus_delta(focus, at).length() < IN_SIGHT)
 }
 
 fn fall(
@@ -105,6 +138,7 @@ fn fall(
     rig: Res<CameraRig>,
     mut schedule: ResMut<GameSchedule>,
     mut falling: ResMut<Falling>,
+    mut views: ResMut<BattleViews>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     let seen: Vec<MessageId> = map
@@ -130,7 +164,12 @@ fn fall(
         .filter(|m| !seen.contains(&m.id))
         .map(|m| (m.id, m.kind.bounce()))
         .collect();
-    if !falling.stack.sync(&list).is_empty() {
+    let mut new = falling.stack.sync(&list);
+    let arrived = !new.is_empty();
+    new.retain(|&id| map.0.messages.get(id).is_some_and(|m| m.kind.is_battle()));
+    let all: Vec<MessageId> = list.iter().map(|(id, _)| *id).collect();
+    views.follow(&all, &new, (rig.focus, rig.yaw));
+    if arrived {
         sounds.write(PlaySound::flat(SoundCue::MessageNew));
     }
     falling.behind += time.delta_secs() * stack::STEPS_PER_SEC;
@@ -228,6 +267,7 @@ fn icon_clicks(
     mut schedule: ResMut<GameSchedule>,
     mut rig: ResMut<CameraRig>,
     mut back: ResMut<ReturnPoint>,
+    mut views: ResMut<BattleViews>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     let (left, right) = (
@@ -266,6 +306,15 @@ fn icon_clicks(
         });
     }
     if action.zoom
+        && let Some((focus, yaw)) = views.click(m.id)
+    {
+        rig.fly_to_view(focus, yaw);
+        schedule.0.issue(Command::DeleteMessage {
+            player: PLAYER,
+            message: m.id,
+            by_hand: true,
+        });
+    } else if action.zoom
         && let Some(to) = alert_view(m, back.0.map(|(id, at, _)| (id, at)), rig.bound_for())
     {
         // Gone back: the next click looks at the place again.
@@ -398,9 +447,24 @@ mod tests {
     }
 
     #[test]
-    fn a_second_click_on_an_alert_goes_back_to_the_view_before() {
+    fn a_second_click_on_a_battle_alert_goes_back_to_the_view_it_was_made_at() {
+        let mut messages = battle_alert();
+        let id = messages.last_mut().unwrap().id;
+        let made = (Vec2::new(60.0, 60.0), 0.5);
+        let mut views = BattleViews::default();
+        views.follow(&[id], &[id], made);
+        views.follow(&[id], &[], (Vec2::ONE, 2.0));
+        assert_eq!(views.click(id), None, "looks at its place first");
+        assert_eq!(views.click(id), Some(made));
+        views.follow(&[], &[], made);
+        assert_eq!(views.click(id), None, "gone with its alert");
+    }
+
+    #[test]
+    fn a_second_click_on_another_alert_goes_back_to_the_view_before() {
         let mut messages = battle_alert();
         let m = messages.last_mut().unwrap();
+        m.kind = MessageKind::WorshipAlert;
         let (at, home) = (Vec2::ONE, Vec2::new(60.0, 60.0));
         assert_eq!(alert_view(m, None, home), Some(at));
         assert_eq!(alert_view(m, Some((m.id, home)), at), Some(home));
