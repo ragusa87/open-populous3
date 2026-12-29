@@ -30,8 +30,9 @@ Part of the original engine analysis ([index](README.md)).
 Friendly fire: lightning, whirlwind, swamp, volcano and lava hurt the caster's own people; blast, firestorm and
 insects do not damage allies. Lightning and swamp kill regardless of health.
 
-### What Magical Shield stops [exe]
-Traced 2026-12-29 by listing every read of the shield bit (+0x14 bit 0x8000) in the exe. Static only, not checked live.
+### What Magical Shield stops [exe, measured]
+Traced 2026-12-29 by listing every read of the shield bit (+0x14 bit 0x8000) in the exe. Hypnotism, Whirlwind and
+the deflection were then measured live the same day (below); the other rows are static.
 Besides drawing, the timer, Armageddon and the computer's own choice of whom to shield, the bit is read in six places:
 the arriving shot (0x4C1D10), the simple blast (0x50B340 and 0x50B740), Lightning's strike (0x511F70), the whirlwind's
 lift (0x50F490), the person damage function (0x4DA080, unless its caller asks to ignore the shield) and the shield's own
@@ -68,8 +69,13 @@ choice of people (0x5156B0). Whatever goes through none of them treats a shielde
   the shield is not carried over, nor given back when the person returns.
 - **Shielding again**: a person already shielded is refused by the choice (0x5156B0), so a second cast goes to others
   and never renews a running shield.
-- The player's memory agrees on Blast, Lightning, the insects' stings and lava; it differs on Hypnotism (remembered as
-  stopped) and Whirlwind (remembered as not stopped).
+- **Measured** on level 25 (`pop3-rev/docs/cheat.md` "Magical Shield, live"), braves and warriors standing in one cell, some
+  shielded and some not: Hypnotism took all six, 4 shielded and 2 not, 5 turns after it landed, and none kept the shield;
+  a Whirlwind on the cell lifted the 3 unshielded on its first turn and never the 3 shielded, both for the caster's own people and
+  for an enemy tribe's. The shield lasts 180 steps of 8 turns (120 s).
+- So the player's memory is right on Blast, Lightning, the insects' stings and lava, and wrong on Hypnotism (remembered
+  as stopped) and Whirlwind (remembered as not stopped). A Whirlwind aimed AT a shielded enemy is deflected and comes down
+  8 cells away, still in play.
 
 ### Convert wild [exe, measured]
 One effect (7/0x49, effect state 60, `pop3-rev/docs/effect_states.csv`) at the target point, with its own life

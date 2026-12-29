@@ -18,15 +18,19 @@ cast:       shaman in cast state 0x16 for 10 turns (0.8 s), facing the target
             (fireball 8/4 for blast, 1000 units/turn; standard shot 8/1 for the others, 1400 units/turn)
             homing on the target unit for spells with record +0x1B bit 0x40
 arrival:    if record +0x2F (burn, blast, lightning, whirlwind, insects) and the target cell holds a shielded
-            enemy: the shot is deflected to a random point 8 cells away, owned by the shield's tribe; repeat
+            enemy: a new shot of the shield's tribe flies to a random point 8 cells away; repeat there
             else: spawn each effect of record +0x28..+0x2C at the target, delete the spell unit
 ```
 - Homing (record +0x1B bit 0x40, read from the exe 2026-12-23): burn, blast, lightning, whirlwind, insect plague,
   invisibility, hypnotism, ghost army, convert wild, shield, bloodlust. Never homing (the shot keeps the cast
   point): firestorm, erosion, swamp, land bridge, angel of death, earthquake, flatten, volcano, armageddon,
   teleport.
-- Nothing appears directly at the target: every spell flies first. Without a shaman the spell fizzles (a debug
-  tribe flag instead drops record +0x26 from the tribe's base).
+- Nothing appears directly at the target: every spell flies first. Without a shaman the spell fizzles, unless
+  the tribe has the "casts without a shaman" flag (+0x93F bit 0x8), as the player's has on level 25 [measured]: then shot
+  record +0x26 leaves at once from a point 14 cells from the camera's focus, to one side of the view, 0xA80 high.
+- **A deflected spell stays its caster's** [exe, measured]: only the shot in flight takes the shield's tribe. The effect is
+  created for the caster (a deflected Whirlwind of blue's came down as blue's), and the check on the next arrival still looks
+  for a shielded person of any tribe but the caster's; it has no test for allies.
 - Whirlwind and land bridge also receive the caster position (land bridge is created at the caster, aimed at the
   target).
 
