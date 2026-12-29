@@ -432,30 +432,31 @@ Up to 14 of an explosion's pieces [ours] raise a puff of dust and clatter (sound
 a pale spray and a splash (0x2C) at sea (`explosion::lands`).
 
 ### Damage and repair
-The level files store every building as a finished one (level-format.md, building union), but in level 10 the
-island that praying at the stone head brings back (effects 89 atlantis set / 90 atlantis invoke) shows its
-buildings as under construction. That state comes from the game itself: most likely the buildings are damaged when
-their ground sinks and rises, and a damaged building looks and works like one under construction, which braves
-repair with wood. Level 10 also places effect 83 "boat hut repair" on a boat hut, and the effect list has
-"building smoke full / partial / damaged" (74-76) and "explode building partial" (14), so damage is a state that
-exists while the game runs.
+The level files store every building as a finished one (level-format.md, building union). A damaged building looks
+and works like one under construction, which braves repair with wood.
 
-Seen in the game once the island is up (wood in the building / wood needed): every hut 1/3, warrior training
-6/8, firewarrior training 7/8, temple 5/8, drum tower 4/5, boat hut 2/5. So they lose 1 to 3 pieces each, with no
-common percentage and no link with the island heights stored under them (huts at heights 30 to 90 all show 1/3):
-the rule is unknown (fixed per kind, random, or from how far the ground moved).
+#### The sunken island (done: `game_core::sunken`)
+Level 10's island sinks when the level starts (level effect 89 "atlantis set") and praying at the stone head brings
+it back (its trigger creates effect 90 "atlantis invoke"), traced in rev/combat.md "Burning, flooding, attacks and
+moving ground":
+- **Sinking**, as the level is loaded (`GameMap::with_sunken_island`): the heights of the 25 x 25 cells round the
+  effect are kept with up to 50 objects, the ground goes to 0. We keep buildings first, then people (never a shaman),
+  then trees [ours: which go first is not traced]; the area's plants are gone for good [ours].
+- **Rising** (`Reward::RaiseIsland`, `EffectKind::IslandRise`): whatever was built there since is destroyed; the land
+  comes up 4 a turn from 1100 below, 275 turns; heights 15 to 145 only show over the last 36. It never lowers ground
+  that is there [ours]: a land bridge up to it stays.
+- **Its buildings** come back as the praying tribe's, short of wood: a small hut at build stage 2, a medium or large
+  one at 1 [exe], any other kind at 3 (one stage short, traced only as "one stage's worth"). Seen in the game once
+  the island is up (wood in / needed): huts 1/3, warrior training 6/8, firewarrior training 7/8, temple 5/8, drum tower
+  4/5, boat hut 2/5, so the others lose 1 to 3 pieces with no rule known. Braves then repair them as usual.
+- Each object is there again when its own ground is dry [ours: the original has them under the sea during the rise].
+- The rumble (0xAF) loops during the rise, 0xB0 plays as the first land shows [guess: when]; the screen trembles
+  (`GroundShake`, strength and reach guessed). There is no Earthquake-style shake of the buildings.
 
-The original's reaction to moved ground does not explain it (rev/spell-effects.md "Terrain changes: what reacts"):
-after a terrain change near it, a building only re-levels its footprint towards its average height, or collapses
-when a footprint cell is more than 200 away; it never loses part of its wood. The island's lost pieces must come
-from elsewhere: the atlantis effects (89/90) themselves, a partial explosion like the earthquake's (effect 14), or
-the building's second destroy reason (sub-state 2, now implemented below, but still not traced as the cause of
-this specific case). Likeliest candidate, not confirmed as this trigger: the Earthquake spell's traced building
-shake (rev/spell-effects.md "Per spell" 14, "Building ashes"): 3 independent 20/128 rolls (turns 24, 56, 88), each a
-flat −100 wood (one piece) on a hit - 0 to 3 pieces lost, no fixed percentage, exactly the shape seen. It matches if
-the atlantis rise is scripted as an Earthquake-type effect rather than a plain terrain write: to check in the level's
-script/triggers, or live by watching for the spell's 120-turn shake cadence during the rise. Effects 89/90 (sink the
-island at start, raise it back when the stone head's trigger fires) and 83 are not done.
+Effect 83 "boat hut repair", on a boat hut of the same level, is unknown and not done.
+
+Corrected: an earlier version of this section took the lost pieces for an Earthquake-type shake; the trace shows
+plain re-creation at a lower stage.
 
 #### Foundation (done: `game_core::foundation`)
 A standing building (`Stage::Built`) checks its own footprint on its own rhythm (`foundation::CHECK_EVERY`, 4

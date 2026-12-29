@@ -632,6 +632,7 @@ impl GameMap {
             }
             Reward::Cast(spell) => return self.release(owner, spell),
             Reward::Teleport { to } => self.teleport_shaman(owner, to),
+            Reward::RaiseIsland => self.raise_sunken_island(owner),
             Reward::WakeTotem { at } => {
                 let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
                 let rises = self.now.to_wire() >= crate::totem::RISE_FROM_TICK;

@@ -79,6 +79,8 @@ pub enum EffectKind {
     Whirlwind(crate::whirlwind::Whirlwind),
     /// Only seen (`whirlwind::dust`): a whirlwind's dust puff, tinted by the ground it fell on.
     WhirlwindDust(crate::whirlwind::Tint),
+    /// A level's sunken island coming up (`sunken`).
+    IslandRise(crate::sunken::Rise),
     #[cfg(test)]
     Probe(tests::Probe),
 }
@@ -152,6 +154,10 @@ pub enum TerrainChange {
     /// One jittered pass of an erosion (`erode::apply`): a flat per-pass amount, no `turn` to ease towards a target.
     Erode {
         at: Cell,
+    },
+    /// The sunken island, `turn` turns into its rise (`GameMap::island_rises`).
+    IslandRise {
+        turn: u32,
     },
     /// One tick of the Angel of Death's own ground shockwave (`angel_of_death::apply_shockwave`): the ring at
     /// `turn` cells out rises, the one at `turn - 1` settles back down.
@@ -242,6 +248,7 @@ impl Effect {
             EffectKind::Whirlwind(ref mut whirlwind) => {
                 whirlwind.turn(id, (self.x, self.z), self.owner, world, rng)
             }
+            EffectKind::IslandRise(ref mut rise) => rise.turn(),
             EffectKind::Splash => {
                 if !crate::unit::is_sea(
                     &world.terrain,
@@ -299,6 +306,7 @@ impl Effect {
             | EffectKind::AngelOfDeathShockwave(_)
             | EffectKind::GhostArmy(_)
             | EffectKind::Whirlwind(_)
+            | EffectKind::IslandRise(_)
             | EffectKind::WhirlwindDust(_) => Vec::new(),
             #[cfg(test)]
             EffectKind::Probe(_) => Vec::new(),
@@ -312,6 +320,7 @@ impl Effect {
         match self.kind {
             EffectKind::Volcano(ref volcano) => volcano.ground_shake(),
             EffectKind::Earthquake(ref earthquake) => earthquake.ground_shake(),
+            EffectKind::IslandRise(ref rise) => Some(rise.ground_shake()),
             _ => None,
         }
     }

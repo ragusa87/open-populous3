@@ -393,6 +393,8 @@ pub enum Reward {
         owner: Option<crate::tribes::Owner>,
         at: (u16, u16),
     },
+    /// Effect 90 "atlantis invoke": the level's sunken island comes up, now the tribe's (`crate::sunken`).
+    RaiseIsland,
     /// Effect 91 "statue to AoD" at that place: the statue angel and its squadron (`crate::statue_angel`).
     StatueAngel {
         at: (u16, u16),

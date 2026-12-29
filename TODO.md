@@ -23,7 +23,7 @@ and buildings).
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
 - [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, per-part generated kit, reincarnation-site leftovers,
-  atlantis effects, ashes and debris polish.
+  ashes and debris polish.
 - [Wood](docs/todo/wood.md): the chop drain, the shadow under wood on the ground.
 - [Worship](docs/todo/worship.md): the level-15 prison checks, the
   vault's ground light, an in-world prayer gauge, discovery cinematic leftovers.

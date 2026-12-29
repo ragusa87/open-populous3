@@ -164,6 +164,9 @@ pub struct GameMap {
     pub ashes: crate::ashes::Ashes,
     /// The level's plants, decoration only (`crate::plant`).
     pub plants: Vec<crate::plant::Plant>,
+    /// The land a level sank at its start, until a gift has brought it back (`crate::sunken`).
+    #[serde(default)]
+    pub sunken: Option<crate::sunken::Island>,
     /// Per-cell blend/light/downhill, derived from `terrain` (+ `ashes`/active lava), kept current by
     /// `recompute_shading` (`shading.rs`); the client's terrain texture bake reads it, nothing in the
     /// simulation does.
@@ -377,6 +380,7 @@ impl GameMap {
             hidden_points: Registry::default(),
             ashes: Default::default(),
             plants: Vec::new(),
+            sunken: None,
             shading,
             outcome: None,
             melee_wins: [0; TRIBES],
@@ -490,6 +494,7 @@ impl GameMap {
             hidden_points: Registry::default(),
             ashes: Default::default(),
             plants: crate::plant::plants_from_level(level),
+            sunken: None,
             shading: CellShading::new(MAP_SIZE, SunParams::default()),
             face_light: level.sunlight.into(),
             outcome: None,
@@ -524,6 +529,7 @@ impl GameMap {
         .with_building_ground()
         .with_shamans()
         .with_people(level)
+        .with_sunken_island(level)
         .with_shading()
     }
 
@@ -3844,6 +3850,7 @@ impl GameMap {
             WorldEvent::Terrain(TerrainChange::Volcano { at, ground, turn }) => {
                 Some(crate::volcano::apply(&mut self.terrain, at, ground, turn))
             }
+            WorldEvent::Terrain(TerrainChange::IslandRise { turn }) => self.island_rises(turn),
             WorldEvent::Terrain(TerrainChange::Erode { at }) => {
                 Some(crate::erode::apply(&mut self.terrain, at))
             }

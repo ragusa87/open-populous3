@@ -204,8 +204,8 @@ Effects seen in the levels, mostly trigger targets: 5, 15, 17, 18, 19, 22, 23 (7
     huts, drum tower, warrior and firewarrior huts, temple and 20 wildmen.
   - 90 (slot 145) is fired by trigger 120 on the stone head at cell (18, 29), with pray time 64.
   - 83 (slot 159) is on the same spot as boat hut 160.
-  - Likely meaning: "atlantis set" sinks the island at the start and "atlantis invoke" raises it back. Not checked
-    in the game. All effect names by model:
+  - "Atlantis set" sinks the island at the start and "atlantis invoke" raises it back (buildings.md "The sunken
+    island"). All effect names by model:
 - 1-10: simple blast, sprite circles, smoke, lightning element, burn cell obstacles, flatten land, move pillar,
   prepare site land, sphere explode, fireball
 - 11-20: fire cloud, ghost army, invisibility, explode building partial, volcano, hypnotism, lightning bolt, swamp,

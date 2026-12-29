@@ -16,6 +16,8 @@ const EFFECT_TELEPORT: u8 = 88;
 /// Effect 5 "burn cell", 39 "explosion 2" and 92 "fill spell one-shots" (rev/worship.md "Worship: totem re-arm, head
 /// damage, gift effects, cinematic, prison").
 const EFFECT_BURN_CELL: u8 = 5;
+/// Effect 90 "atlantis invoke" (rev/combat.md "Burning, flooding, attacks and moving ground").
+const EFFECT_RAISE_ISLAND: u8 = 90;
 const EFFECT_EXPLOSION_2: u8 = 39;
 const EFFECT_FILL_SPELLS: u8 = 92;
 /// Effect 91 "statue to AoD" (rev/angel-of-death.md "The statue angel and its squadron (effect 91)").
@@ -446,6 +448,7 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
             EFFECT_TELEPORT => return Reward::Teleport { to: at },
             EFFECT_BURN_CELL => return Reward::BurnCell { cell: cell(at) },
             EFFECT_EXPLOSION_2 => return Reward::Explosion { at },
+            EFFECT_RAISE_ISLAND => return Reward::RaiseIsland,
             EFFECT_FILL_SPELLS => return Reward::FillSpells,
             _ => {}
         }
@@ -629,6 +632,7 @@ mod tests {
             thing(1, KIND_VEHICLE, (30, 40), &[]),
             totem((30, 40)),
             thing(5, KIND_EFFECT, (30, 40), &[]),
+            thing(90, KIND_EFFECT, (30, 40), &[]),
         ]);
         let g: Vec<Reward> = level.things.iter().map(|t| gift(t, false)).collect();
         assert_eq!(
@@ -660,6 +664,7 @@ mod tests {
             Reward::BurnCell { cell: (30, 40) },
             "meaning not in the docs"
         );
+        assert_eq!(g[7], Reward::RaiseIsland);
         assert_eq!(
             gift(&level.things[3], true),
             Reward::Person {

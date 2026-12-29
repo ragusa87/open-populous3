@@ -330,7 +330,9 @@ pub fn effect_loop(kind: &EffectKind, left: u32) -> Option<(SoundCue, LoopKind)>
         EffectKind::GroundFire => Some((SoundCue::GroundFire, LoopKind::Variety)),
         EffectKind::Erode(_) => Some((SoundCue::ErodeRumble, LoopKind::Repeat)),
         EffectKind::Earthquake(_) => Some((SoundCue::QuakeRumble, LoopKind::Repeat)),
-        EffectKind::Volcano(_) => Some((SoundCue::VolcanoRumble, LoopKind::Repeat)),
+        EffectKind::Volcano(_) | EffectKind::IslandRise(_) => {
+            Some((SoundCue::VolcanoRumble, LoopKind::Repeat))
+        }
         EffectKind::Lava(l) if l.is_spreading() => Some((SoundCue::Lava, LoopKind::Repeat)),
         _ => None,
     }
@@ -342,6 +344,8 @@ pub fn effect_moment(kind: &EffectKind, total: u32, before: u32, now: u32) -> Op
     let (cue, at) = match kind {
         EffectKind::Earthquake(_) => (SoundCue::QuakeCrack, total / 2),
         EffectKind::Volcano(_) => (SoundCue::VolcanoRise, total / 2),
+        // As its first land breaks the surface [guess: when it plays is not traced].
+        EffectKind::IslandRise(_) => (SoundCue::VolcanoRise, total / 8),
         _ => return None,
     };
     (before > at && now <= at).then_some(cue)

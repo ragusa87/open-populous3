@@ -350,6 +350,7 @@ unload = Débarquer
 reward-fog = Terre inexplorée révélée
 reward-cast = L'effet d'un sort
 reward-teleport = La chamane déplacée
+reward-island = Une île engloutie ramenée
 reward-totem = Un totem dressé
 reward-person = Une personne
 reward-vehicle = Un véhicule

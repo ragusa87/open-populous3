@@ -41,12 +41,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   the stage lost ([combat.md "Attacking a building"](../specs/combat.md)).
 - [ ] Ashes ([combat.md "Ashes"](../specs/combat.md)): the long damage
   smoke over them, the whirlwind's destruction.
-- [ ] Moving ground, level 10 (rev/combat.md "Burning, flooding, attacks and moving ground"): no shake; the
-  island's buildings are deleted when it sinks and re-created when it rises, one build stage short (small hut at
-  stage 2, medium and large at 1), rising 4 a turn from 1100 below over 275 turns with a rumble, then repaired with
-  fetched wood as usual ([buildings.md "Damage and repair"](../specs/buildings.md#damage-and-repair)).
-- [ ] Effects 89 atlantis set / 90 atlantis invoke (level 10): sink the island at start, raise it back when the
-  stone head trigger fires; effect 83 boat hut repair.
+- [ ] [spec] Effect 83 boat hut repair (level 10): what it does ([buildings.md "The sunken island"](../specs/buildings.md#the-sunken-island-done-game_coresunken)).
 - [ ] Sea-level leftovers: shore cells' sub-cell land masks (14 shapes), sea drawn at the ripple height everywhere,
   the land-locked sea-level point raised to 1, the boat hut pulling its footprint's water part to sea level (needs
   the shape table's water cells) ([buildings.md "Simulation"](../specs/buildings.md#simulation-done-game_corebuilding-view-only)).

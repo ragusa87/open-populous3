@@ -115,6 +115,7 @@ pub mod spotting;
 pub mod statue_angel;
 pub mod status;
 pub mod steer;
+pub mod sunken;
 pub mod swamp;
 pub mod swarm;
 pub mod terrain;

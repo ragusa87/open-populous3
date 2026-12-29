@@ -15,6 +15,7 @@ use game_core::firestorm::AREA_CELLS as FIRESTORM_AREA_CELLS;
 use game_core::flatten::RADIUS_SQ as FLATTEN_RADIUS_SQ;
 use game_core::melee::{MELEE_LEASH, RING_RADIUS};
 use game_core::nearest::BLOCK_HALF_CELLS;
+use game_core::sunken::REACH as ISLAND_REACH;
 use game_core::swamp::HALF as SWAMP_HALF;
 use game_core::swarm::LEASH_CELLS as SWARM_LEASH_CELLS;
 use game_core::unit::Action;
@@ -186,6 +187,10 @@ fn draw(
             EffectKind::Earthquake(_) => {
                 outline(outline_circle(at, SINK_RADIUS_CELLS as f32), SPELL)
             }
+            EffectKind::IslandRise(_) => outline(
+                outline_square(at.floor() + Vec2::splat(0.5), ISLAND_REACH as f32 + 0.5),
+                SPELL,
+            ),
             EffectKind::Firestorm(_) => {
                 outline(outline_square(at, FIRESTORM_AREA_CELLS as f32), SPELL)
             }

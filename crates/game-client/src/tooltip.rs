@@ -299,6 +299,7 @@ fn reward_name(reward: Reward) -> String {
         Reward::Cast(spell) => spell
             .kind()
             .map_or_else(|| t("reward-cast").to_string(), |k| t_name(k.name())),
+        Reward::RaiseIsland => t("reward-island").to_string(),
         Reward::Teleport { .. } => t("reward-teleport").to_string(),
         Reward::WakeTotem { .. } => t("reward-totem").to_string(),
         Reward::Person { .. } => t("reward-person").to_string(),

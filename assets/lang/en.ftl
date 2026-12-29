@@ -351,6 +351,7 @@ unload = Unload
 reward-fog = Unexplored land revealed
 reward-cast = A spell's effect
 reward-teleport = The shaman moved
+reward-island = A sunken island raised
 reward-totem = A totem risen
 reward-person = A person
 reward-vehicle = A vehicle
