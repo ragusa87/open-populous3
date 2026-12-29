@@ -51,7 +51,8 @@ in CBOR compressed with zlib, whose check sum tells a damaged file:
 Everything in `GameMap` is saved as it is, private caches included (a unit's route and the terrain/wall revisions it
 was planned on: dropping them would make a loaded game replan where the saved one did not), and the AI scripts'
 parsed code (so a save needs no original file to load). Left out and rebuilt on load (`Snapshot::loaded`): the cell
-shading, derived from the terrain.
+shading, derived from the terrain. The level's no-access squares are not in it either and are read back from the level's
+file as it is now: the one part of the simulation that depends on it, to be saved too ([todo](../todo/menu.md) "Saved games").
 
 A save holds data parsed from the player's original files (the AI scripts): it is the player's own local data,
 never committed (tests save generated and sandbox maps only).
