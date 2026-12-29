@@ -214,8 +214,8 @@ Decided with the user (2026-12-29):
 - A totem gives mana. It only appears once Flatten has been learnt in the level. It can be used without limit, but each prayer is long.
 
 Proposed:
-- Rules used (spells.md, Magical Shield and Lightning): a shield covers the 6 nearest followers for 120 seconds, against Lightning, Blast and a
-  firewarrior's bolt; not against blows, not the shaman, not buildings. Lightning kills up to 7 people in one cell and sets a building on fire.
+- Rules used (spells.md, Magical Shield and Lightning): a shield covers the 6 nearest followers for 120 seconds, against Lightning, Blast and the
+  harm of a firewarrior's bolt (which still throws); not against blows, not the shaman, not buildings. Lightning kills up to 7 people in one cell and sets a building on fire.
 - So the shield is this level's advantage while the spell is missing: a shielded group of 6 crosses the ground Red strikes, the shaman
   behind it; towers and huts are still lost.
 - Each prayer gives one charge (a `Once` discovery), and a totem gives again after a longer prayer. Two totems: one by the player's village,
@@ -236,8 +236,8 @@ Decided with the user (2026-12-29):
 - Two pyramids: spy training in ruins just outside the player's village, and Hypnotism at the edge of Yellow's, behind one or two towers.
 
 Proposed:
-- Rules used (spells.md, Hypnotism): the 6 nearest people of other tribes change sides for about 37 seconds, then come back; not a shaman. In the original a shield does not help against it; ours
-  spares the shielded until that is corrected ([spells.md](../todo/spells.md)).
+- Rules used (spells.md, Hypnotism): the 6 nearest people of other tribes change sides for about 37 seconds, then come back; not a shaman. A shield does not
+  help against it, and is lost.
 - The advantage is one narrow way into the player's village: few can be turned at once, and Yellow's way in is known.
 - A disguised spy sets a tower on fire and draws the defenders there; the shaman comes in with a few warriors, who hold them off while she prays.
 - With Hypnotism the player turns Yellow's guards. Yellow is defeated here and a piece of her memory comes back: the people she loved. The ruins were theirs.

@@ -325,9 +325,8 @@ pub struct GroundShake {
     pub intensity: f32,
 }
 
-/// Whether `kind` damage from tribe `from` hurts `u`: never the dead; a shielded unit only by a blow, a swamp or
-/// lava (those still drown/burn: docs/todo/mana.md "Mana"), a firewarrior's bolt stopped like any other magical attack
-/// (rev/spell-effects.md "Per spell", Shield; reported, not traced); a blast and a swarm spare the caster's own
+/// Whether `kind` damage from tribe `from` hurts `u`: never the dead; a shielded unit only by a blow, a swamp, lava, a
+/// fall or an Angel of Death (rev/spell-effects.md "What Magical Shield stops"); a blast and a swarm spare the caster's own
 /// tribe (no alliances yet), lightning and lava only the caster's own shaman (lightning every Angel of Death too,
 /// rev/fire.md "Lightning, from cast to corpse" [exe]), a swarm every shaman of any tribe —
 /// a *ghost* shaman is never exempt from either (confirmed, docs/plans/ghost.md: "no lava will kill the ghost" was
@@ -338,7 +337,11 @@ pub fn hurts(u: &Unit, kind: DamageKind, from: Option<Owner>) -> bool {
         || (u.statuses.shield.is_on()
             && !matches!(
                 kind,
-                DamageKind::Melee | DamageKind::Swamp | DamageKind::Lava | DamageKind::Fall
+                DamageKind::Melee
+                    | DamageKind::Swamp
+                    | DamageKind::Lava
+                    | DamageKind::Fall
+                    | DamageKind::AngelOfDeath
             ))
     {
         return false;
@@ -362,9 +365,9 @@ pub fn hurts(u: &Unit, kind: DamageKind, from: Option<Owner>) -> bool {
     }
 }
 
-/// Whether a push of `kind` moves `u`: a spell's not a shielded unit.
+/// Whether a push of `kind` moves `u`: a spell's or a blast's not a shielded unit.
 pub fn pushes(u: &Unit, kind: PushKind) -> bool {
-    kind == PushKind::Melee || !u.statuses.shield.is_on()
+    matches!(kind, PushKind::Melee | PushKind::Bolt) || !u.statuses.shield.is_on()
 }
 
 #[cfg(test)]

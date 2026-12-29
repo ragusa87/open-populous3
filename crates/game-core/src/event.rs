@@ -282,6 +282,9 @@ pub enum PushKind {
     Blast {
         centre: (u16, u16),
     },
+    /// A firewarrior's bolt: it throws the shielded too, though it does them no harm (rev/spell-effects.md "What
+    /// Magical Shield stops").
+    Bolt,
     /// A fighter's shove or knock: the shield does not stop it, and it stays in its fight (combat.md).
     Melee,
 }

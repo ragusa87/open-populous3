@@ -10,9 +10,9 @@ and 8 still stand on guesses to compare with the answers.
 
 The statistics of the original's levels are done: [level-design.md](../specs/level-design.md).
 
-Answered by a spec session (2026-12-29), the code still to follow:
+Answered by a spec session (2026-12-29):
 - the smoking holes of a lava level (rev/worship.md "Smoking ground, and what a script can do about it", [triggers.md](../todo/triggers.md)): level 5;
-- what Magical Shield protects from (rev/spell-effects.md "What Magical Shield stops", [spells.md](../todo/spells.md)): levels 5, 6 and 8. A live
+- what Magical Shield protects from (rev/spell-effects.md "What Magical Shield stops"; in the code since): levels 5, 6 and 8. A live
   check of Hypnotism and Whirlwind is still open.
 
 ## Decided

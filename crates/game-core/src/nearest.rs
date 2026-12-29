@@ -33,7 +33,7 @@ pub fn in_block(at: (u16, u16), pos: (u16, u16), size: i32) -> bool {
     near(cell_of(at.0), cell_of(pos.0)) && near(cell_of(at.1), cell_of(pos.1))
 }
 
-/// Like `nearest_n`, but a candidate `fresh` of the spell's own effect (not already shielded, bloodlusted,
+/// Like `nearest_n`, but a candidate `fresh` of the spell's own effect (not already bloodlusted,
 /// invisible or hypnotised) sorts before one that already has it, regardless of distance: a recast reaches new
 /// targets first, and only re-touches (refreshing its timer to full) one that already has it once there is
 /// nobody fresh left within the nearest `n` (confirmed, docs/specs/spells.md "Magical Shield").

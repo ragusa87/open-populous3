@@ -1,7 +1,7 @@
 //! Hypnotism (rev/spell-effects.md "Per spell" 7), an effect (`effect::EffectKind::Hypnotism`): aimed at a point
 //! like a blast. On its one turn, the `HYPNO_NUM_PEOPLE` nearest people of other tribes in its 3 × 3 cells
-//! (`nearest::in_block`, rev/spells.md "Components" "Nearest-N selector") — not a wildman, not a shaman, not
-//! a shielded one — join the caster's tribe for `status::HYPNO_STEPS` steps (`WorldEvent::Hypnotize`,
+//! (`nearest::in_block`, rev/spells.md "Components" "Nearest-N selector") — not a wildman, not a shaman; a
+//! shield does not help (rev/spell-effects.md "What Magical Shield stops") — join the caster's tribe for `status::HYPNO_STEPS` steps (`WorldEvent::Hypnotize`,
 //! `GameMap::hypnotize`); one not already hypnotised sorts before one that is, regardless of distance
 //! (`nearest::nearest_n_fresh_first`, the shared selector, rev/reference.md 0x515E30): a cast reaches fresh
 //! captives first, recapturing an already-hypnotised one only to fill what's left (confirmed, docs/specs/spells.md
@@ -51,7 +51,6 @@ impl Hypnotism {
                 && u.kind != UnitKind::Wildman
                 && (u.kind != UnitKind::Shaman || u.statuses.ghost)
                 && u.is_alive()
-                && !u.statuses.shield.is_on()
                 && in_block(at, (u.x, u.z), size)
         };
         let fresh = |u: &Unit| !u.statuses.hypnotized.is_on();
@@ -153,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn hypnotises_the_nearest_six_of_other_tribes_not_wildmen_shamans_or_the_shielded() {
+    fn hypnotises_the_nearest_six_of_other_tribes_not_wildmen_or_shamans() {
         let mut map = bare();
         let near: Vec<UnitId> = (0..HYPNO_NUM_PEOPLE)
             .map(|k| {
@@ -181,15 +180,13 @@ mod tests {
         let shaman = map
             .spawn(TribeId::Red, UnitKind::Shaman, (AT.0.wrapping_add(5), AT.1))
             .id;
-        let shielded = map
-            .spawn(TribeId::Red, UnitKind::Brave, (AT.0.wrapping_add(5), AT.1))
-            .id;
-        map.unit_mut(shielded).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
+        map.unit_mut(near[0]).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
         map.add_effect(effect(TribeId::Blue, AT));
         map.tick();
         for &id in &near {
             let u = map.unit(id).unwrap();
             assert_eq!(u.owner, TribeId::Blue, "hypnotised");
+            assert!(!u.statuses.shield.is_on(), "the shield is lost");
             assert!(
                 u.statuses.hypnotized.is_on() && u.statuses.hypnotized_from == Some(TribeId::Red)
             );
@@ -199,7 +196,7 @@ mod tests {
             None,
             "already the caster's own: never touched"
         );
-        for &id in &[far, wildman, shaman, shielded] {
+        for &id in &[far, wildman, shaman] {
             assert_ne!(map.unit(id).unwrap().owner, TribeId::Blue, "spared: {id:?}");
         }
     }

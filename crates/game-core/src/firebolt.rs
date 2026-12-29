@@ -413,7 +413,9 @@ impl GameMap {
                 from: Some(b.owner),
                 by: Some(b.thrower),
             });
-            let vel = if steady(u.kind) && amount < u.health.current() {
+            let survives = amount < u.health.current()
+                || !crate::effect::hurts(u, DamageKind::Fire, Some(b.owner));
+            let vel = if steady(u.kind) && survives {
                 Velocity::new(0, HOP, 0)
             } else {
                 let (dx, dz) = (torus_delta(thrower.0, u.x), torus_delta(thrower.1, u.z));
@@ -427,7 +429,7 @@ impl GameMap {
             events.push(WorldEvent::Push {
                 unit: u.id,
                 vel,
-                kind: PushKind::Spell,
+                kind: PushKind::Bolt,
             });
         }
         match b.target {
@@ -586,21 +588,17 @@ mod tests {
     }
 
     #[test]
-    fn a_shielded_target_takes_no_damage_and_is_not_thrown() {
+    fn a_shielded_target_is_thrown_without_the_bolts_damage() {
         let (mut map, _, t) = duel(UnitKind::Brave, 3);
         map.unit_mut(t).unwrap().statuses.shield =
             crate::status::Timed::steps(crate::status::SHIELD_STEPS);
         let full = life(&map, t);
-        map.run(Ticks::new(60));
-        assert_eq!(
-            life(&map, t),
-            full,
-            "a magical ranged attack, stopped like a spell"
-        );
-        assert!(
-            !map.unit(t).unwrap().motion.airborne(),
-            "its knockback is stopped too"
-        );
+        let thrown = (1..60).any(|_| {
+            map.tick();
+            map.unit(t).unwrap().motion.airborne()
+        });
+        assert!(thrown);
+        assert_eq!(life(&map, t), full);
     }
 
     #[test]

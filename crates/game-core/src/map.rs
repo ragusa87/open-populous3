@@ -1821,6 +1821,7 @@ impl GameMap {
         at: (u16, u16),
         player: TribeId,
         n: u32,
+        takes: impl Fn(&Unit) -> bool,
         fresh: impl Fn(&Unit) -> bool,
         set: impl Fn(&mut Unit),
     ) {
@@ -1830,6 +1831,7 @@ impl GameMap {
                 && UnitKind::FOLLOWERS.contains(&u.kind)
                 && u.is_alive()
                 && !u.statuses.ghost
+                && takes(u)
                 && crate::nearest::in_block(at, (u.x, u.z), size)
         };
         for id in crate::nearest::nearest_n_fresh_first(&self.units, at, n as usize, pred, fresh) {
@@ -2146,7 +2148,8 @@ impl GameMap {
                     at,
                     player,
                     crate::status::SHIELD_NUM_PEOPLE,
-                    |u| !u.statuses.shield.is_on(),
+                    |u| !u.statuses.shield.is_on() && !u.statuses.hypnotized.is_on(),
+                    |_| true,
                     |u| {
                         u.statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS)
                     },
@@ -2158,6 +2161,7 @@ impl GameMap {
                     at,
                     player,
                     crate::status::BLOODLUST_NUM_PEOPLE,
+                    |_| true,
                     |u| !u.statuses.bloodlust.is_on(),
                     |u| {
                         u.statuses.bloodlust =
@@ -2171,6 +2175,7 @@ impl GameMap {
                     at,
                     player,
                     crate::status::INVIS_NUM_PEOPLE,
+                    |_| true,
                     |u| !u.statuses.invisible.is_on(),
                     |u| {
                         u.statuses.invisible =
@@ -3632,7 +3637,9 @@ impl GameMap {
                         self.terrain
                             .height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
                     match kind {
-                        crate::event::PushKind::Spell => self.units[i].fling(vel, ground),
+                        crate::event::PushKind::Spell | crate::event::PushKind::Bolt => {
+                            self.units[i].fling(vel, ground)
+                        }
                         crate::event::PushKind::Blast { centre } => {
                             let u = &mut self.units[i];
                             self.blast_pushes.push(BlastPush {
@@ -6774,8 +6781,7 @@ mod tests {
     }
 
     #[test]
-    fn recasting_magical_shield_reaches_fresh_followers_before_refreshing_an_already_shielded_one()
-    {
+    fn recasting_magical_shield_never_renews_one_nor_shields_the_hypnotised() {
         let mut m = GameMap::sandbox_walk();
         m.tribe_state[0].spells.set(
             SpellKind::MagicalShield,
@@ -6790,6 +6796,10 @@ mod tests {
         // Comfortably above 0 so it is still clearly on (not accidentally expired by its own `STEP` tick) through
         // the cast's `CAST_RELEASE`-turn animation, yet well under `SHIELD_STEPS` so a refresh is visible.
         m.unit_mut(stale).unwrap().statuses.shield = crate::status::Timed::steps(10);
+        let captive = m
+            .spawn(TribeId::Red, UnitKind::Brave, (at.0.wrapping_add(5), at.1))
+            .id;
+        m.hypnotize(captive, TribeId::Blue);
         let fresh: Vec<UnitId> = (0..crate::status::SHIELD_NUM_PEOPLE)
             .map(|k| {
                 m.spawn(
@@ -6810,27 +6820,18 @@ mod tests {
             fresh
                 .iter()
                 .all(|&id| m.unit(id).unwrap().statuses.shield.steps_left()
-                    == crate::status::SHIELD_STEPS),
+                    >= crate::status::SHIELD_STEPS - 1),
             "the 6 fresh ones, not the closer stale one"
         );
-        let left = m.unit(stale).unwrap().statuses.shield.steps_left();
-        assert!(
-            left > 0 && left < crate::status::SHIELD_STEPS,
-            "left untouched (just ticked down some): there was room for everyone fresh"
-        );
-
-        // Everyone nearby is shielded now (nobody left fresh): a recast falls back to plain distance, reaching the
-        // closest one again and resetting its timer to a new full duration, rather than refusing to touch it again.
+        // Nobody is left to shield: a second cast does nothing.
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
             on: None,
         });
         m.run_cast();
-        assert!(
-            m.unit(stale).unwrap().statuses.shield.steps_left() >= crate::status::SHIELD_STEPS - 1,
-            "the closest, refreshed"
-        );
+        assert!(m.unit(stale).unwrap().statuses.shield.steps_left() <= 10);
+        assert!(!m.unit(captive).unwrap().statuses.shield.is_on());
     }
 
     #[test]
