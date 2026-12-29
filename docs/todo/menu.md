@@ -14,8 +14,6 @@ undone.
 - [ ] Original look leftovers (ui-and-editor.md "Main menu", "The original look"): the knob's +1, +1 while dragged,
   the in-game slider set (`igmslidr`) and the game's own font over a paused game, the logo's place on the
   list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
-- [ ] Yes/No pages remember the last answer by design (`menu/nav.rs`): ask the user whether they should always open on
-  Yes.
 - [ ] Our main menu, left out of the prototype (ui-and-editor.md "Main menu"): the Continue card's picture of
   the saved game (saves hold none); the corner Quit button (Quit is in the list).
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)

@@ -1,6 +1,7 @@
 //! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. One selection, always lit:
 //! the mouse moved over an entry selects it, Up/Down move it from there, a click or Enter picks it [ours: the
-//! original keeps a mouse mode apart from the keyboard focus]. Each page remembers its selection between visits.
+//! original keeps a mouse mode apart from the keyboard focus]. Each page remembers its selection between visits, but the
+//! Yes/No ones: always on Yes, on No for deleting.
 
 use super::Start;
 use super::pages::{Action, Context, NOTICE_FOCUS, Page, SAVES_SHOWN, entries};
@@ -117,10 +118,13 @@ impl MenuNav {
         entries(self.page(), &self.ctx)
     }
 
-    /// The focused entry: the one remembered for this page, else its first focusable one.
+    /// The focused entry: the one remembered for this page, else its first focusable one (No for deleting).
     pub fn focus(&self) -> usize {
         let entries = self.entries();
-        let first = entries.iter().position(|e| e.1.focusable()).unwrap_or(0);
+        let first = match self.page() {
+            Page::ConfirmDelete(_) => 1,
+            _ => entries.iter().position(|e| e.1.focusable()).unwrap_or(0),
+        };
         match self.focus.get(&self.page()) {
             Some(&i) if entries.get(i).is_some_and(|e| e.1.focusable()) => i,
             _ => first,
@@ -288,6 +292,9 @@ impl MenuNav {
     }
 
     pub fn open(&mut self, page: Page) {
+        if page.is_confirm() {
+            self.focus.remove(&page);
+        }
         self.stack.push(page);
     }
 
@@ -555,9 +562,9 @@ mod tests {
         assert_eq!(press(&mut nav, &[Down, Activate]), None, "No goes back");
         assert_eq!(nav.page(), Page::Main);
         assert_eq!(
-            press(&mut nav, &[Activate, Up, Activate]),
+            press(&mut nav, &[Activate, Activate]),
             Some(Outcome::Quit),
-            "the page kept No focused"
+            "back on Yes, whatever the last answer"
         );
 
         let mut paused = MenuNav::at(Page::Paused);
@@ -575,6 +582,24 @@ mod tests {
             press(&mut paused, &[Back, Up, Up, Activate, Activate]),
             Some(Outcome::Leave)
         );
+    }
+
+    #[test]
+    fn deleting_always_opens_on_no() {
+        let mut nav = MenuNav::with_stack(vec![Page::Paused, Page::LoadGame]);
+        for _ in 0..2 {
+            nav.open(Page::ConfirmDelete(1));
+            assert_eq!(nav.entries()[nav.focus()].0, "No");
+            assert_eq!(
+                press(&mut nav, &[Up, Activate]),
+                Some(Outcome::Delete(1)),
+                "Yes is one key away, not remembered"
+            );
+            nav.back();
+        }
+        nav.open(Page::ConfirmDelete(1));
+        assert_eq!(nav.input(Activate), None);
+        assert_eq!(nav.page(), Page::LoadGame, "Enter alone deletes nothing");
     }
 
     #[test]
