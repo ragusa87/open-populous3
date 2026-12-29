@@ -20,6 +20,20 @@ pub fn shade(top: Color, bottom: Color) -> BackgroundGradient {
     ]))
 }
 
+/// How far a dimmed tile's fill and edge go to the dark.
+const DIMMED: f32 = 0.62;
+
+/// The fill and edge of a spell's or building's tile: the same for all, `dimmed` when it cannot be used now.
+pub fn tile_colors(dimmed: bool, hovered: bool) -> (BackgroundGradient, Color) {
+    let lit = if hovered { 0.08 } else { 0.0 };
+    let dim = |c: Color| if dimmed { c.mix(&EDGE, DIMMED) } else { c };
+    let fill = shade(
+        dim(SLATE.lighter(0.08)).lighter(lit),
+        dim(SLATE.darker(0.03)).lighter(lit),
+    );
+    (fill, dim(EDGE_LIGHT))
+}
+
 /// A raised edge: lit from the top left.
 pub fn raised() -> BorderColor {
     BorderColor {

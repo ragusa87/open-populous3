@@ -13,7 +13,7 @@
 //! charge, the shaman jumps).
 
 use super::panel::{ICON_OVER_WORLD, TabContent};
-use super::style::{self, CREAM, EDGE, EDGE_LIGHT, GOLD, SLATE_DARK, shade};
+use super::style::{self, CREAM, EDGE, GOLD, SLATE_DARK, shade};
 use crate::audio::{PlaySound, SoundCue};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
@@ -37,9 +37,9 @@ pub enum TileStyle {
     Empty,
     /// To discover: "?".
     Unknown,
-    /// A gift (uses found on the map, no recharge): amber, with a gift mark.
+    /// A gift (uses found on the map, no recharge), with a gift mark.
     Gift,
-    /// The tribe's own spell, recharging with mana or free: blue.
+    /// The tribe's own spell, recharging with mana or free.
     Learnt,
 }
 
@@ -662,15 +662,10 @@ const HOLLOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
 /// A mark's size, pixels.
 const MARK: f32 = 11.0;
 
-/// The fill of a learnt spell's tile, and of a gift's.
-const LEARNT_FILL: Color = Color::srgb(0.20, 0.36, 0.56);
-const GIFT_FILL: Color = Color::srgb(0.66, 0.42, 0.10);
-
 /// The selected tile's border, and the glow round it.
 const SELECTED: Color = Color::srgb(0.97, 0.99, 1.0);
 
-/// How far a dimmed tile's fill goes to the dark, and how opaque its icon and name stay.
-const DIMMED_FILL: f32 = 0.62;
+/// How opaque a dimmed tile's icon and name stay.
 const DIMMED_INK: f32 = 0.40;
 
 /// A dot's fill and rim.
@@ -684,24 +679,13 @@ fn dot_colors(dot: Dot) -> (Color, Color) {
 
 /// A tile's fill, and its edge while neither hovered nor selected.
 fn tile_colors(style: TileStyle, dimmed: bool, hovered: bool) -> (BackgroundGradient, Color) {
-    let filled = |c: Color, edge: Color| {
-        let c = if dimmed { c.mix(&EDGE, DIMMED_FILL) } else { c };
-        let c = if hovered { c.lighter(0.08) } else { c };
-        let edge = if dimmed {
-            edge.mix(&EDGE, DIMMED_FILL)
-        } else {
-            edge
-        };
-        (shade(c, c.mix(&EDGE, 0.45)), edge)
-    };
     match style {
         TileStyle::Empty => {
             let hollow = Color::BLACK.with_alpha(0.18);
             (shade(hollow, hollow), Color::NONE)
         }
         TileStyle::Unknown => (shade(SLATE_DARK, EDGE), EDGE),
-        TileStyle::Gift => filled(GIFT_FILL, GIFTED.mix(&GIFT_FILL, 0.4)),
-        TileStyle::Learnt => filled(LEARNT_FILL, EDGE_LIGHT),
+        TileStyle::Gift | TileStyle::Learnt => style::tile_colors(dimmed, hovered),
     }
 }
 
@@ -1114,7 +1098,7 @@ mod tests {
     }
 
     #[test]
-    fn learnt_gift_and_dimmed_tiles_differ_in_lightness_or_mark() {
+    fn a_tiles_fill_only_says_whether_it_can_be_used() {
         let grey = |style, dimmed| {
             let (fill, _) = tile_colors(style, dimmed, false);
             let Gradient::Linear(g) = &fill.0[0] else {
@@ -1124,7 +1108,10 @@ mod tests {
         };
         let learnt = grey(TileStyle::Learnt, false);
         assert!(learnt > 2.0 * grey(TileStyle::Learnt, true));
-        assert_ne!(learnt, grey(TileStyle::Gift, false));
+        assert_eq!(
+            tile_colors(TileStyle::Learnt, false, false),
+            tile_colors(TileStyle::Gift, false, false)
+        );
         assert_ne!(ink(true), ink(false));
     }
 

@@ -6,7 +6,7 @@
 //! after the other.
 
 use super::panel::TabContent;
-use super::style::{self, CREAM, EDGE, EDGE_LIGHT, GOLD, SLATE, SLATE_DARK, shade};
+use super::style::{self, CREAM, EDGE, GOLD, SLATE_DARK, shade};
 use crate::audio::{PlaySound, SoundCue};
 use crate::blueprint::Plan;
 use crate::ui_button::Interaction;
@@ -531,8 +531,10 @@ fn update_tiles(
                 (shade(hollow, hollow), Color::NONE)
             }
             (true, true) => (shade(SLATE_DARK, EDGE), EDGE),
-            (true, false) if hot => (shade(SLATE.lighter(0.16), SLATE.lighter(0.05)), CREAM),
-            (true, false) => (shade(SLATE.lighter(0.08), SLATE.darker(0.03)), EDGE_LIGHT),
+            (true, false) => {
+                let (fill, edge) = style::tile_colors(false, hot);
+                (fill, if hot { CREAM } else { edge })
+            }
         };
         bg.set_if_neq(fill);
         let picked =

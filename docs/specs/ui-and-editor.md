@@ -85,7 +85,7 @@ when the widget's size changes.
   the planet view is up or on its way a left click does nothing (`minimap::click`); a left click plays `0xDE`.
   Outside the circle the image is see-through. On top, `minimap_marks` (rev/ui.md "Minimap"), by the
   original's base-image pixel (6/5 of a window unit): buildings 2 x 2 in their tribe's colour made darker
-  [guess: the original's second tribe shade is not read], people 2 x 2 in it, wildmen 1 (tan [ours: palette
+  [guess: the original's second tribe shade is not read], never icons (those are the planet view's; the user's choice), people 2 x 2 in it, wildmen 1 (tan [ours: palette
   0xBF not resolved]), the shaman a 5-pixel disc ringed near-black, the fights' swords (our planet view's,
   `shapes::swords`) blinking 4 turns on, 4 off; nothing on cells the player has not explored under fog, nothing
   for vehicles, trees, scenery or effects. At the centre a ring of radius w/16 + 2 in the player's colour and a
@@ -184,17 +184,16 @@ a level gives a rare one (on the original's panel, `ROWS`, Bloodlust takes Ghost
 A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), amber gifted (first: used first), blue loaded, a
 hollow (a dark pit) for room left, and the badge or the gift mark; our own icon ("Our icons" below; "?" for a spell to discover) with the
 spell's short name under it; at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
-the mana given over the cost; blue, the finer layer). The fill's colour says what kind of spell it is, learnt or a gift
-(not its theme: the icon and the name say which spell), and dimming says "not now"; a gift also has a mark, so that
-the two differ without colour. A dimmed tile is still clicked and hovered, and its bar stays bright. Pure view model `tile_view(slot) -> TileView` (unit-tested):
+the mana given over the cost; blue, the finer layer). The fill only says whether the spell can be used: one
+slate for all (`style::tile_colors`, the Build tab's too), dimmed for "not now"; no colour per kind of spell, a gift has its mark. A dimmed tile is still clicked and hovered, and its bar stays bright. Pure view model `tile_view(slot) -> TileView` (unit-tested):
 
 | Availability | Tile |
 |---|---|
 | Hidden | empty faint slot (keeps the grid stable) |
 | Discoverable | dark tile with "?", cannot be selected for casting until discovered |
-| Provided { shots } | amber tile with the gift mark (a gift found on the map), an amber dot per use left, no recharge, no pause; an empty slot once used up, never back to "?" |
-| Known | blue tile, a dot per charge, hollows for the rest, the bar while a charge is on its way; without a charge: dimmed, its icon and name too |
-| Unlimited | blue tile, every dot blue, badge `free` |
+| Provided { shots } | lit tile with the gift mark (a gift found on the map), an amber dot per use left, no recharge, no pause; an empty slot once used up, never back to "?" |
+| Known | lit tile, a dot per charge, hollows for the rest, the bar while a charge is on its way; without a charge: dimmed, its icon and name too |
+| Unlimited | lit tile, every dot blue, badge `free` |
 
 Hover shows the tile's description, click selects (near-white border and a glow; hovered: cream). Right click on a known spell pauses its recharge
 (`Command::PauseSpell`, like the original's "toggle on/off"): it takes no mana, keeps its charges and can still
