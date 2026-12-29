@@ -828,8 +828,14 @@ mod tests {
         let red = her(&map, TribeId::Red).id;
         let near = (map.unit(red).unwrap().x, map.unit(red).unwrap().z + 200);
         map.spawn(TribeId::Blue, UnitKind::Warrior, near);
+        let mut fought = false;
         for _ in 0..Ticks::secs(20).get() {
             map.tick();
+            // Won: the beaten shaman is struck down.
+            if map.outcome.is_some() {
+                break;
+            }
+            fought |= !map.coordinators.melees.is_empty();
             for u in map.units.iter().filter(|u| u.is_alive()) {
                 if let Action::Attacking {
                     target: crate::unit::Target::Unit(t),
@@ -847,6 +853,7 @@ mod tests {
                 }
             }
         }
+        assert!(fought);
     }
 
     #[test]
