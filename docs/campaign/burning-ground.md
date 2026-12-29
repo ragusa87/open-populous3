@@ -14,7 +14,7 @@ Lava. Player at (38, 88), Red at (90, 34) beyond a rift. Pits at (50, 80), (30, 
 
 ## Tribes
 - Player: 15 people, 5 buildings.
-- Red: 17 people, 5 buildings. Attacks from 7 minutes, 5 people, two more each time up to 12, 3 minutes of rest.
+- Red: 17 people, 5 buildings. Attacks from 7 minutes, 5 people, two more each time up to 10, 3 minutes of rest. The first waits until the player has 35 people or 7 warriors, 11 minutes at the latest.
 - The pits: one at a time in turn, from 5 minutes, then every 4 minutes 40; told 20 seconds before. A pit whose ground is 70 or higher is filled and stays quiet.
 
 ## Messages
@@ -29,8 +29,8 @@ The texts are in `assets/levels/burning-ground/lang/`; this table is what they w
 | 5 | her first attack leaves | Red comes while we repair. Her lightning strikes slowly: shield a group, and let it walk in front of me. |
 
 ## Numbers
-- 33 wild people, 48 trees.
-- Simulated medium player: won at 15 to 24 minutes, without filling a pit.
+- 51 wild people, 48 trees.
+- Simulated medium player: won at 11 to 35 minutes, without filling a pit.
 
 ## Decisions
 - The pits are a guess of ours until the spec session's answer ([triggers.md](../todo/triggers.md)); no smoke is shown.

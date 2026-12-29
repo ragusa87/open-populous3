@@ -14,7 +14,7 @@ Jungle. The player's bowl of rock round (36, 86), open to the east; the spies' r
 
 ## Tribes
 - Player: 18 people, 6 buildings.
-- Yellow: 21 people, 7 buildings. Her spies set fires from 6 minutes, never while an attack is on its way. Attacks from 8 minutes, 6 people, two more each time up to 12, 3 minutes of rest; Hypnotism in them.
+- Yellow: 21 people, 7 buildings. Her spies set fires from 6 minutes, never while an attack is on its way. Attacks from 8 minutes, 6 people, one more each time up to 10, 3 minutes 30 of rest; Hypnotism in them.
 
 ## Messages
 The texts are in `assets/levels/borrowed-faces/lang/`; this table is what they were when the level was made.
@@ -27,8 +27,8 @@ The texts are in `assets/levels/borrowed-faces/lang/`; this table is what they w
 | 4 | her spies start | Fire in the village! Those were not our people. Look for strangers near the buildings; and when they burn, her warriors are not far. |
 
 ## Numbers
-- 29 wild people, 67 trees.
-- Simulated medium player: won at 27 and 32 minutes, not over at 52 in one game of three.
+- 53 wild people, 67 trees.
+- Simulated medium player: won at 23 to 36 minutes.
 
 ## Decisions
 - One trouble after the other: no spies during an attack.

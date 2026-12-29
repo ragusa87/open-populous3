@@ -4,8 +4,9 @@
 design pages (steps 1, 2, 5). The story, the 12 levels and the rules for attacks are agreed (step 4), in
 [campaign/README.md](../campaign/README.md). All 12 are made
 (2026-12-29, asked by the user in one go), a page each there. Next: the user plays them in order
-([level-data.md](../todo/level-data.md) "Our own levels") and says what to change. The two questions below stay open; the levels
-stand on guesses until then.
+([level-data.md](../todo/level-data.md) "Our own levels") and says what to change. Their numbers follow the statistics of the original's levels since 2026-12-29 (what was taken
+and what was not: campaign/README.md). The two questions below stay open; the levels
+they touch stand on guesses until then.
 
 The statistics of the original's levels are done: [level-design.md](../specs/level-design.md).
 

@@ -14,7 +14,7 @@ Meadow. Player at (84, 88), Green at (82, 28), the wall from coast to coast at z
 
 ## Tribes
 - Player: 20 people, 6 buildings.
-- Green: 21 people, 7 buildings, towers and four warriors in the pass. Attacks from 8 minutes, 6 people, two more each time up to 14, 3 minutes of rest; Erosion's pyramid taken brings her within 40 seconds. She bites the coast from 6 minutes, every 5, in three places in turn.
+- Green: 21 people, 7 buildings, towers and four warriors in the pass. Attacks from 8 minutes, 6 people, one more each time up to 10, 3 minutes of rest; Erosion's pyramid taken brings her within 40 seconds. She bites the coast from 6 minutes, every 5, in three places in turn.
 - Yellow: 9 people, 3 buildings; never attacks.
 
 ## Messages
@@ -30,8 +30,8 @@ The texts are in `assets/levels/the-pass-and-the-sea/lang/`; this table is what 
 | 6 | Green has nobody left; won 10 seconds later | Green is silent. She has given me something back: this land, whole and green, and the day it was broken. Somebody broke it. |
 
 ## Numbers
-- 30 wild people, 68 trees.
-- Simulated medium player: won at 18 to 30 minutes, through the pass, without the island.
+- 74 wild people, 68 trees.
+- Simulated medium player: won at 23 to 29 minutes in three games of four, not over at 40 in one, through the pass, without the island.
 
 ## Decisions
 - The story is told by Red's script, who is not on the map.

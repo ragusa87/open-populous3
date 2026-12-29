@@ -150,6 +150,11 @@ pub fn make() -> Made {
     made.crowd(RED, UnitKind::Warrior, (94, 36), 5);
     made.crowd(RED, UnitKind::Warrior, (66, 56), 3);
     made.wild_crowd((110, 26), 4);
+    made.wild_crowd((15, 81), 5);
+    made.wild_crowd((46, 79), 5);
+    made.wild_crowd((89, 23), 5);
+    made.wild_crowd((106, 19), 6);
+    made.wild_crowd((90, 45), 5);
 
     made.wood(&[(18, 80), (19, 90), (24, 98), (17, 92)], 5, 1);
     made.wood(&[(36, 90), (42, 90), (38, 97), (32, 98)], 4, 2);

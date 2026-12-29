@@ -6,10 +6,11 @@
 
 use crate::Cell;
 
-const PARTS: [(&str, &str); 13] = [
+const PARTS: [(&str, &str); 14] = [
     ("village", include_str!("scripts/village.txt")),
     ("attack", include_str!("scripts/attack.txt")),
     ("rhythm", include_str!("scripts/rhythm.txt")),
+    ("patient", include_str!("scripts/patient.txt")),
     ("launch", include_str!("scripts/launch.txt")),
     ("rivals", include_str!("scripts/rivals.txt")),
     ("fly", include_str!("scripts/fly.txt")),

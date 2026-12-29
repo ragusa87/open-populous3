@@ -147,6 +147,12 @@ pub fn make() -> Made {
     made.wild(&[(38, 66), (43, 70), (42, 76), (41, 75), (40, 65)]);
     made.wild(&[(26, 86), (28, 89), (25, 90), (30, 86), (27, 92), (32, 93)]);
     made.wild(&[(18, 76), (19, 79), (21, 77)]);
+    made.wild_crowd((28, 63), 6);
+    made.wild_crowd((36, 81), 6);
+    made.wild_crowd((40, 90), 4);
+    made.wild_crowd((87, 23), 6);
+    made.wild_crowd((105, 23), 6);
+    made.wild_crowd((110, 32), 6);
     made.pyramid_of(TOWERS, 3, DrumTower, 50);
     made.pyramid(LAND_BRIDGE, 2, SpellKind::LandBridge, 80);
     let bridge = made.effect(Effect::LandBridge, HERS, OURS);

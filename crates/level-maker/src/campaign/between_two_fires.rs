@@ -152,26 +152,38 @@ pub fn make() -> Made {
         made.building(owner, Hut { size: 1 }, cell(-5, -8), 2);
         made.building(owner, Hut { size: 1 }, cell(3, -9), 2);
         made.building(owner, WarriorTraining, cell(1, 8), 0);
-        made.building(owner, DrumTower, cell(10, 5), 0);
+        for (x, z) in [(-4, 9), (-10, -7)] {
+            made.building(owner, Hut { size: 1 }, cell(x, z), 0);
+        }
+        for (x, z) in [(10, 5), (14, -6), (14, 0), (12, 10)] {
+            made.building(owner, DrumTower, cell(x, z), 0);
+        }
         made.person(owner, UnitKind::Shaman, at);
-        made.crowd(owner, UnitKind::Brave, cell(0, 2), 13);
-        made.crowd(owner, UnitKind::Warrior, cell(8, 1), 6);
+        made.crowd(owner, UnitKind::Brave, cell(0, 2), 15);
+        made.crowd(owner, UnitKind::Warrior, cell(8, 1), 9);
     }
     made.building(RED, FirewarriorTraining, (17, 40), 3);
     made.building(GREEN, Temple, (111, 40), 1);
-    made.crowd(RED, UnitKind::Firewarrior, (32, 42), 4);
-    made.crowd(GREEN, UnitKind::Preacher, (96, 42), 4);
+    made.crowd(RED, UnitKind::Firewarrior, (32, 42), 7);
+    made.crowd(GREEN, UnitKind::Preacher, (96, 42), 7);
     made.crowd(RED, UnitKind::Warrior, (30, 56), 3);
     made.crowd(GREEN, UnitKind::Warrior, (98, 56), 3);
     made.wild_crowd((40, 24), 6);
     made.wild_crowd((88, 24), 6);
+    made.wild_crowd((42, 99), 6);
+    made.wild_crowd((30, 20), 6);
+    made.wild_crowd((98, 20), 6);
+    made.wild_crowd((24, 54), 5);
+    made.wild_crowd((104, 54), 5);
+    made.wild_crowd((43, 53), 6);
+    made.wild_crowd((85, 53), 6);
 
     made.wood(&[(40, 96), (48, 98), (50, 108), (44, 104)], 11, 1);
     made.wood(&[(80, 98), (88, 96), (84, 106), (78, 106)], 11, 2);
-    made.wood(&[(34, 22), (42, 20), (42, 34), (36, 34)], 10, 3);
-    made.wood(&[(86, 20), (94, 22), (92, 34), (86, 34)], 10, 4);
-    made.wood(&[(18, 46), (26, 48), (24, 58), (18, 58)], 9, 5);
-    made.wood(&[(102, 48), (110, 46), (108, 58), (104, 58)], 9, 6);
+    made.wood(&[(34, 18), (46, 18), (48, 36), (38, 40)], 10, 3);
+    made.wood(&[(82, 18), (94, 18), (90, 40), (80, 36)], 10, 4);
+    made.wood(&[(18, 48), (34, 48), (32, 62), (18, 60)], 9, 5);
+    made.wood(&[(94, 48), (110, 48), (110, 60), (96, 62)], 9, 6);
     made.plants(3020, 200);
     made.script(
         RED,

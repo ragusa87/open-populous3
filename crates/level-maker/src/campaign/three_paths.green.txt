@@ -7,7 +7,7 @@
     DO SET_BASE_MARKER @BASE
     DO SET_BASE_RADIUS 20
     DO SET_DEFENCE_RADIUS 12
-    SET INT_ATTR_HOUSE_PERCENTAGE 20
+    SET INT_ATTR_HOUSE_PERCENTAGE 23
     SET INT_ATTR_PREF_WARRIOR_TRAINS 1
     SET INT_ATTR_PREF_WARRIOR_PEOPLE 34
     SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
@@ -21,11 +21,12 @@
     DO SET_MARKER_ENTRY 0 @LAST -1 0 5 0 1
     DO MARKER_ENTRIES 0 -1 -1 -1
     SET $next 5040
-    SET $size 6
-    SET $grow 2
-    SET $most 14
-    SET $push 16
+    SET $size 8
+    SET $grow 1
+    SET $most 12
+    SET $push 14
     SET $rest 2160
+    SET $stay 2
     SET $close 2880
     SET $path 1
   }
@@ -80,7 +81,7 @@
     {
       IF ( INT_BLUE_PEOPLE > 55 )
       {
-        SET INT_ATTR_HOUSE_PERCENTAGE 24
+        SET INT_ATTR_HOUSE_PERCENTAGE 27
       }
       ENDIF
     }

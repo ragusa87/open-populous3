@@ -105,8 +105,8 @@ pub fn make() -> Made {
     made.person(BLUE, UnitKind::Shaman, HOME);
     made.crowd(BLUE, UnitKind::Brave, (46, 94), 9);
     made.crowd(BLUE, UnitKind::Warrior, (49, 88), 3);
-    made.wild_crowd((30, 88), 6);
-    made.wild_crowd((62, 98), 6);
+    made.wild_crowd((30, 88), 8);
+    made.wild_crowd((62, 98), 8);
     made.wild_crowd((76, 92), 7);
     made.wild_crowd((36, 73), 5);
     made.wild_crowd((86, 84), 5);
@@ -124,6 +124,8 @@ pub fn make() -> Made {
     made.crowd(YELLOW, UnitKind::Firewarrior, (66, 40), 3);
     made.wild_crowd((46, 34), 5);
     made.wild_crowd((94, 34), 5);
+    made.wild_crowd((61, 19), 3);
+    made.wild_crowd((84, 18), 3);
 
     made.wood(&[(24, 82), (32, 82), (34, 98), (28, 98)], 12, 1);
     made.wood(&[(50, 102), (62, 102), (60, 107), (48, 107)], 9, 2);

@@ -27,6 +27,8 @@
     SET $most 10
     SET $push 12
     SET $rest 2520
+    SET $patient 1
+    SET $stay 2
   }
   ELSE
   {
@@ -50,6 +52,7 @@
       IF ( $gotSWARM == 1 && $angry == 0 )
       {
         SET $angry 1
+        SET $patient 0
         SET $soon INT_GAME_TURN
         INCREMENT $soon 720
         IF ( $next > $soon )
@@ -82,6 +85,7 @@
       }
       ENDIF
     }
+#patient 32 6 7920
 #attack BLUE
   }
   ENDIF

@@ -22,6 +22,7 @@
     SET $most 9
     SET $push 10
     SET $rest 2880
+    SET $stay 2
   }
   ELSE
   {

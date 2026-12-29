@@ -14,7 +14,7 @@ Desert, one land. Player at (64, 98), Red at (26, 36), Green at (102, 36), the f
 
 ## Tribes
 - Player: 27 people, 7 buildings.
-- Red: 27 people, 6 buildings. From 5 minutes, first on Green, then on the player, in turn; 8 people, one more each time up to 16, 3 minutes of rest.
+- Red: 35 people, 11 buildings, four of them drum towers. From 5 minutes, first on Green, then on the player, in turn; 8 people, one more each time up to 12, 3 minutes of rest.
 - Green: the same, from 8 minutes, first on Red; 3 minutes 30 of rest. Taking Earthquake turns her next attack on the player.
 - Both leave a player with under 12 people alone.
 
@@ -31,8 +31,8 @@ The texts are in `assets/levels/between-two-fires/lang/`; this table is what the
 | 6 | Red has nobody left, at the side | Red is gone. Green has only us left to fight. |
 
 ## Numbers
-- 34 wild people, 60 trees. Three charges in each totem, 5 people to pray.
-- Simulated medium player: won at 21 to 33 minutes.
+- 74 wild people, 60 trees. Three charges in each totem, 5 people to pray.
+- Simulated medium player: won at 30 to 38 minutes.
 
 ## Decisions
 - Neither enemy ever prays at a totem.

@@ -153,6 +153,14 @@ pub fn make() -> Made {
     made.crowd(GREEN, UnitKind::Warrior, (79, 41), 6);
     made.crowd(GREEN, UnitKind::Preacher, (81, 44), 2);
     made.wild_crowd((102, 38), 6);
+    made.wild_crowd((101, 77), 8);
+    made.wild_crowd((75, 103), 8);
+    made.wild_crowd((13, 83), 5);
+    made.wild_crowd((14, 69), 5);
+    made.wild_crowd((66, 24), 6);
+    made.wild_crowd((99, 27), 6);
+    made.wild_crowd((83, 19), 3);
+    made.wild_crowd((55, 31), 3);
 
     made.building(YELLOW, Hut { size: 1 }, (28, 82), 1);
     made.building(YELLOW, Hut { size: 1 }, (24, 91), 2);

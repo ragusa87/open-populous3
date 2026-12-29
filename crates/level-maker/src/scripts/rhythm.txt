@@ -3,8 +3,9 @@
 //   $next   the turn from which one may leave (its story may bring it nearer, or push it away)
 //   $size   people in the next one; $grow more after each; $most at most
 //   $push   the score at which it goes home, 999 for never
+//   $stay   trained people she keeps at home besides: she goes once she has them all, not when the clock says so
 //   $rest   turns between the end of one and the next, a minute more after one that was wiped out
-// and reads $attacks, how many left. $calm 1 holds them all back.
+// and reads $attacks, how many left. $calm 1 holds them all back, $patient 1 the first (`patient`).
 EVERY 64 40
 {
   SET $fit INT_M_PERSON_WARRIOR
@@ -67,16 +68,17 @@ EVERY 64 40
   }
   ELSE
   {
-    // Two minutes late, she goes with half: a level never stays still.
+    // Five minutes late, she goes with half: a level never stays still.
     SET $need $size
+    INCREMENT $need $stay
     SET $late $next
-    INCREMENT $late 1440
+    INCREMENT $late 3600
     IF ( INT_GAME_TURN > $late )
     {
       DIVIDE $need $size 2
     }
     ENDIF
-    IF ( INT_GAME_TURN > $next && $fit >= $need && $calm == 0 )
+    IF ( INT_GAME_TURN > $next && $fit >= $need && $calm == 0 && $patient == 0 )
     {
       SET $force 0
       SET $until INT_GAME_TURN

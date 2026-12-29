@@ -22,10 +22,11 @@
     DO MARKER_ENTRIES 0 -1 -1 -1
     SET $next 5760
     SET $size 6
-    SET $grow 2
-    SET $most 14
-    SET $push 16
+    SET $grow 1
+    SET $most 10
+    SET $push 12
     SET $rest 2160
+    SET $stay 3
     SET $bite 4320
     SET $shore 1
   }

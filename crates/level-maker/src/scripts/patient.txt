@@ -1,0 +1,19 @@
+// The first attack waits for a player worth attacking: %1 people or %2 warriors, or the turn %3 at the latest. The level
+// sets $patient 1 at turn 0, and 0 again when its story brings her at once; $next stays the soonest.
+EVERY 64 8
+{
+  IF ( $patient == 1 )
+  {
+    IF ( INT_BLUE_PEOPLE >= %1 || INT_B_PERSON_WARRIOR >= %2 || INT_GAME_TURN > %3 )
+    {
+      SET $patient 0
+      IF ( INT_GAME_TURN > $next )
+      {
+        SET $next INT_GAME_TURN
+      }
+      ENDIF
+    }
+    ENDIF
+  }
+  ENDIF
+}

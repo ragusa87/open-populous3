@@ -80,6 +80,11 @@ Agreed with the user (2026-12-29). How the commands behave: ai-scripts.md "Attac
 - A warning, a message from the shaman, when the first attack of a level leaves; none for the later ones.
 - Numbers (peace, sizes, pauses) come from the statistics of the original's levels ([level-design.md](../specs/level-design.md)), then from the
   user's play. The numbers given for a level below are first guesses until then.
+- What was taken from those statistics (2026-12-29): about 25 wild people a tribe from level 2 on; the first attack of levels 2 to 5 waits for
+  a player worth attacking (his people or warriors), the clock being only the soonest and the latest; later enemies set off once they have
+  the fighters to send and a few more to keep at home; 12 people at most in an attack; towns of about 10 buildings in levels 10 to 12.
+- What was not: the player keeps a village at the start (the original's has almost nothing), and the late enemies have less than half the huts they
+  would have there. With as many huts each grows to 70 people and the simulated player does not finish.
 
 ## Levels
 Stages: idea, designed (the user agreed to its page), made, tested (the user played it), done.
@@ -145,7 +150,7 @@ Proposed:
 Decided: the player has more wood and more room to build than Red, since she has Blast and they do not.
 
 Proposed:
-- The player's side: a wide, flat valley, several groves, most of the wild people. Room for about three times Red's huts.
+- The player's side: a wide, flat valley, several groves, half of the wild people. Room for about three times Red's huts.
 - Red's side: a narrow shelf on a cliff over the sea, few trees, room for a handful of huts. Trees grow back (trees.md), so the
   lack of flat ground is what really limits her, and her script's `HOUSE_PERCENTAGE` keeps her village small.
 - The danger is the edge: Blast throws people into the sea on her shelf and on the coast path, much less in the valley. The player learns to

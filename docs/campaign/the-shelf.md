@@ -14,7 +14,7 @@ Highland. A wide valley round (58, 92) for the player, with groves, wild people 
 
 ## Tribes
 - Player: 7 people, one hut. Knows Convert.
-- Red: 10 people, two buildings. Attacks from 6 minutes, 3 people, one more each time up to 6, 4 minutes of rest; 3 minutes once the player has over 35 people. She throws one Blast into the fields in the first attack. If the player takes the Blast pyramid first, she comes 40 seconds later.
+- Red: 10 people, two buildings. Attacks from 6 minutes at the soonest, 3 people, one more each time up to 6, 4 minutes of rest; 3 minutes once the player has over 35 people. The first waits until the player has 30 people or 3 warriors, 10 minutes at the latest. She throws one Blast into the fields in the first attack. If the player takes the Blast pyramid first, she comes 40 seconds later.
 
 ## Messages
 The texts are in `assets/levels/the-shelf/lang/`; this table is what they were when the level was made.
@@ -29,7 +29,7 @@ The texts are in `assets/levels/the-shelf/lang/`; this table is what they were w
 
 ## Numbers
 - Room for more than twice as many huts in the valley as on the shelf (its test).
-- Simulated medium player: won at 13 to 18 minutes.
+- Simulated medium player: won at 8 to 15 minutes.
 
 ## Decisions
 - The player's advantage is room and wood; Red's housing is held low by her script (`HOUSE_PERCENTAGE`).

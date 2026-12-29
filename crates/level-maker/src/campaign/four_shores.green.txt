@@ -22,6 +22,8 @@
     SET $most 8
     SET $push 10
     SET $rest 2520
+    SET $patient 1
+    SET $stay 1
   }
   ELSE
   {
@@ -58,6 +60,7 @@
         {
           SET $prayer 1
 #note 4
+          SET $patient 0
           SET $size 10
           SET $most 12
           SET $push 999
@@ -98,6 +101,7 @@
       }
       ENDIF
     }
+#patient 30 4 7920
 #attack BLUE
   }
   ENDIF

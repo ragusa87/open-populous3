@@ -14,7 +14,7 @@ Jungle. The player's island round (28, 72); Green's outpost with the pyramid at 
 
 ## Tribes
 - Player: 10 people, 3 buildings. Knows Convert and Blast.
-- Green: 13 people, 3 buildings, three warriors on guard at the outpost. Her bridge at 5 minutes 30, first attack at 7, 3 people, two more each time up to 8, 3 minutes 30 of rest. Three of the player's people at the totem bring her last attack at once, 10 to 12, to the death.
+- Green: 13 people, 3 buildings, three warriors on guard at the outpost. Her bridge at 5 minutes 30, first attack at 7, 3 people, two more each time up to 8, 3 minutes 30 of rest. The first waits until the player has 30 people or 4 warriors, 11 minutes at the latest. Three of the player's people at the totem bring her last attack at once, 10 to 12, to the death.
 
 ## Messages
 The texts are in `assets/levels/four-shores/lang/`; this table is what they were when the level was made.
@@ -27,8 +27,8 @@ The texts are in `assets/levels/four-shores/lang/`; this table is what they were
 | 4 | three people at the totem, at the side | Green has understood what we are doing. Everything she has is coming. Hold until the prayer ends. |
 
 ## Numbers
-- 14 wild people, 50 trees.
-- Simulated medium player: won at 11 to 13 minutes, a little fast.
+- 48 wild people, 50 trees.
+- Simulated medium player: won at 11 minutes, a little fast.
 
 ## Decisions
 - The angel is seen at work for 30 seconds before the level ends.

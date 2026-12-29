@@ -14,7 +14,7 @@ Desert. Two walls of rock across the island with a gap at (61, 60), Swarm's pyra
 
 ## Tribes
 - Player: 13 people, 4 buildings. Knows up to Land Bridge.
-- Yellow: 19 people, 6 buildings; three preachers sit in the gap, firewarriors only in her towers. Attacks from 7 minutes, 4 people, two more each time up to 10, mostly preachers, 3 minutes 30 of rest. Losing Swarm's pyramid brings the next attack within a minute, two people larger.
+- Yellow: 19 people, 6 buildings; three preachers sit in the gap, firewarriors only in her towers. Attacks from 7 minutes, 4 people, two more each time up to 10, mostly preachers, 3 minutes 30 of rest. The first waits until the player has 32 people or 6 warriors, 11 minutes at the latest. Losing Swarm's pyramid brings the next attack within a minute, two people larger.
 
 ## Messages
 The texts are in `assets/levels/the-listeners/lang/`; this table is what they were when the level was made.
@@ -27,8 +27,8 @@ The texts are in `assets/levels/the-listeners/lang/`; this table is what they we
 | 4 | her first attack leaves | Her preachers are on their way. Send our own to meet them, or Blast them from afar: do not let the warriors listen. |
 
 ## Numbers
-- 39 wild people, most of them on the player's side: the advantage.
-- Simulated medium player: won at 13 to 27 minutes.
+- 49 wild people, most of them on the player's side: the advantage.
+- Simulated medium player: won at 17 to 26 minutes.
 
 ## Decisions
 - The safe pyramid gives the preachers, who are then the way to the guarded one.

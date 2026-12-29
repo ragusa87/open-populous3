@@ -125,6 +125,8 @@ pub fn make() -> Made {
     made.place("TOWER1", (74, 55));
     made.place("TOWER2", (74, 62));
     made.place("HOME_TOWER", (92, 54));
+    made.place("TOWER3", (88, 61));
+    made.place("TOWER4", (92, 49));
     made.place("REDS", REDS);
     made.place("GREENS", GREENS);
     made.place("YELLOWS", YELLOWS);
@@ -140,8 +142,19 @@ pub fn make() -> Made {
     made.crowd(BLUE, UnitKind::Warrior, (38, 63), 5);
     made.wild_crowd((25, 76), 7);
     made.wild_crowd((40, 80), 7);
-    made.wild_crowd((28, 48), 6);
+    made.wild_crowd((28, 48), 9);
     made.wild_crowd((44, 74), 6);
+    made.wild_crowd((37, 87), 9);
+    made.wild_crowd((80, 30), 5);
+    made.wild_crowd((43, 30), 5);
+    made.wild_crowd((70, 42), 4);
+    made.wild_crowd((86, 78), 6);
+    made.wild_crowd((95, 79), 6);
+    made.wild_crowd((87, 47), 6);
+    made.wild_crowd((110, 53), 6);
+    made.wild_crowd((49, 94), 7);
+    made.wild_crowd((82, 88), 6);
+    made.wild_crowd((76, 111), 6);
 
     made.building(RED, Hut { size: 1 }, (53, 23), 3);
     made.building(RED, Hut { size: 1 }, (57, 16), 2);
@@ -149,10 +162,14 @@ pub fn make() -> Made {
     made.building(RED, WarriorTraining, (63, 33), 0);
     made.building(RED, FirewarriorTraining, (72, 25), 1);
     made.building(RED, DrumTower, (55, 32), 0);
+    made.building(RED, Hut { size: 1 }, (62, 15), 0);
+    made.building(RED, DrumTower, (74, 30), 0);
+    made.building(RED, DrumTower, (74, 35), 0);
+    made.building(RED, DrumTower, (50, 34), 0);
     made.person(RED, UnitKind::Shaman, REDS);
-    made.crowd(RED, UnitKind::Brave, (62, 26), 13);
-    made.crowd(RED, UnitKind::Warrior, (59, 30), 6);
-    made.crowd(RED, UnitKind::Firewarrior, (67, 30), 3);
+    made.crowd(RED, UnitKind::Brave, (62, 26), 15);
+    made.crowd(RED, UnitKind::Warrior, (59, 30), 7);
+    made.crowd(RED, UnitKind::Firewarrior, (67, 30), 5);
 
     made.building(GREEN, Hut { size: 1 }, (110, 60), 1);
     made.building(GREEN, Hut { size: 1 }, (106, 70), 2);
@@ -162,31 +179,38 @@ pub fn make() -> Made {
     made.building(GREEN, DrumTower, (74, 55), 3);
     made.building(GREEN, DrumTower, (74, 62), 3);
     made.building(GREEN, DrumTower, (92, 54), 0);
+    made.building(GREEN, Hut { size: 1 }, (112, 65), 0);
+    made.building(GREEN, DrumTower, (88, 61), 0);
+    made.building(GREEN, DrumTower, (92, 49), 0);
     made.person(GREEN, UnitKind::Shaman, GREENS);
-    made.crowd(GREEN, UnitKind::Brave, (102, 64), 13);
-    made.crowd(GREEN, UnitKind::Warrior, (97, 58), 6);
-    made.crowd(GREEN, UnitKind::Preacher, (96, 66), 3);
+    made.crowd(GREEN, UnitKind::Brave, (102, 64), 15);
+    made.crowd(GREEN, UnitKind::Warrior, (97, 58), 9);
+    made.crowd(GREEN, UnitKind::Preacher, (96, 66), 4);
     // At the ruins, each time what one kind of unit answers best: warriors for preachers, preachers for firewarriors,
     // towers for spies.
     made.crowd(RED, UnitKind::Warrior, (46, 48), 4);
     made.crowd(GREEN, UnitKind::Preacher, (52, 79), 3);
     made.crowd(GREEN, UnitKind::Firewarrior, (72, 58), 2);
+    made.crowd(GREEN, UnitKind::Firewarrior, (90, 58), 1);
+    made.crowd(GREEN, UnitKind::Firewarrior, (94, 51), 1);
 
     made.building(YELLOW, Hut { size: 1 }, (58, 102), 3);
     made.building(YELLOW, Hut { size: 1 }, (74, 103), 1);
     made.building(YELLOW, Temple, (66, 93), 0);
     made.building(YELLOW, DrumTower, (74, 94), 0);
+    made.building(YELLOW, Hut { size: 1 }, (52, 101), 0);
+    made.building(YELLOW, Hut { size: 1 }, (66, 112), 0);
     made.person(YELLOW, UnitKind::Shaman, YELLOWS);
-    made.crowd(YELLOW, UnitKind::Brave, (66, 105), 10);
+    made.crowd(YELLOW, UnitKind::Brave, (66, 105), 13);
     made.crowd(YELLOW, UnitKind::Preacher, (66, 98), 4);
-    made.crowd(YELLOW, UnitKind::Warrior, (71, 98), 3);
+    made.crowd(YELLOW, UnitKind::Warrior, (71, 98), 5);
 
     made.wood(&[(20, 54), (26, 52), (24, 62), (19, 62)], 5, 1);
     made.wood(&[(32, 82), (44, 84), (46, 92), (36, 88)], 11, 2);
     made.wood(&[(36, 46), (42, 46), (42, 54), (34, 54)], 7, 3);
-    made.wood(&[(74, 14), (80, 22), (80, 34), (76, 32)], 9, 4);
-    made.wood(&[(84, 60), (90, 58), (90, 70), (84, 68)], 7, 5);
-    made.wood(&[(104, 74), (112, 72), (106, 80), (98, 82)], 3, 6);
+    made.wood(&[(72, 12), (84, 20), (84, 38), (74, 40)], 9, 4);
+    made.wood(&[(78, 60), (92, 58), (90, 74), (80, 72)], 7, 5);
+    made.wood(&[(98, 72), (116, 72), (110, 84), (92, 86)], 3, 6);
     made.wood(&[(50, 92), (56, 96), (56, 106), (50, 104)], 9, 7);
     made.plants(3021, 260);
     made.script(

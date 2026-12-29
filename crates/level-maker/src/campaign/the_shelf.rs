@@ -106,6 +106,9 @@ pub fn make() -> Made {
     made.wild(&[(70, 86), (72, 88), (71, 92), (74, 94), (69, 90)]);
     made.wild(&[(50, 72), (53, 74), (56, 73), (51, 76), (60, 75), (62, 72)]);
     made.wild(&[(84, 80), (86, 83), (83, 85), (88, 86)]);
+    made.wild_crowd((44, 35), 8);
+    made.wild_crowd((62, 43), 6);
+    made.wild_crowd((53, 25), 8);
     made.pyramid_of(TRAINING, 1, WarriorTraining, 50);
     made.pyramid(BLAST, 2, SpellKind::Blast, 80);
 

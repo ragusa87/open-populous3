@@ -338,9 +338,9 @@ assets/levels/<name>/
   code, and compiled by `Made::script` (`pop3_ai_script::source::compile`), which also writes its `cpatr` file; a mistake is told with
   its line.
 - In a script, `@NAME` is a place's marker and `@NAME.xz` its point (`Made::place(name, cell)`), and a line `#part A B` puts in a shared
-  part of `src/scripts/`, `%1` and `%2` its words (`scripts.rs`): `#village`, `#attack TEAM`, `#rivals A B`, `#fly TEAM PLACE` (balloons),
+  part of `src/scripts/`, `%1` and `%2` its words (`scripts.rs`): `#village`, `#attack TEAM`, `#patient people warriors turn` (the first attack waits for a player that strong), `#rivals A B`, `#fly TEAM PLACE` (balloons),
   `#found PLACE n` (message `n` once that pyramid is used), `#spell`, `#message n`, `#note n`. The attacks are a small state machine set by
-  `$next`, `$size`, `$grow`, `$most`, `$push` and `$rest`, commented in its files.
+  `$next`, `$size`, `$grow`, `$most`, `$push`, `$rest`, `$stay` and `$patient`, commented in its files.
 - A tribe with nobody on the map is not in the game, but its script runs: with no enemy, or two silent ones, Red's tells the story.
 - Pyramids, totems and events in one call each (`things.rs`): `pyramid`, `pyramid_of`, `totem`, `one_shot`, `event` (fired by `TRIGGER_THING
   @NAME`), `when_gone` (once a tribe is out). `crowd` and `wild_crowd` put people round a place, clear of what stands there.

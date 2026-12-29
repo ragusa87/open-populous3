@@ -27,8 +27,8 @@ The texts are in `assets/levels/high-islands/lang/`; this table is what they wer
 | 4 | her first balloons leave; shows the field | Balloons over the field! They always come down here. Meet them as they land, while they are few. |
 
 ## Numbers
-- 26 wild people, 44 trees, most on the player's side.
-- Simulated medium player: won at 24 to 36 minutes, by balloon.
+- 52 wild people, 44 trees, most on the player's side.
+- Simulated medium player: won at 15 to 33 minutes, by balloon.
 
 ## Decisions
 - Boats are another way, on purpose, for whoever learnt them in 7.

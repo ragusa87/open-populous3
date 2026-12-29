@@ -14,9 +14,9 @@ Lava. A table of rock in the middle with Volcano's pyramid (64, 63), a ramp to e
 
 ## Tribes
 - Player: 32 people, 9 buildings. Every spell but Volcano, every building.
-- Red: 23 people, 6 buildings. From 7 minutes, on the player and Green in turn, 8 people, one more each time up to 18, 4 minutes of rest. At 14 minutes she raises a volcano north-west of the player's village, told 30 seconds before.
-- Green: 21 people, 6 buildings. From 8 minutes, on Red then the player, as Red. Volcano's pyramid taken: a swamp on the way to her.
-- Yellow: 22 people, 6 buildings. From 14 minutes, up to 16 people, 5 minutes of rest.
+- Red: 31 people, 10 buildings. From 7 minutes, on the player and Green in turn, 8 people, one more each time up to 12, 4 minutes of rest. At 14 minutes she raises a volcano north-west of the player's village, told 30 seconds before.
+- Green: 26 people, 10 buildings. From 8 minutes, on Red then the player, as Red. Volcano's pyramid taken: a swamp on the way to her.
+- Yellow: 30 people, 10 buildings. From 14 minutes, up to 12 people, 5 minutes of rest.
 - Totems once a tribe is gone, one prayer of 6 people each: Red's an Angel of Death on Yellow, Green's a Volcano on Yellow, Yellow's a Ghost Army.
 
 ## Messages
@@ -32,8 +32,8 @@ The texts are in `assets/levels/the-middle-of-the-world/lang/`; this table is wh
 | 6 | Yellow has nobody left | Yellow is defeated, and a totem stands in her circle. The dead she loved will rise there for whoever prays. I know what I did, that day. I will not do it again. |
 
 ## Numbers
-- 28 wild people, 68 trees.
-- Simulated medium player: won at 33 to 51 minutes.
+- 84 wild people, 68 trees.
+- Simulated medium player: won at 31 to 39 minutes.
 
 ## Decisions
 - The end of the story is only told by message 6, and not at all when Yellow is the last to fall: a closing text is in the backlog ([level-data.md](../todo/level-data.md)).

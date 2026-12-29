@@ -16,9 +16,11 @@
     SET $next 5040
     SET $size 5
     SET $grow 2
-    SET $most 12
-    SET $push 14
+    SET $most 10
+    SET $push 12
     SET $rest 2160
+    SET $patient 1
+    SET $stay 2
     SET $shake 3600
     SET $pit 1
   }
@@ -102,6 +104,7 @@
       }
       ENDIF
     }
+#patient 35 7 7920
 #attack BLUE
   }
   ENDIF

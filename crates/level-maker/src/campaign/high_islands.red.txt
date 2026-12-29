@@ -30,6 +30,7 @@
     SET $most 8
     SET $push 12
     SET $rest 2160
+    SET $stay 2
   }
   ELSE
   {

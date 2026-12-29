@@ -7,7 +7,7 @@
     DO SET_BASE_MARKER @BASE
     DO SET_BASE_RADIUS 14
     DO SET_DEFENCE_RADIUS 10
-    SET INT_ATTR_HOUSE_PERCENTAGE 11
+    SET INT_ATTR_HOUSE_PERCENTAGE 15
     SET INT_ATTR_PREF_WARRIOR_TRAINS 1
     SET INT_ATTR_PREF_WARRIOR_PEOPLE 35
     DO SET_SPELL_ENTRY 0 INT_BLAST INT_M_SPELL_BLAST_COST 128 2 1
@@ -19,6 +19,8 @@
     SET $most 6
     SET $push 6
     SET $rest 2880
+    SET $patient 1
+    SET $stay 1
   }
   ELSE
   {
@@ -36,6 +38,7 @@
       {
         SET $found 1
 #message 3
+        SET $patient 0
         SET $soon INT_GAME_TURN
         INCREMENT $soon 480
         IF ( $attacks == 0 && $next > $soon )
@@ -73,11 +76,12 @@
       IF ( INT_BLUE_PEOPLE > 35 )
       {
         SET INT_ATTR_PREF_WARRIOR_PEOPLE 45
-        SET INT_ATTR_HOUSE_PERCENTAGE 14
+        SET INT_ATTR_HOUSE_PERCENTAGE 18
         SET $rest 2160
       }
       ENDIF
     }
+#patient 30 3 7200
 #attack BLUE
   }
   ENDIF

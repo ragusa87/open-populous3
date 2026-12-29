@@ -14,9 +14,9 @@ Highland. Player at (32, 66), Red at (62, 24), Green at (102, 62), Yellow at (66
 
 ## Tribes
 - Player: 20 people, 5 buildings, no spell.
-- Red: 27 people, four warriors of them standing at Blast, 6 buildings. From 6 minutes, on the player and Green in turn, 6 people, one more each time up to 14. Blast back at 5 minutes, Lightning at 11, Firestorm at 20.
-- Green: 28 people, 8 buildings: three preachers standing at Swarm, two drum towers over the hollow of Lightning with a firewarrior in each. The same against Red, then the player; Blast at 6 minutes, Swarm at 10, Earthquake at 18. Lightning's pyramid taken turns her on the player.
-- Yellow: 18 people, 4 buildings, allied both ways in the header. From 10 minutes, 5 to 9 people against Green and Red in turn.
+- Red: 32 people, four warriors of them standing at Blast, 10 buildings. From 6 minutes, on the player and Green in turn, 6 people, one more each time up to 12. Blast back at 5 minutes, Lightning at 11, Firestorm at 20.
+- Green: 36 people, 11 buildings: three preachers standing at Swarm, two drum towers over the hollow of Lightning with a firewarrior in each. The same against Red, then the player; Blast at 6 minutes, Swarm at 10, Earthquake at 18. Lightning's pyramid taken turns her on the player.
+- Yellow: 23 people, 6 buildings, allied both ways in the header. From 10 minutes, 5 to 9 people against Green and Red in turn.
 
 ## Messages
 The texts are in `assets/levels/empty-hands/lang/`; this table is what they were when the level was made.
@@ -30,8 +30,8 @@ The texts are in `assets/levels/empty-hands/lang/`; this table is what they were
 | 5 | Red has Blast again, at the side | Red has found Blast again by herself. Their spells are coming back, one after the other: waiting will not help us. |
 
 ## Numbers
-- 26 wild people, 51 trees.
-- Simulated medium player: won at 22 to 35 minutes in six games of six, with four of the five.
+- 95 wild people, 51 trees.
+- Simulated medium player: won at 21 to 38 minutes, with four of the five.
 
 ## Decisions
 - Each guard is what one kind of unit answers best: preachers against the warriors, firewarriors against the preachers, spies against the towers. Nobody replaces them once they fall.

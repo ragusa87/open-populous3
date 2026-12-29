@@ -14,7 +14,7 @@ Jungle. Player at (60, 94), Green at (66, 26), the paths at (32, 58), (62, 52) a
 
 ## Tribes
 - Player: 25 people, 7 buildings.
-- Green: 34 people, 8 buildings, five warriors and a preacher at the end of the east path. A swamp from 4 minutes, every 4, west and middle in turn. Attacks from 7 minutes, 6 people, two more each time up to 14, 3 minutes of rest.
+- Green: 34 people, 8 buildings, five warriors and a preacher at the end of the east path. A swamp from 4 minutes, every 4, west and middle in turn. Attacks from 7 minutes, 8 people, one more each time up to 12, 3 minutes of rest.
 
 ## Messages
 The texts are in `assets/levels/three-paths/lang/`; this table is what they were when the level was made.
@@ -27,8 +27,8 @@ The texts are in `assets/levels/three-paths/lang/`; this table is what they were
 | 4 | her first swamp; shows it | The path is gone: whoever steps in there dies. She closes another one every few minutes. Look before sending anybody. |
 
 ## Numbers
-- 32 wild people, 60 trees.
-- Simulated medium player: won at 17 to 30 minutes in four games of six, not over at 40 in two.
+- 49 wild people, 60 trees.
+- Simulated medium player: won at 20 to 39 minutes.
 
 ## Decisions
 - The marsh is shallow sea: a Land Bridge crosses it too, another way to win.

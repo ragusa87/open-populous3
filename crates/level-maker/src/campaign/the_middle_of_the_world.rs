@@ -164,6 +164,16 @@ pub fn make() -> Made {
     made.wild_crowd((92, 82), 8);
     made.wild_crowd((50, 86), 6);
     made.wild_crowd((78, 86), 6);
+    made.wild_crowd((75, 111), 8);
+    made.wild_crowd((31, 42), 6);
+    made.wild_crowd((18, 78), 6);
+    made.wild_crowd((40, 73), 6);
+    made.wild_crowd((50, 22), 5);
+    made.wild_crowd((82, 24), 4);
+    made.wild_crowd((49, 38), 3);
+    made.wild_crowd((106, 48), 6);
+    made.wild_crowd((88, 50), 6);
+    made.wild_crowd((117, 52), 6);
 
     made.building(RED, Hut { size: 1 }, (13, 62), 3);
     made.building(RED, Hut { size: 1 }, (17, 70), 2);
@@ -171,10 +181,14 @@ pub fn make() -> Made {
     made.building(RED, WarriorTraining, (31, 61), 3);
     made.building(RED, FirewarriorTraining, (26, 70), 2);
     made.building(RED, DrumTower, (32, 69), 0);
+    made.building(RED, Hut { size: 1 }, (22, 75), 0);
+    made.building(RED, DrumTower, (36, 62), 0);
+    made.building(RED, DrumTower, (36, 56), 0);
+    made.building(RED, DrumTower, (28, 75), 0);
     made.person(RED, UnitKind::Shaman, REDS);
-    made.crowd(RED, UnitKind::Brave, (22, 60), 13);
-    made.crowd(RED, UnitKind::Warrior, (28, 65), 6);
-    made.crowd(RED, UnitKind::Firewarrior, (30, 56), 3);
+    made.crowd(RED, UnitKind::Brave, (22, 60), 15);
+    made.crowd(RED, UnitKind::Warrior, (28, 65), 9);
+    made.crowd(RED, UnitKind::Firewarrior, (30, 56), 6);
 
     made.building(YELLOW, Hut { size: 1 }, (56, 21), 3);
     made.building(YELLOW, Hut { size: 1 }, (59, 14), 2);
@@ -182,10 +196,14 @@ pub fn make() -> Made {
     made.building(YELLOW, Temple, (73, 22), 1);
     made.building(YELLOW, WarriorTraining, (59, 30), 0);
     made.building(YELLOW, DrumTower, (69, 32), 0);
+    made.building(YELLOW, Hut { size: 1 }, (54, 26), 0);
+    made.building(YELLOW, DrumTower, (64, 37), 0);
+    made.building(YELLOW, DrumTower, (54, 32), 0);
+    made.building(YELLOW, DrumTower, (74, 33), 0);
     made.person(YELLOW, UnitKind::Shaman, YELLOWS);
-    made.crowd(YELLOW, UnitKind::Brave, (64, 20), 13);
-    made.crowd(YELLOW, UnitKind::Preacher, (65, 29), 4);
-    made.crowd(YELLOW, UnitKind::Warrior, (63, 33), 4);
+    made.crowd(YELLOW, UnitKind::Brave, (64, 20), 15);
+    made.crowd(YELLOW, UnitKind::Preacher, (65, 29), 7);
+    made.crowd(YELLOW, UnitKind::Warrior, (63, 33), 7);
 
     made.building(GREEN, Hut { size: 1 }, (114, 62), 1);
     made.building(GREEN, Hut { size: 1 }, (110, 70), 2);
@@ -193,18 +211,22 @@ pub fn make() -> Made {
     made.building(GREEN, WarriorTraining, (97, 61), 1);
     made.building(GREEN, Temple, (101, 70), 2);
     made.building(GREEN, DrumTower, (96, 69), 0);
+    made.building(GREEN, Hut { size: 1 }, (106, 75), 0);
+    made.building(GREEN, DrumTower, (92, 62), 0);
+    made.building(GREEN, DrumTower, (92, 56), 0);
+    made.building(GREEN, DrumTower, (91, 68), 0);
     made.person(GREEN, UnitKind::Shaman, GREENS);
-    made.crowd(GREEN, UnitKind::Brave, (106, 60), 13);
-    made.crowd(GREEN, UnitKind::Warrior, (100, 65), 7);
+    made.crowd(GREEN, UnitKind::Brave, (106, 60), 15);
+    made.crowd(GREEN, UnitKind::Warrior, (100, 65), 10);
 
-    made.wood(&[(46, 100), (52, 98), (52, 112), (48, 110)], 7, 1);
-    made.wood(&[(76, 106), (82, 104), (78, 114), (73, 114)], 7, 2);
+    made.wood(&[(44, 98), (54, 96), (54, 114), (46, 114)], 7, 1);
+    made.wood(&[(76, 104), (86, 102), (82, 116), (72, 118)], 7, 2);
     made.wood(&[(30, 76), (40, 84), (38, 90), (28, 82)], 10, 3);
     made.wood(&[(92, 74), (104, 78), (98, 86), (88, 84)], 10, 4);
-    made.wood(&[(18, 44), (30, 42), (30, 50), (18, 50)], 9, 5);
-    made.wood(&[(98, 42), (110, 46), (108, 51), (98, 50)], 9, 6);
-    made.wood(&[(46, 26), (52, 18), (53, 34), (48, 36)], 8, 7);
-    made.wood(&[(78, 18), (82, 28), (80, 38), (76, 34)], 8, 8);
+    made.wood(&[(14, 42), (36, 40), (36, 52), (14, 52)], 9, 5);
+    made.wood(&[(92, 40), (114, 42), (114, 54), (92, 52)], 9, 6);
+    made.wood(&[(44, 20), (54, 14), (56, 40), (44, 40)], 8, 7);
+    made.wood(&[(74, 12), (88, 26), (84, 42), (72, 40)], 8, 8);
     made.plants(3022, 160);
     let houses = |train| [Hut { size: 1 }, WarriorTraining, DrumTower, train];
     made.script(
