@@ -41,7 +41,7 @@ built against incomplete systems means rework. Tribes and level triggers are its
 ## Priority 3 — remaining fidelity and content
 Level and world correctness that is mostly stable already rather than blocking anything above.
 
-- [Terrain](docs/todo/terrain.md): curvature in the vertex shader, shading and cliff leftovers, lava and fade
+- [Terrain](docs/todo/terrain.md): shading and cliff leftovers, lava and fade
   stand-ins, the sky, the sea checked against an install.
 - [Winning and losing](docs/todo/outcome.md): the local player hardcoded to Blue; alliances in spotting are `[spec]`.
 - [Things and level data](docs/todo/level-data.md): level flags, no-access squares, fog of war details, object face
@@ -60,8 +60,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 ## Priority 5 — performance
 Nothing else waits on it and it pays off only once there is more to render and simulate at once.
 
-- [Performance](docs/todo/performance.md): unit sprite instancing, per-frame image prep, terrain rebuilt on camera
-  moves, marker slots, a release-build measurement.
+- [Performance](docs/todo/performance.md): unit sprite instancing, per-frame image prep, marker slots, a release-build measurement.
 
 ## Priority 6 — `--no-original` asset completeness (copyright safety)
 AGENTS.md's bar is that everything shippable works with `--no-original`; [assets.md](docs/specs/assets.md) has

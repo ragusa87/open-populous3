@@ -1635,6 +1635,32 @@ mod tests {
     }
 
     #[test]
+    fn two_sites_never_send_for_the_same_piece() {
+        let mut map = sandbox();
+        map.wood.clear();
+        map.trees.clear();
+        let units = braves(&map, 4);
+        let hut = BuildingKind::Hut { size: 1 };
+        place(&mut map, hut, corner(24, 0), &units[..2]);
+        place(&mut map, hut, corner(24, 8), &units[2..]);
+        for z in 2..8 {
+            let at = corner(21, z);
+            map.wood.push(WoodPiece::new(at.0, at.1));
+        }
+        let mut went = 0;
+        for _ in 0..600 {
+            map.tick();
+            let mut fetched: Vec<_> = map.units.iter().filter_map(|u| u.fetching()).collect();
+            let all = fetched.len();
+            fetched.sort();
+            fetched.dedup();
+            assert_eq!(fetched.len(), all, "one brave a piece");
+            went = went.max(all);
+        }
+        assert!(went >= 2 && map.wood.is_empty(), "{went} at once at most");
+    }
+
+    #[test]
     fn walkers_go_around_a_building_never_through_a_plan_is_walked_on() {
         let mut map = sandbox();
         let units = braves(&map, 1);

@@ -4396,10 +4396,7 @@ impl GameMap {
                 !self.behind_walls(p)
                     && self.on_foot_to(u, p)
                     && !self.undiscovered(owner, p)
-                    && self
-                        .units
-                        .iter()
-                        .all(|o| o.id == id || o.fetching() != Some(p))
+                    && self.piece_to_spare(p, id)
             })
             .min_by_key(|&p| torus_dist2(me, p));
         let tree = self
@@ -4434,15 +4431,22 @@ impl GameMap {
             .iter()
             .map(|w| (w.x, w.z))
             .filter(|&p| torus_dist2(at, p) <= PICK_RADIUS * PICK_RADIUS && !self.behind_walls(p))
-            .filter(|&p| {
-                self.units
-                    .iter()
-                    .all(|o| o.id == id || o.fetching() != Some(p))
-            })
+            .filter(|&p| self.piece_to_spare(p, id))
             .min_by_key(|&p| torus_dist2(at, p));
         if let Some(p) = piece {
             self.units[i].go_pick(p);
         }
+    }
+
+    /// Whether more pieces of wood lie exactly at `at` (a whirlwind drops a building's all on one spot) than units other
+    /// than `except`, of any tribe or site, are on their way to.
+    fn piece_to_spare(&self, at: (u16, u16), except: UnitId) -> bool {
+        let fetched = self
+            .units
+            .iter()
+            .filter(|o| o.id != except && o.fetching() == Some(at))
+            .count();
+        self.wood.iter().filter(|w| (w.x, w.z) == at).count() > fetched
     }
 
     /// The piece of wood nearest to `at` within `PICK_RADIUS`, if any (a click on a pile).
@@ -9330,6 +9334,20 @@ mod tests {
             "both brought to P"
         );
         assert!(ids.iter().all(|&id| unit(&m, id).carrying == 0));
+    }
+
+    #[test]
+    fn a_stack_of_wood_takes_as_many_braves_as_it_has_pieces() {
+        let (mut m, ids) = woodland(&[], &[(0, 0), (0, 1), (0, 2)]);
+        let c = MAP_SIZE as i32 / 2;
+        let at = slots::cell_centre((c + 3, c));
+        m.wood = vec![WoodPiece::new(at.0, at.1); 2];
+        for &id in &ids {
+            let i = m.unit_index(id).unwrap();
+            m.fetch_wood(i);
+        }
+        let fetching: Vec<_> = ids.iter().map(|&id| unit(&m, id).fetching()).collect();
+        assert_eq!(fetching, [Some(at), Some(at), None]);
     }
 
     #[test]

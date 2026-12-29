@@ -15,8 +15,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 ## Construction
 - [ ] Plan jobs left (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns (ours: as
   each brave comes free), at most the type's cap of levellers, own workers off the footprint before it is made.
-- [ ] Wood claimed across sites: two sites' braves can head for the same piece; braves of another task may take
-  wood a site counts on. Refine the dispatch (nearest brave per piece, gatherers vs builders).
 - [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
   falls back on idle). Needs asset authoring.
 - [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).

@@ -323,7 +323,7 @@ the building shows it at once.
   or out, they are. Dev: `BUILD=hut@90,62 BUILD_TICKS=150` places a plan
   with all the player's braves and runs that many ticks before the shot.
 
-Not done yet: the gathering look, the tooltip's brave icons, wood claimed by braves of another site, and a jump
+Not done yet: the gathering look, the tooltip's brave icons, and a jump
 per point being the game's rule (to check). Hammering itself is the original's (rev/buildings.md "The hammering
 pose"): anim 11, swung once every 16-31 turns with its sound (`art::hammer_turn`); the original also has a brave
 stand idle 8-15 turns while the plan has no building yet (ours only hammers once it has).
@@ -384,8 +384,8 @@ crowded door.
    "Route planning and following" [exe]): a piece lying on the ground, else a tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It brings the piece to
    the door. First dispatch rule: a brave only goes for wood if delivered + claimed < needed, where
    claimed = pieces being fetched or carried by other braves; so at most needed - delivered braves are out at once
-   (a hut needing 3 sends at most 3, one piece each). The others wait at the site. To revisit (nearest brave per piece, gatherers vs
-   builders).
+   (a hut needing 3 sends at most 3, one piece each). The others wait at the site. A spot with wood takes as many braves as it
+   has pieces, a tree as many as it has wood, whatever their site or tribe (`GameMap::piece_to_spare`, `tree_claims`).
 5. Build: a piece brought is part of the building at once; those with nothing to fetch hammer by it. The tooltip shows
    wood provided and needed.
 6. Done when all the wood is used: the stage becomes Built, assigned braves are released (idle).
