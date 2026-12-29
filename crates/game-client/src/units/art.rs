@@ -161,15 +161,13 @@ impl Pose {
         }
     }
 
-    /// Only braves have original art for it (the wood and flattening poses, the taunt anims -
-    /// unit-art.md).
+    /// Only braves have original art for it (the wood poses, the taunt anims - unit-art.md).
     fn brave_only(self) -> bool {
         matches!(
             self,
             Pose::Chop
                 | Pose::CarryWalk
                 | Pose::CarryIdle
-                | Pose::Jump
                 | Pose::Hammer
                 | Pose::TauntHide
                 | Pose::TauntWave
@@ -828,9 +826,7 @@ pub fn original_anim(
                 UnitKind::Preacher => Some(OUTFIT_PREACHER),
                 _ => None,
             };
-            // Its own object is not identified (docs/todo/spells.md).
-            let no_art = kind == UnitKind::Firewarrior && pose == Pose::Carbonized;
-            let pose = if !no_art && (kind == UnitKind::Brave || !pose.brave_only()) {
+            let pose = if kind == UnitKind::Brave || !pose.brave_only() {
                 pose
             } else {
                 pose.fallback()
@@ -1289,21 +1285,32 @@ mod tests {
     }
 
     #[test]
-    fn lightning_carbonizes_everyone_but_a_firewarrior() {
+    fn lightning_carbonizes_everyone() {
         for kind in [
             UnitKind::Wildman,
             UnitKind::Brave,
             UnitKind::Warrior,
             UnitKind::Preacher,
             UnitKind::Spy,
+            UnitKind::Firewarrior,
         ] {
             assert_eq!(original_anim(kind, Pose::Carbonized, 1).0, 97, "{kind:?}");
         }
         assert_eq!(original_anim(UnitKind::Shaman, Pose::Carbonized, 1).0, 98);
-        assert_eq!(
-            original_anim(UnitKind::Firewarrior, Pose::Carbonized, 1),
-            original_anim(UnitKind::Firewarrior, Pose::Fall, 1)
-        );
+    }
+
+    #[test]
+    fn every_follower_has_the_whole_jump_not_the_arms_held_up() {
+        for kind in [
+            UnitKind::Warrior,
+            UnitKind::Preacher,
+            UnitKind::Spy,
+            UnitKind::Firewarrior,
+        ] {
+            let (anim, outfit, frame) = original_anim(kind, Pose::Jump, 1);
+            assert_eq!((anim, frame), (12, None), "{kind:?}");
+            assert!(outfit.is_some(), "{kind:?}");
+        }
     }
 
     #[test]

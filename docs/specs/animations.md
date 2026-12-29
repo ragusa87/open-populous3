@@ -54,7 +54,7 @@ exist on 5, 6, 8-19, 25, 37-40, 48-52 (17 only has the firewarrior's and the spy
 | 9 | 4 | walking, carrying wood (brave only; used) |
 | 10 | 1 | standing still, holding wood (brave only; used) |
 | 11 | 4 | cutting wood with an axe (brave only; used); also the original's hammering at a building site, and hacking at an enemy building (exe, action 6) |
-| 12 | 4 | flattening the ground: crouch, arms up, jump (brave only; maybe also wrecking a construction site in an attack); played once per flattening jump (`Pose::Jump`); frame 1 stands in for stranded units today |
+| 12 | 4 | flattening the ground: crouch, arms up, jump (braves; every follower as a guard's dance round a camp fire; maybe also wrecking a construction site in an attack); played once per flattening jump (`Pose::Jump`); frame 1 stands in for stranded units today |
 | 13 | 7 | punching: fight move 3, trading blows (exe, rev/combat.md "Combat") |
 | 14 | 7 | receiving a punch: hit in a fight (exe) |
 | 15 | 7 (6 facing the viewer) | punching, left foot forward: fight move 2 (knocks back) and the pre-fight opening blow (exe) |
