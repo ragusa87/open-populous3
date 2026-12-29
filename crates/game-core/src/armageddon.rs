@@ -94,6 +94,23 @@ impl ArmageddonMatch {
     pub fn fighting(&self) -> bool {
         matches!(self.phase, Phase::Fighting(_))
     }
+
+    /// How many of `tribe`'s living people are at the arena already (whoever stood in the sea is there from the start),
+    /// and how many there are in all.
+    pub fn arrived(&self, world: &GameMap, tribe: TribeId) -> (usize, usize) {
+        let of_tribe = |u: &&Unit| u.owner == tribe && u.is_alive();
+        let all = world.units.iter().filter(of_tribe).count();
+        let to_come = match self.phase {
+            Phase::Arriving { next } => self.arrivals.get(next..).unwrap_or_default(),
+            Phase::Gathering(_) | Phase::Fighting(_) => &[],
+        };
+        let missing = to_come
+            .iter()
+            .filter_map(|(id, _)| world.unit(*id))
+            .filter(of_tribe)
+            .count();
+        (all - missing, all)
+    }
 }
 
 impl Coordinator for ArmageddonMatch {
@@ -606,6 +623,24 @@ mod tests {
             map.tick();
         }
         panic!("test setup: never got to the fight");
+    }
+
+    #[test]
+    fn a_tribes_people_are_counted_as_they_arrive() {
+        let mut map = two_tribes();
+        for _ in 0..3 {
+            map.spawn(TribeId::Blue, UnitKind::Warrior, (1000, 1000));
+        }
+        map.spawn(TribeId::Red, UnitKind::Brave, (60_000, 60_000));
+        map.start_armageddon(AT);
+        let arrived = |m: &GameMap, t| m.armageddon_match().unwrap().arrived(m, t);
+        assert_eq!(
+            arrived(&map, TribeId::Blue),
+            (3, 4),
+            "the warriors out of the sea at once, the shaman to come"
+        );
+        past_gathering(&mut map);
+        assert_eq!(arrived(&map, TribeId::Blue), (4, 4));
     }
 
     #[test]

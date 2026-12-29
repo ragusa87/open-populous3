@@ -17,20 +17,13 @@ against our code on 2026-12-28:
 - [ ] `0x71`, `0x72`: the sparkle swirl of a discovery that is neither a spell nor a building, once it is drawn; `0x70` for
   those too (only spells and buildings leave a `Discovery` behind).
 - [ ] `0x2C` as lava bubbles (effect 0x40, "lava gloop") over the sea: no such bubbles drawn yet (hfx 1280-1287).
-- [ ] `0x9F` every 32 turns while a stone head or totem rises or sinks (rev/sound.md "When a few sounds play"), if not
-  played yet; nothing for a ground fire.
 - [ ] `0xE1`: its advisor message (text 603) with it.
 - [ ] Human check with an install: the sounds wired on 2026-12-28 (sound.md "Playback in the client": battle cries, crowds,
   chant, wood, discovery, refused move, site, pages, planet view, the angel's roar and wings).
 
 ## Differences from the original
 All from rev/sound.md "When a few sounds play":
-- [ ] Armageddon's crowds are swapped: the tribes yell while they gather (by those arrived, at the odds there), and cheer
-  `0x30` once as the fight starts, then half the turns for 128 turns (`audio_moments::crowds`).
-- [ ] Battle cries: no firewarriors; a group is one target's attackers whatever their tribe (ours: per tribe); heard from
-  the one that was first far; one attacker still far is enough to cry again.
-- [ ] Page turn `0x6D`: on a side panel tab clicked with the mouse, not on the Encyclopaedia nor the message dialog.
-- [ ] Space ambience `0x21` `0x54` on the star map too.
+- [ ] Space ambience `0x21` `0x54` on the star map too, once there is one.
 
 ## Guesses to replace (tagged in code and sound.md "Playback in the client")
 - [ ] Work sounds every `WORK_EVERY` (8) turns instead of on their animation's sync frame: give the sim or the views

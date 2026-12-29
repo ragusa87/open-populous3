@@ -216,7 +216,7 @@ fn open(
     query.0 = false;
     cursor.request = Some(false);
     state.set(AppState::Reading);
-    sounds.write(PlaySound::flat(SoundCue::PageTurn));
+    sounds.write(PlaySound::flat(SoundCue::Click));
 }
 
 /// Topic `n`, or the page saying it is not discovered yet.
@@ -298,6 +298,5 @@ fn clicks(
     if turned {
         pages.set_changed();
         sounds.write(PlaySound::flat(SoundCue::Click));
-        sounds.write(PlaySound::flat(SoundCue::PageTurn));
     }
 }

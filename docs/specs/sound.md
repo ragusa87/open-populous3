@@ -172,13 +172,15 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - Fights (`audio_world::move_end_cues`, rev/combat.md "Fight", "Pre-fight"): as a challenge's shove ends, a
   punch (`0x0D`); as a melee move ends (`Stance::Striking`, which names the one struck): a knocking or clean blow
   punches (`0x0D`), a trading blow too (`0x0E`) unless a warrior deals it: then swords clash on a warrior (`0x27`),
-  else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). Battle cries (`audio_moments::battle_cries`): the
-  people of one tribe attacking the same person or building are a group [ours: the original mixes tribes, rev/sound.md
-  "When a few sounds play"], any tribe's; it cries by its size
-  (`0x2D`-`0x30`) as its nearest one comes under `0x600` of the target, having been past `0xA00`.
-- Crowds (`audio_moments::crowds`): the player's win cheers `0x30`, flat, half the turns; so does Armageddon's gathering,
-  at its centre; while it is fought each tribe yells by the fighters it has left (under 6, under 18, more), 1 turn in 16
-  [ours: the original has it the other way round, rev/sound.md "When a few sounds play"].
+  else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). Battle cries (`audio_moments::CryQueue`,
+  rev/sound.md "When a few sounds play"): whoever attacks the same person or building is one group, of any tribe, without
+  the firewarriors, 8 groups at most; one starts with an attacker past `0xA00` of the target and cries from that person,
+  by its size (`0x2D`-`0x30`), as one of it comes under `0x600`; it may start again while another is still far. A group
+  whose first person or target is gone leaves [ours: the original keeps its place].
+- Crowds (`audio_moments::crowds`): the player's win cheers `0x30`, flat, half the turns. Armageddon, at its
+  centre (rev/sound.md "When a few sounds play"): while the tribes muster each yells by its people already there (under 6,
+  under 18, more), more often as they fill up; as the fight starts each cheers `0x30` once, then half the turns for 128
+  turns. Ours has no 38 turns of silence before the fight: our gathering is only 3 s, counted in the muster.
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
   `hud/minimap.rs`), a camera point kept (`0xDD`) and gone back to (`0xDE`), a spell (`0x73`) or a building (`0x60`)
@@ -220,8 +222,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     appearing (`0xB2`), its leaving flat; Armageddon's start (`0xAF` and `0xB0` together: our arena is carved on that
     turn) and each wildman or angel it sweeps away (`0x22`).
   - An order given to the selection clicks (`0x6A`), under its voices.
-  - Pages (`0x6D`): the Encyclopaedia opening or turning to another page, after its click, and the message dialog
-    opening [ours: the original's is the side panel's tabs, rev/sound.md "When a few sounds play"]. It plays while paused [ours].
+  - Pages (`0x6D`): another tab of the side panel opened with the mouse (`hud::panel::tab_clicks`); silent when a key, a
+    script or a selection opens it. The Encyclopaedia and the message dialog click (`0x6A`).
   - In the planet view (while the globe is what is drawn) the bed is space alone (`0x21` at full weight), with a call
     (`0x54`) 1 in 128 original frames, no gulls nor wildlife [exe].
   - A statue's angel (`statue_sounds`): rock going under (`0xC5`) every 4 turns, a blast (`0xB2`) as it rises.

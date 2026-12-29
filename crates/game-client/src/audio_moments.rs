@@ -1,6 +1,6 @@
 //! More game moments turned into sounds (sound.md "Sound id table"): wood dropped, a discovery claimed, a move
 //! refused, the reincarnation site's ground levelled, the battle cries of attack groups, a win and Armageddon's
-//! crowds, a flooded building going under, and the pages opening. Like `audio_world`: pure choices, thin systems that compare the map with what they
+//! crowds, a flooded building going under. Like `audio_world`: pure choices, thin systems that compare the map with what they
 //! saw last.
 
 use crate::audio::{PlaySound, SoundCue};
@@ -189,62 +189,92 @@ fn levelling_sounds(
     *before = now;
 }
 
-/// An attack group is ready to cry once it is this far (world units) from its target, and cries under `CRY_NEAR`
-/// (sound.md "Sound id table").
+/// An attacker this far (world units) from its target makes a group, which cries once one of them is under `CRY_NEAR`
+/// (rev/sound.md "When a few sounds play").
 pub const CRY_FAR: i64 = 0xA00;
 pub const CRY_NEAR: i64 = 0x600;
+/// The groups waiting to cry, at most, and the turns before a person counted in one counts again (same section).
+const CRY_QUEUE: usize = 8;
+const COUNTED_FOR: i32 = 16;
 
-/// An attack group [guess]: the people of one tribe attacking the same person or building.
-type Group = (TribeId, bool, u32);
-
-/// Each attack group's nearest person to its target: its squared distance, its place, and how many attack.
-pub fn attack_groups(map: &GameMap) -> BTreeMap<Group, (i64, (u16, u16), usize)> {
-    let mut groups: BTreeMap<Group, (i64, (u16, u16), usize)> = BTreeMap::new();
-    for u in &map.units {
-        let (Action::Attacking { target, to }, Some(tribe)) = (u.action, u.owner.tribe()) else {
-            continue;
-        };
-        let group = match target {
-            Target::Unit(id) => (tribe, false, id.raw()),
-            Target::Building(id) => (tribe, true, id.raw()),
-        };
-        let at = (u.x, u.z);
-        let far = torus_dist2(at, to);
-        let g = groups.entry(group).or_insert((far, at, 0));
-        if far < g.0 {
-            (g.0, g.1) = (far, at);
-        }
-        g.2 += 1;
-    }
-    groups
+/// Whoever attacks the same target, tribes not told apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Group {
+    target: Target,
+    /// Who made it: the cry comes from them.
+    first: UnitId,
+    people: u8,
+    nearest: i64,
 }
 
-/// The battle cries this turn, where and by how many: a group ready to cry (`ready`) coming near its target cries,
-/// once until it has been far again.
-pub fn battle_cries(
-    ready: &mut BTreeSet<Group>,
-    groups: &BTreeMap<Group, (i64, (u16, u16), usize)>,
-) -> Vec<((u16, u16), u8)> {
-    ready.retain(|g| groups.contains_key(g));
-    let mut cries = Vec::new();
-    for (&group, &(far, at, people)) in groups {
-        if far > CRY_FAR * CRY_FAR {
-            ready.insert(group);
-        } else if far < CRY_NEAR * CRY_NEAR && ready.remove(&group) {
-            cries.push((at, people.min(4) as u8));
-        }
-    }
-    cries
+#[derive(Default)]
+pub struct CryQueue {
+    groups: Vec<Group>,
+    counted: BTreeMap<UnitId, Tick>,
 }
 
-/// Chances in a turn, 1 in this many: the winner's cheer and the gathering crowd's (sound.md "Sound id table": 50 %).
+impl CryQueue {
+    /// Counts this turn's attackers still walking up to their target (not the firewarriors, who shoot from afar), and
+    /// takes out the groups near enough: where each cries and by how many.
+    pub fn turn(&mut self, map: &GameMap) -> Vec<((u16, u16), u8)> {
+        let now = map.now;
+        self.counted.retain(|_, t| now.since(*t) < COUNTED_FOR);
+        // A group nobody can cry for any more leaves its place [ours: the original keeps it].
+        self.groups.retain(|g| {
+            map.unit(g.first).is_some_and(Unit::is_alive)
+                && match g.target {
+                    Target::Unit(id) => map.unit(id).is_some(),
+                    Target::Building(id) => map.building(id).is_some(),
+                }
+        });
+        for u in map.units.iter().filter(|u| u.kind != UnitKind::Firewarrior) {
+            let Action::Attacking { target, to } = u.action else {
+                continue;
+            };
+            let far = torus_dist2((u.x, u.z), to);
+            let room = self.groups.len() < CRY_QUEUE;
+            match self.groups.iter_mut().find(|g| g.target == target) {
+                Some(g) => {
+                    if !self.counted.contains_key(&u.id) {
+                        g.people = g.people.saturating_add(1);
+                        g.nearest = g.nearest.min(far);
+                        self.counted.insert(u.id, now);
+                    }
+                }
+                None if far > CRY_FAR * CRY_FAR && room => {
+                    self.groups.push(Group {
+                        target,
+                        first: u.id,
+                        people: 1,
+                        nearest: far,
+                    });
+                    self.counted.insert(u.id, now);
+                }
+                None => {}
+            }
+        }
+        let (cry, wait) = self
+            .groups
+            .iter()
+            .partition(|g| g.nearest < CRY_NEAR * CRY_NEAR);
+        self.groups = wait;
+        let cry: Vec<Group> = cry;
+        cry.iter()
+            .filter_map(|g| Some((map.unit(g.first)?, g.people.min(4))))
+            .map(|(u, people)| ((u.x, u.z), people))
+            .collect()
+    }
+}
+
+/// Chances in a turn, 1 in this many: a cheer, the winner's or in Armageddon's fight (rev/sound.md "When a few sounds
+/// play": half the turns).
 const CHEER_ODDS: u64 = 2;
-/// A tribe's yell while Armageddon is fought [guess: the original's odds are not traced].
-const YELL_ODDS: u64 = 16;
+/// How long Armageddon's fighters cheer (same section).
+const CHEER_FOR: u32 = 128;
 
-/// The yell of a tribe with `fighters` left in Armageddon (sound.md "Sound id table").
-pub fn crowd_yell(fighters: usize) -> Option<SoundCue> {
-    match fighters {
+/// The yell of a tribe with `there` of its people waiting at Armageddon's arena (same section).
+pub fn crowd_yell(there: usize) -> Option<SoundCue> {
+    match there {
         0 => None,
         1..6 => Some(SoundCue::BattleCry(1)),
         6..18 => Some(SoundCue::BattleCry(2)),
@@ -252,47 +282,49 @@ pub fn crowd_yell(fighters: usize) -> Option<SoundCue> {
     }
 }
 
-/// The crowds this turn: the player's people cheering their win, Armageddon's gathering cheering [guess: its waiting
-/// phase is the original's sub-state 2], then its fighters yelling, tribe by tribe.
+/// One turn in this many, a tribe of `all` people yells while it musters: rarely at first, every other turn once all are
+/// there (same section).
+pub fn yell_odds(there: usize, all: usize) -> u64 {
+    (all.saturating_sub(there) as u64 / 4).max(2)
+}
+
+/// The crowds this turn: the player's people cheering their win; Armageddon's tribes yelling while they muster, then
+/// cheering, once each as the fight starts and half the turns for a while after.
 pub fn crowds(map: &GameMap, draw: impl Fn(u64) -> u64) -> Vec<(SoundCue, Option<(u16, u16)>)> {
     use game_core::armageddon::Phase;
-    let mut cues = Vec::new();
     if map.outcome.is_some_and(|o| o.winner == Some(PLAYER)) {
-        if draw(0).is_multiple_of(CHEER_ODDS) {
-            cues.push((SoundCue::BattleCry(4), None));
-        }
-        return cues;
+        return draw(0)
+            .is_multiple_of(CHEER_ODDS)
+            .then_some((SoundCue::BattleCry(4), None))
+            .into_iter()
+            .collect();
     }
     let Some(m) = map.armageddon_match() else {
-        return cues;
+        return Vec::new();
     };
-    match m.phase {
-        Phase::Arriving { .. } => {}
-        Phase::Gathering(_) => {
-            if draw(0).is_multiple_of(CHEER_ODDS) {
-                cues.push((SoundCue::BattleCry(4), Some(m.at)));
-            }
-        }
-        Phase::Fighting(_) => {
-            for tribe in m.standing() {
-                let fighters = map
-                    .units
-                    .iter()
-                    .filter(|u| u.owner == tribe && u.is_alive())
-                    .count();
-                if draw(1 + tribe.as_usize() as u64).is_multiple_of(YELL_ODDS) {
-                    cues.extend(crowd_yell(fighters).map(|cue| (cue, Some(m.at))));
+    m.standing()
+        .filter_map(|tribe| {
+            let drawn = draw(1 + tribe.as_usize() as u64);
+            match m.phase {
+                Phase::Arriving { .. } | Phase::Gathering(_) => {
+                    let (there, all) = m.arrived(map, tribe);
+                    crowd_yell(there).filter(|_| drawn.is_multiple_of(yell_odds(there, all)))
+                }
+                Phase::Fighting(left) => {
+                    let since = left.done().get();
+                    (since == 0 || since <= CHEER_FOR && drawn.is_multiple_of(CHEER_ODDS))
+                        .then_some(SoundCue::BattleCry(4))
                 }
             }
-        }
-    }
-    cues
+        })
+        .map(|cue| (cue, Some(m.at)))
+        .collect()
 }
 
 #[derive(Default)]
 struct CryWatch {
     turn: Option<Tick>,
-    ready: BTreeSet<Group>,
+    queue: CryQueue,
 }
 
 fn cry_sounds(
@@ -304,12 +336,12 @@ fn cry_sounds(
     let watch = &mut *watch;
     let (ticked, renewed) = advance(&mut watch.turn, map);
     if renewed {
-        watch.ready.clear();
+        watch.queue = CryQueue::default();
     }
     if !ticked {
         return;
     }
-    for ((x, z), people) in battle_cries(&mut watch.ready, &attack_groups(map)) {
+    for ((x, z), people) in watch.queue.turn(map) {
         sounds.write(PlaySound::at(SoundCue::BattleCry(people), cells(x, z)));
     }
     let turn = map.now.to_wire() as u64;
@@ -483,19 +515,6 @@ fn sinking_sounds(
     }
 }
 
-/// A page turning as the message dialog opens [guess: which pages the original turns is not traced].
-fn dialog_sounds(
-    map: Res<CurrentMap>,
-    mut open: Local<bool>,
-    mut sounds: MessageWriter<PlaySound>,
-) {
-    let now = map.0.messages.dialog().is_some();
-    if now && !std::mem::replace(&mut *open, now) {
-        sounds.write(PlaySound::flat(SoundCue::PageTurn));
-    }
-    *open = now;
-}
-
 pub struct AudioMomentsPlugin;
 
 impl Plugin for AudioMomentsPlugin {
@@ -510,7 +529,6 @@ impl Plugin for AudioMomentsPlugin {
                 cry_sounds,
                 crash_sounds,
                 sinking_sounds,
-                dialog_sounds,
             )
                 .in_set(crate::menu::Gameplay),
         );
@@ -640,34 +658,78 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_group_cries_once_as_it_closes_in_by_its_size() {
+    /// Whoever of `map` attacks unit 7, standing at (20 000, 20 000).
+    fn attackers(kinds: &[(TribeId, UnitKind)]) -> GameMap {
         let mut map = GameMap::sandbox_walk();
         map.units.clear();
         let to = (20_000, 20_000);
-        for k in 0..5 {
-            let mut u = person(100 + k, PLAYER, UnitKind::Warrior, (24_000, 20_000));
+        map.units
+            .push(person(7, TribeId::Green, UnitKind::Brave, to));
+        for (k, &(owner, kind)) in kinds.iter().enumerate() {
+            let mut u = person(100 + k as u32, owner, kind, (24_000, 20_000));
             u.action = Action::Attacking {
                 target: Target::Unit(UnitId::from_raw(7)),
                 to,
             };
             map.units.push(u);
         }
-        let mut ready = BTreeSet::new();
-        let mut cries = |map: &GameMap| battle_cries(&mut ready, &attack_groups(map));
-        assert!(cries(&map).is_empty(), "far");
-        map.units[0].x = 22_000;
-        assert!(cries(&map).is_empty(), "neither far nor near");
-        map.units[0].x = 21_000;
-        assert_eq!(cries(&map), [((21_000, 20_000), 4)]);
-        assert!(cries(&map).is_empty(), "once");
+        map
+    }
+
+    fn next_turn(map: &mut GameMap, queue: &mut CryQueue) -> Vec<((u16, u16), u8)> {
+        map.now = map.now + Ticks::new(1);
+        queue.turn(map)
+    }
+
+    fn after(map: &mut GameMap, queue: &mut CryQueue, turns: u32) -> Vec<((u16, u16), u8)> {
+        (0..turns).flat_map(|_| next_turn(map, queue)).collect()
     }
 
     #[test]
-    fn a_group_that_starts_near_never_cries() {
-        let mut ready = BTreeSet::new();
-        let near = BTreeMap::from([((PLAYER, false, 7), (100, (0, 0), 1))]);
-        assert!(battle_cries(&mut ready, &near).is_empty());
+    fn a_group_of_any_tribes_cries_from_its_first_as_it_closes_in() {
+        let warriors = [
+            (PLAYER, UnitKind::Warrior),
+            (TribeId::Red, UnitKind::Warrior),
+        ];
+        let (mut map, mut queue) = (attackers(&warriors), CryQueue::default());
+        assert!(after(&mut map, &mut queue, 1).is_empty(), "far");
+        map.units[2].x = 22_000;
+        assert!(
+            after(&mut map, &mut queue, 20).is_empty(),
+            "neither far nor near"
+        );
+        map.units[2].x = 21_000;
+        let cries = after(&mut map, &mut queue, 16);
+        assert_eq!(cries.len(), 1);
+        assert_eq!(cries[0].0, (24_000, 20_000), "from the first counted");
+        assert!(cries[0].1 >= 2);
+    }
+
+    #[test]
+    fn a_group_cries_again_while_one_of_it_is_still_far() {
+        let warriors = [(PLAYER, UnitKind::Warrior); 2];
+        let (mut map, mut queue) = (attackers(&warriors), CryQueue::default());
+        next_turn(&mut map, &mut queue);
+        map.units[2].x = 21_000;
+        assert!(after(&mut map, &mut queue, 64).len() > 1);
+        map.units[1].x = 21_000;
+        after(&mut map, &mut queue, 32);
+        assert!(
+            after(&mut map, &mut queue, 64).is_empty(),
+            "nobody far any more"
+        );
+    }
+
+    #[test]
+    fn firewarriors_and_a_group_that_starts_near_never_cry() {
+        let mut map = attackers(&[(PLAYER, UnitKind::Firewarrior)]);
+        let mut queue = CryQueue::default();
+        next_turn(&mut map, &mut queue);
+        map.units[1].x = 21_000;
+        assert!(after(&mut map, &mut queue, 32).is_empty());
+        let mut near = attackers(&[(PLAYER, UnitKind::Warrior)]);
+        near.units[1].x = 21_000;
+        assert!(after(&mut near, &mut queue, 32).is_empty());
     }
 
     #[test]
@@ -677,9 +739,57 @@ mod tests {
         map.declare_outcome(Some(PLAYER), game_core::outcome::Reason::Scripted);
         assert_eq!(crowds(&map, |_| 0), [(SoundCue::BattleCry(4), None)]);
         assert!(crowds(&map, |_| 1).is_empty());
+    }
+
+    #[test]
+    fn a_mustering_tribe_yells_louder_and_more_often_as_it_fills() {
         assert_eq!(crowd_yell(0), None);
         assert_eq!(crowd_yell(5), Some(SoundCue::BattleCry(1)));
         assert_eq!(crowd_yell(6), Some(SoundCue::BattleCry(2)));
         assert_eq!(crowd_yell(18), Some(SoundCue::BattleCry(3)));
+        assert_eq!(
+            [yell_odds(0, 40), yell_odds(20, 40), yell_odds(40, 40)],
+            [10, 5, 2]
+        );
+    }
+
+    #[test]
+    fn armageddon_yells_while_it_musters_then_cheers_for_128_turns() {
+        use game_core::armageddon::{ArmageddonMatch, Phase};
+        let mut map = GameMap::sandbox_walk();
+        map.spawn(PLAYER, UnitKind::Brave, (1000, 1000));
+        map.spawn(TribeId::Red, UnitKind::Brave, (60_000, 60_000));
+        map.tribe_state[0].spells.set(
+            SpellKind::Armageddon,
+            game_core::spell_book::Availability::Unlimited,
+        );
+        let her = map.shaman_of(PLAYER).unwrap();
+        let at = (her.x, her.z);
+        map.apply(&game_core::command::Command::Cast {
+            player: PLAYER,
+            spell: game_core::spell::Spell::Armageddon { at },
+            on: None,
+        });
+        let (mut yells, mut first) = (0, None);
+        for _ in 0..2000 {
+            map.tick();
+            let Some(phase) = map.armageddon_match().map(|m: &ArmageddonMatch| m.phase) else {
+                continue;
+            };
+            match phase {
+                Phase::Fighting(left) if left.done().get() == 0 => {
+                    first = Some(crowds(&map, |_| 1));
+                }
+                Phase::Fighting(left) if left.done().get() > 128 => {
+                    assert!(crowds(&map, |_| 0).is_empty());
+                    break;
+                }
+                Phase::Fighting(_) => {}
+                _ => yells += crowds(&map, |_| 0).len(),
+            }
+        }
+        assert!(yells > 0);
+        let first = first.expect("a fight");
+        assert!(!first.is_empty() && first.iter().all(|(c, _)| *c == SoundCue::BattleCry(4)));
     }
 }

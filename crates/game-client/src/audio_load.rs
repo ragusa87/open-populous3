@@ -156,12 +156,12 @@ pub fn cues() -> Vec<SoundCue> {
 }
 
 /// A cue's settings from its id's record; the info-window click plays while paused (sound.md "Sound id table":
-/// a flag of the play call, not of the record), and so does the page turn [ours].
+/// a flag of the play call, not of the record).
 pub fn cue_info(cue: SoundCue, record: &SoundIdRecord) -> CueInfo {
     CueInfo {
         volume: record.volume,
         priority: record.priority,
-        while_paused: matches!(cue, SoundCue::Click | SoundCue::PageTurn),
+        while_paused: cue == SoundCue::Click,
     }
 }
 

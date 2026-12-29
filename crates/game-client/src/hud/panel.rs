@@ -350,10 +350,13 @@ fn spells_for_the_shaman(
 fn tab_clicks(
     q: Query<(&Interaction, &TabButton), Changed<Interaction>>,
     mut active: ResMut<ActiveTab>,
+    mut sounds: MessageWriter<crate::audio::PlaySound>,
 ) {
     for (i, tab) in &q {
-        if *i == Interaction::Pressed {
-            active.0 = tab.0;
+        if *i == Interaction::Pressed && active.set_if_neq(ActiveTab(tab.0)) {
+            sounds.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::PageTurn,
+            ));
         }
     }
 }
