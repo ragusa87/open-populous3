@@ -1,0 +1,67 @@
+// Red has balloons from the start and few people: two at first, then a few more, always at the same end of the
+// player's island. Three of hers hold the ruins on the low island.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO STATE_BUILD_VEHICLE ON
+    DO STATE_FETCH_LOST_VEHICLE ON
+    DO STATE_FETCH_FAR_VEHICLE ON
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 32
+    SET INT_ATTR_PREF_FIREWARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_FIREWARRIOR_PEOPLE 10
+    SET INT_ATTR_AWAY_FIREWARRIOR 25
+    SET INT_ATTR_AWAY_WARRIOR 75
+    SET INT_ATTR_PREF_BALLOON_HUTS 1
+    SET INT_ATTR_PREF_BALLOON_DRIVERS 1
+    SET INT_ATTR_PEOPLE_PER_BALLOON 12
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 TORNADO 512 4 1 24
+#spell 2 LIGHTNING 512 2 1 24
+    SET $next 5760
+    SET $size 2
+    SET $grow 1
+    SET $most 8
+    SET $push 12
+    SET $rest 2160
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found BALLOONS 2
+#found WHIRLWIND 3
+      IF ( $warned == 0 && $attacks == 1 )
+      {
+        SET $warned 1
+        DO CREATE_MSG_INFORMATION_ZOOM 4 @BLUE_FIELD.xz 0
+        DO SET_MSG_AUTO_OPEN_DLG
+      }
+      ENDIF
+    }
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 55 )
+      {
+        SET INT_ATTR_HOUSE_PERCENTAGE 12
+        SET INT_ATTR_PEOPLE_PER_BALLOON 8
+      }
+      ENDIF
+    }
+#fly BLUE BLUE_FIELD
+  }
+  ENDIF
+}
+SCRIPT_END

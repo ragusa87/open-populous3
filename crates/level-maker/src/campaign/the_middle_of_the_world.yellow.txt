@@ -1,0 +1,60 @@
+// Yellow behind the mountain: the last to come, with preachers. She sees who falls and says so.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @YELLOWS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 28
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 14
+    SET INT_ATTR_AWAY_WARRIOR 65
+    SET INT_ATTR_AWAY_RELIGIOUS 35
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 HYPNOTISM 512 4 1 24
+#spell 2 SWARM 256 5 1 14
+    SET $next 10080
+    SET $whom 0
+    SET $size 8
+    SET $grow 1
+    SET $most 16
+    SET $push 18
+    SET $rest 3600
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $red == 0 && INT_RED_PEOPLE == 0 )
+      {
+        SET $red 1
+#message 4
+      }
+      ENDIF
+      IF ( $green == 0 && INT_GREEN_PEOPLE == 0 )
+      {
+        SET $green 1
+#message 5
+      }
+      ENDIF
+      IF ( $mine == 0 && INT_MY_NUM_PEOPLE == 0 )
+      {
+        SET $mine 1
+#message 6
+      }
+      ENDIF
+      IF ( INT_RED_PEOPLE == 0 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+    }
+#rivals BLUE RED
+  }
+  ENDIF
+}
+SCRIPT_END

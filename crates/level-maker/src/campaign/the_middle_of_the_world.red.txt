@@ -1,0 +1,65 @@
+// Red, the hardest of the three: the player at seven minutes, then Green and the player in turn. Once, after fourteen
+// minutes, she raises fire out of the ground beside the player's village, with half a minute's warning.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @REDS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 34
+    SET INT_ATTR_PREF_FIREWARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_FIREWARRIOR_PEOPLE 14
+    SET INT_ATTR_AWAY_WARRIOR 70
+    SET INT_ATTR_AWAY_FIREWARRIOR 30
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 FIRESTORM 1024 6 1 40
+#spell 2 LIGHTNING 512 2 1 24
+    SET $next 5040
+    SET $whom 0
+    SET $size 8
+    SET $grow 1
+    SET $most 18
+    SET $push 20
+    SET $rest 2880
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found VOLCANO 2
+      IF ( $fire == 0 && INT_GAME_TURN > 10080 )
+      {
+        SET $fire 1
+        SET $when INT_GAME_TURN
+        INCREMENT $when 360
+        DO CREATE_MSG_INFORMATION_ZOOM 3 @FIRE.xz 0
+        DO SET_MSG_AUTO_OPEN_DLG
+      }
+      ENDIF
+      IF ( $fire == 1 && INT_GAME_TURN > $when )
+      {
+        SET $fire 2
+        DO TRIGGER_THING @FIRE_BELOW
+      }
+      ENDIF
+      IF ( INT_GREEN_PEOPLE == 0 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+    }
+#rivals BLUE GREEN
+  }
+  ENDIF
+}
+SCRIPT_END

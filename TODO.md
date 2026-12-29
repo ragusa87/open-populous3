@@ -45,7 +45,7 @@ Level and world correctness that is mostly stable already rather than blocking a
   stand-ins, the sky, the sea checked against an install.
 - [Winning and losing](docs/todo/outcome.md): the local player hardcoded to Blue; alliances in spotting are `[spec]`.
 - [Things and level data](docs/todo/level-data.md): level flags, no-access squares, fog of war details, object face
-  shading, our texts in more languages.
+  shading, our texts in more languages; our campaign's 12 levels to play and tune.
 
 ## Priority 4 — presentation and UX polish
 Additive and mostly independent of the tiers above: chip away at these alongside anything else.

@@ -1,0 +1,37 @@
+// "The pass and the sea": the messages, and the end once Green has nobody left.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+    SET $won 0
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found BOATS 2
+#found FIRE 3
+#found EROSION 4
+      IF ( $won == 0 && INT_GREEN_PEOPLE == 0 && INT_BLUE_PEOPLE > 0 )
+      {
+        SET $won 1
+        SET $end INT_GAME_TURN
+        INCREMENT $end 120
+#message 6
+      }
+      ENDIF
+      IF ( $won == 1 && INT_GAME_TURN > $end )
+      {
+        DO TRIGGER_LEVEL_WON
+      }
+      ENDIF
+    }
+  }
+  ENDIF
+}
+SCRIPT_END

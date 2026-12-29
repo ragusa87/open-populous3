@@ -1,0 +1,76 @@
+// Red without her spells: Blast comes back to her after five minutes, Lightning after eleven, Firestorm after twenty. She
+// strikes at the player and at Green in turn. The messages are hers to send.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @REDS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 34
+    SET INT_ATTR_PREF_FIREWARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_FIREWARRIOR_PEOPLE 12
+    SET INT_ATTR_AWAY_WARRIOR 75
+    SET INT_ATTR_AWAY_FIREWARRIOR 25
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 LIGHTNING 512 2 1 24
+#spell 2 FIRESTORM 1024 6 1 40
+    SET $next 4320
+    SET $whom 0
+    SET $size 6
+    SET $grow 1
+    SET $most 14
+    SET $push 16
+    SET $rest 2160
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found CONVERT 2
+#found LIGHTNING 3
+#found LAND_BRIDGE 4
+      IF ( $back == 0 && INT_GAME_TURN > 3600 )
+      {
+        SET $back 1
+        DO GIVE_PLAYER_SPELL RED INT_BLAST
+#note 5
+      }
+      ENDIF
+      IF ( $back == 1 && INT_GAME_TURN > 7920 )
+      {
+        SET $back 2
+        DO GIVE_PLAYER_SPELL RED INT_LIGHTNING
+      }
+      ENDIF
+      IF ( $back == 2 && INT_GAME_TURN > 14400 )
+      {
+        SET $back 3
+        DO GIVE_PLAYER_SPELL RED INT_FIRESTORM
+      }
+      ENDIF
+      IF ( INT_GREEN_PEOPLE == 0 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+      IF ( INT_BLUE_PEOPLE < 12 && INT_GREEN_PEOPLE > 0 )
+      {
+        SET $whom 1
+      }
+      ENDIF
+    }
+#rivals BLUE GREEN
+  }
+  ENDIF
+}
+SCRIPT_END

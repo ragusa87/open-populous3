@@ -1,0 +1,11 @@
+// Level 5, for the pit %1 when it is $pit's turn: its ground in $deep, and the message about it while it is open.
+IF ( $pit == %1 )
+{
+  DO GET_HEIGHT_AT_POS @PIT%1 $deep
+  IF ( $deep < 70 )
+  {
+    DO CREATE_MSG_INFORMATION_ZOOM 4 @PIT%1.xz 0
+  }
+  ENDIF
+}
+ENDIF

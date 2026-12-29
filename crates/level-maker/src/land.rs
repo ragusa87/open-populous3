@@ -49,6 +49,25 @@ pub struct Bed {
     pub right: i32,
 }
 
+pub fn crest(at: (i32, i32), height: i32, left: i32, right: i32) -> Crest {
+    Crest {
+        at,
+        height,
+        left,
+        right,
+    }
+}
+
+/// As wide on both sides.
+pub fn bed(at: (i32, i32), floor: i32, half: i32) -> Bed {
+    Bed {
+        at,
+        floor,
+        left: half,
+        right: half,
+    }
+}
+
 impl Land {
     pub fn sea(seed: u32) -> Self {
         Land {

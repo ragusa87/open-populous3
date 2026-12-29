@@ -792,6 +792,7 @@ confirmed as task 24").
   building, else its reincarnation site's point; the settlement radius uses straight-line distances rounded down
   to cells [guess]; `RESET_BASE_MARKER` drops the marker [guess: not traced]. It is the area the counter-attack
   watches and the auto-cast `base` flag tests; the scripted spell's walk back goes to the home point.
+  Routes from the home point start at that building's door once it stands: its middle is behind walls.
   `SET_DEFENCE_RADIUS r` (done: `ai::settlement_radius`) sets the size of the tribe's settlement area, a disc around each of its buildings: r = 5, 7,
   9 give radius 4, 6, 8 cells, anything else (and the default) 10 (rev/orders.md "What un-disguises a spy";
   it bounds the spy-discovery check and the computer's random destinations).

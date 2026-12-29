@@ -88,23 +88,23 @@ Stages: idea, designed (the user agreed to its page), made, tested (the user pla
 |---|---|---|---|---|
 | - | `two-shores` | - | bridge a strait, defeat a village | made, to try the whole chain; its place in the campaign is not decided |
 
-The campaign's levels: the list is agreed, none has its page yet (names and folders to choose). "Spell" is the one the enemy has first
+The campaign's levels: the list is agreed; all are made (2026-12-29), none played by the user yet. Names and folders are ours to change. "Spell" is the one the enemy has first
 and the level's pyramid teaches.
 
-| Order | Enemy | Spell | How the player suffers it | Goal | Stage |
-|---|---|---|---|---|---|
-| 1 | none | - (Convert, from a pyramid) | she wakes with no memory among wild people | build a tribe | idea |
-| 2 | Red | Blast | braves thrown into the sea | take the village | idea |
-| 3 | Green | Land Bridge | her bridge to an island that seemed safe stays, and she attacks over it again and again | bridge to a totem, pray there: an Angel of Death falls on her and the level is won | idea |
-| 4 | Yellow | Swarm | the player's preachers scatter in mid-sermon while hers convert | silence her preachers, clear her towers, take the village | idea |
-| 5 | Red | Lightning | whole groups struck dead, towers set on fire | hold with the totems' shields, then break the defences | idea |
-| 6 | Yellow | Hypnotism | the player's own warriors turn on them | defeat her, a memory comes back | idea |
-| 7 | Green; Yellow, who stays put | Erosion | the coast crumbles, homes included | take Yellow's island, wash down Green's ridge, burn her village | idea |
-| 8 | Red | Whirlwind | people carried off, wood torn out of the buildings | fly to her plateau, defeat her | idea |
-| 9 | Green | Swamp | the few safe paths close | cross the marsh, defeat her | idea |
-| 10 | Red and Green, at war | Firestorm (Red), Earthquake (Green) | caught between two bigger tribes | defeat both | idea |
-| 11 | Red and Green, rivals; Yellow an ally | none new | the malediction strikes back: no spell left, for anybody | win five spells back, defeat both | idea |
-| 12 | Red, Yellow and Green | Volcano | a volcano rises in the village | defeat all three | idea |
+| Order | Level | Enemy | Spell | How the player suffers it | Goal | Stage |
+|---|---|---|---|---|---|---|
+| 1 | [first-fires](first-fires.md) | none | - (Convert, from a pyramid) | she wakes with no memory among wild people | build a tribe | made |
+| 2 | [the-shelf](the-shelf.md) | Red | Blast | braves thrown into the sea | take the village | made |
+| 3 | [four-shores](four-shores.md) | Green | Land Bridge | her bridge to an island that seemed safe stays, and she attacks over it again and again | bridge to a totem, pray there: an Angel of Death falls on her and the level is won | made |
+| 4 | [the-listeners](the-listeners.md) | Yellow | Swarm | the player's preachers scatter in mid-sermon while hers convert | silence her preachers, clear her towers, take the village | made |
+| 5 | [burning-ground](burning-ground.md) | Red | Lightning | whole groups struck dead, towers set on fire | hold with the totems' shields, then break the defences | made |
+| 6 | [borrowed-faces](borrowed-faces.md) | Yellow | Hypnotism | the player's own warriors turn on them | defeat her, a memory comes back | made |
+| 7 | [the-pass-and-the-sea](the-pass-and-the-sea.md) | Green; Yellow, who stays put | Erosion | the coast crumbles, homes included | take Yellow's island, wash down Green's ridge, burn her village | made |
+| 8 | [high-islands](high-islands.md) | Red | Whirlwind | people carried off, wood torn out of the buildings | fly to her plateau, defeat her | made |
+| 9 | [three-paths](three-paths.md) | Green | Swamp | the few safe paths close | cross the marsh, defeat her | made |
+| 10 | [between-two-fires](between-two-fires.md) | Red and Green, at war | Firestorm (Red), Earthquake (Green) | caught between two bigger tribes | defeat both | made |
+| 11 | [empty-hands](empty-hands.md) | Red and Green, rivals; Yellow an ally | none new | the malediction strikes back: no spell left, for anybody | win five spells back, defeat both | made |
+| 12 | [the-middle-of-the-world](the-middle-of-the-world.md) | Red, Yellow and Green | Volcano | a volcano rises in the village | defeat all three | made |
 
 What the pyramids teach (agreed). The building's is easy and near home, the spell's hard and further away.
 
@@ -124,6 +124,8 @@ What the pyramids teach (agreed). The building's is easy and near home, the spel
 | 12 | - | Volcano |
 
 Huts are known from the start of level 1.
+
+The sections below are the design each level was made from; what was made, and where it differs, is in the level's page.
 
 ### Level 1, so far
 Decided with the user (2026-12-29): the level explains that one builds only near the reincarnation circle or near another building of

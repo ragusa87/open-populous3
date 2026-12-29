@@ -1,0 +1,72 @@
+// Green without her spells: Blast after six minutes, Swarm after ten, Earthquake after eighteen. Red first, then the
+// player; whoever takes the hollow in the middle draws her next attack.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @GREENS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 36
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 8
+    SET INT_ATTR_AWAY_WARRIOR 80
+    SET INT_ATTR_AWAY_RELIGIOUS 20
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 SWARM 256 4 1 14
+    SET $next 4320
+    SET $whom 0
+    SET $size 6
+    SET $grow 1
+    SET $most 14
+    SET $push 16
+    SET $rest 2520
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $back == 0 && INT_GAME_TURN > 4320 )
+      {
+        SET $back 1
+        DO GIVE_PLAYER_SPELL GREEN INT_BLAST
+      }
+      ENDIF
+      IF ( $back == 1 && INT_GAME_TURN > 7200 )
+      {
+        SET $back 2
+        DO GIVE_PLAYER_SPELL GREEN INT_SWARM
+      }
+      ENDIF
+      IF ( $back == 2 && INT_GAME_TURN > 12960 )
+      {
+        SET $back 3
+        DO GIVE_PLAYER_SPELL GREEN INT_EARTHQUAKE
+      }
+      ENDIF
+      DO GET_HEAD_TRIGGER_COUNT @LIGHTNING.xz $left
+      IF ( $left == 0 && $angry == 0 )
+      {
+        SET $angry 1
+        SET $whom 1
+      }
+      ENDIF
+      IF ( INT_RED_PEOPLE == 0 )
+      {
+        SET $whom 1
+      }
+      ENDIF
+      IF ( INT_BLUE_PEOPLE < 12 && INT_RED_PEOPLE > 0 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+    }
+#rivals RED BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

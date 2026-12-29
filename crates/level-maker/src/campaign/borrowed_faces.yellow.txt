@@ -1,0 +1,92 @@
+// Yellow behind other people's faces: two spies at a time set fires in the bowl, and her attack follows while the player
+// puts them out. Hypnotism is hers in every fight away from home.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 13
+    SET INT_ATTR_PREF_SPY_TRAINS 1
+    SET INT_ATTR_PREF_SPY_PEOPLE 6
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 26
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 7
+    SET INT_ATTR_AWAY_RELIGIOUS 25
+    SET INT_ATTR_AWAY_WARRIOR 75
+    SET INT_ATTR_ENEMY_SPY_MAX_STAND 255
+    SET INT_ATTR_SPY_CHECK_FREQUENCY 64
+    SET INT_ATTR_SPY_DISCOVER_CHANCE 25
+    DO STATE_SABOTAGE OFF
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 HYPNOTISM 512 4 1 24
+#spell 2 SWARM 256 5 1 14
+    // Her preachers by the ruins in the north, under the two towers.
+    DO SET_MARKER_ENTRY 0 @HYPNOTISM -1 0 0 0 3
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 5760
+    SET $size 6
+    SET $grow 2
+    SET $most 12
+    SET $push 14
+    SET $rest 2160
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found SPIES 2
+#found HYPNOTISM 3
+      // The first fires, after five minutes; told of once.
+      IF ( $fires == 0 && INT_GAME_TURN > 4320 )
+      {
+        SET $fires 1
+        SET INT_ATTR_MAX_SPY_ATTACKS 1
+        DO STATE_SABOTAGE ON
+#message 4
+      }
+      ENDIF
+      // While an attack is on its way, nobody else slips in: one trouble after the other.
+      IF ( $fires == 1 )
+      {
+        IF ( $sent == 1 )
+        {
+          DO STATE_SABOTAGE OFF
+        }
+        ELSE
+        {
+          DO STATE_SABOTAGE ON
+        }
+        ENDIF
+      }
+      ENDIF
+      IF ( $gotSPIES == 1 && $answered == 0 )
+      {
+        SET $answered 1
+        INCREMENT $size 1
+      }
+      ENDIF
+    }
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 55 )
+      {
+        SET INT_ATTR_HOUSE_PERCENTAGE 16
+        SET INT_ATTR_MAX_SPY_ATTACKS 2
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

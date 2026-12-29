@@ -17,7 +17,7 @@ fn main() -> std::io::Result<()> {
 
 fn write_levels() -> std::io::Result<()> {
     let levels = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/levels");
-    for (name, make) in level_maker::LEVELS {
+    for level_maker::Entry { name, make, .. } in level_maker::LEVELS {
         let folder = levels.join(name);
         std::fs::create_dir_all(&folder)?;
         for (file, bytes) in make().files() {
@@ -30,7 +30,7 @@ fn write_levels() -> std::io::Result<()> {
 
 fn write_pictures(folder: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
-    for (name, make) in level_maker::LEVELS {
+    for level_maker::Entry { name, make, .. } in level_maker::LEVELS {
         let file = folder.join(format!("{name}.png"));
         std::fs::write(&file, level_maker::picture::of(&make().level).to_png())?;
         println!("{}", file.display());

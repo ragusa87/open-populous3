@@ -1,0 +1,108 @@
+// Green keeps the pass: two towers and a few warriors in it. She bites at the player's coast every five minutes, in
+// three places in turn, and sends her warriors in between.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 20
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 14
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 34
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 8
+    SET INT_ATTR_AWAY_WARRIOR 85
+    SET INT_ATTR_AWAY_RELIGIOUS 15
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 LIGHTNING 512 2 1 24
+#spell 2 SWARM 256 5 1 16
+    DO SET_MARKER_ENTRY 0 @PASS -1 0 4 0 0
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 5760
+    SET $size 6
+    SET $grow 2
+    SET $most 14
+    SET $push 16
+    SET $rest 2160
+    SET $bite 4320
+    SET $shore 1
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( INT_GAME_TURN > $bite && INT_MY_NUM_PEOPLE > 8 )
+      {
+        IF ( $shore == 1 )
+        {
+          DO TRIGGER_THING @SHORE1
+          IF ( $told == 0 )
+          {
+            SET $told 1
+            DO CREATE_MSG_INFORMATION_ZOOM 5 @SHORE1.xz 0
+            DO SET_MSG_AUTO_OPEN_DLG
+          }
+          ENDIF
+        }
+        ENDIF
+        IF ( $shore == 2 )
+        {
+          DO TRIGGER_THING @SHORE2
+        }
+        ENDIF
+        IF ( $shore == 3 )
+        {
+          DO TRIGGER_THING @SHORE3
+        }
+        ENDIF
+        INCREMENT $shore 1
+        IF ( $shore > 3 )
+        {
+          SET $shore 1
+        }
+        ENDIF
+        SET $bite INT_GAME_TURN
+        INCREMENT $bite 3600
+      }
+      ENDIF
+      // Somebody at the ruins before the pass: she comes down at once, a little stronger.
+      DO GET_HEAD_TRIGGER_COUNT @EROSION.xz $left
+      IF ( $left == 0 && $angry == 0 )
+      {
+        SET $angry 1
+        SET $soon INT_GAME_TURN
+        INCREMENT $soon 480
+        IF ( $next > $soon )
+        {
+          SET $next $soon
+        }
+        ENDIF
+        INCREMENT $size 2
+      }
+      ENDIF
+    }
+    EVERY 2048 700
+    {
+      DO COUNT_PEOPLE_IN_MARKER GREEN @PASS 6 $held
+      DO COUNT_PEOPLE_IN_MARKER BLUE @PASS 9 $there
+      IF ( $held < 3 && $there == 0 && INT_M_PERSON_WARRIOR > 7 )
+      {
+        DO MARKER_ENTRIES 0 -1 -1 -1
+      }
+      ENDIF
+    }
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 55 )
+      {
+        SET INT_ATTR_HOUSE_PERCENTAGE 18
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

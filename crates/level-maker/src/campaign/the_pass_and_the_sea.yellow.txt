@@ -1,0 +1,16 @@
+// Yellow on her island: she defends it and never leaves it.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO STATE_AUTO_ATTACK OFF
+    DO SET_BASE_MARKER @ISLAND
+    DO SET_BASE_RADIUS 12
+    DO SET_DEFENCE_RADIUS 9
+    SET INT_ATTR_HOUSE_PERCENTAGE 7
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 8
+  }
+  ENDIF
+}
+SCRIPT_END

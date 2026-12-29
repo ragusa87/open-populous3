@@ -1,0 +1,12 @@
+{
+  IF ( $begun == 0 )
+  {
+    SET $begun 1
+#village
+    DO STATE_SHAMAN_GET_WILDS OFF
+    DO STATE_AUTO_ATTACK OFF
+    SET INT_ATTR_HOUSE_PERCENTAGE 40
+  }
+  ENDIF
+}
+SCRIPT_END

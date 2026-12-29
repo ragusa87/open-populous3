@@ -1425,6 +1425,19 @@ fn building_kind_from_model(model: pop3_ai_script::field::Field) -> Option<Build
 const TOWER_SEARCH_CELLS: i64 = 2;
 
 impl GameMap {
+    /// `owner` steered by `raw` from now on, its economy still a human's: how our levels are played through without a
+    /// player (`level-maker`'s `playtest`).
+    pub fn steer(&mut self, owner: TribeId, raw: &RawScript) -> Result<(), ast::AstError> {
+        self.tribe_scripts.push(TribeScript {
+            owner,
+            script: ast::parse(raw)?,
+            interp: Interpreter::new(),
+            partial: false,
+        });
+        self.ai.push(crate::ai::NativeAi::new(owner));
+        Ok(())
+    }
+
     /// `PUT_PERSON_IN_DT`: `owner`'s built drum tower by `at` manned by a `kind` (`ai_man_tower`): nothing while it
     /// holds one or the shaman, else its other occupants put out and the nearest `kind` sent in.
     pub(crate) fn put_person_in_tower(&mut self, owner: TribeId, kind: UnitKind, at: (u16, u16)) {

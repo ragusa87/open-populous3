@@ -6,8 +6,7 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 | Plan | Stage | Next, or waiting on |
 |---|---|---|
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
-| [Our own campaign](campaign.md), levels made with AI | in progress | design agreed; three questions to a spec session (step 3); the levels being made ([campaign-levels.md](campaign-levels.md)) |
-| [The campaign's 12 levels](campaign-levels.md), made | in progress | asked by the user (2026-12-29); its tools, then the levels in one commit |
+| [Our own campaign](campaign.md), levels made with AI | in progress | the 12 levels are made; the user plays them, then changes; three questions to a spec session (step 3) |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
 | Community map packs | idea | a talk with the user |
 

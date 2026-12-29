@@ -333,10 +333,24 @@ assets/levels/<name>/
   (`level_texts.rs`). A key missing in the player's language is read in English; without a name the header's shows,
   then the folder's; a message without a text shows its number. A message never comes from the original's texts.
 - `assets/levels/campaign.txt` lists the folders played in order, one a line: each opens once the one before is won. A
-  level not listed is always open. Empty for now ([plans/campaign.md](../plans/campaign.md)).
+  level not listed is always open. Our 12 levels are there; their design: [campaign/](../campaign/README.md).
 - A computer tribe's script is written in the editor's dialect (ai-scripts.md "Source language"), in a file beside the level's
   code, and compiled by `Made::script` (`pop3_ai_script::source::compile`), which also writes its `cpatr` file; a mistake is told with
   its line.
+- In a script, `@NAME` is a place's marker and `@NAME.xz` its point (`Made::place(name, cell)`), and a line `#part A B` puts in a shared
+  part of `src/scripts/`, `%1` and `%2` its words (`scripts.rs`): `#village`, `#attack TEAM`, `#rivals A B`, `#fly TEAM PLACE` (balloons),
+  `#found PLACE n` (message `n` once that pyramid is used), `#spell`, `#message n`, `#note n`. The attacks are a small state machine set by
+  `$next`, `$size`, `$grow`, `$most`, `$push` and `$rest`, commented in its files.
+- A tribe with nobody on the map is not in the game, but its script runs: with no enemy, or two silent ones, Red's tells the story.
+- Pyramids, totems and events in one call each (`things.rs`): `pyramid`, `pyramid_of`, `totem`, `one_shot`, `event` (fired by `TRIGGER_THING
+  @NAME`), `when_gone` (once a tribe is out). `crowd` and `wild_crowd` put people round a place, clear of what stands there.
+- `cargo run --release -p level-maker --example playtest -- [--idle] [--seeds N] [--minutes N] [--quiet] [level...]` plays levels without the
+  game's window, by a simulated medium player (`playtest.rs`: a computer script for blue, plus the shaman going to the pyramids, casting and
+  leading assaults, set by each level's `PLAYER`), or by nobody, and prints each tribe's people, buildings and the end. It compares versions of
+  a level; it does not replace a person playing. Its games differ a lot from seed to seed: ask for three or more. It can fail to finish
+  off the last two or three people of a tribe, which shows as "not over".
+- People can walk along the foot of a cliff by the sea: the coast lies one height point further out than its last point at height 0
+  (`Heightmap::is_water`). So a wall from coast to coast always leaves a thin way round each end.
 - Those made by code are functions of `crates/level-maker`, written out by `just make-levels`; a test holds the committed
   files equal to the code. A level's texts are written by hand.
 - `just level-pictures <scratch folder>` draws each of them from above, without starting the game (`level_maker::picture`),

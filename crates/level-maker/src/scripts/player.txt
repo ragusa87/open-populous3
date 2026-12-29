@@ -1,0 +1,19 @@
+// The player of a playtest: a village of about 60, half of them warriors. What he attacks: `playtest::Player`.
+{
+  IF ( $begun == 0 )
+  {
+    SET $begun 1
+#village
+    DO STATE_SHAMAN_GET_WILDS OFF
+    DO SET_BASE_RADIUS 14
+    SET INT_ATTR_MAX_BUILDINGS_ON_GO 2
+    SET INT_ATTR_HOUSE_PERCENTAGE 50
+    SET INT_ATTR_MAX_TRAIN_AT_ONCE 6
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 50
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 15
+  }
+  ENDIF
+}
+SCRIPT_END

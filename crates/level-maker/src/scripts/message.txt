@@ -1,0 +1,4 @@
+// Message %1, opening by itself, once: put it behind a condition of its own.
+DO CREATE_MSG_NARRATIVE %1
+DO SET_MSG_AUTO_OPEN_DLG
+DO SET_MSG_DELETE_ON_OK

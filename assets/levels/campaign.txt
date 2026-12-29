@@ -1,2 +1,14 @@
 # Our campaign: the levels played in order, one folder's name a line. Each opens the next once won; a level not listed here
-# is always open (docs/specs/level-format.md "Making a level"). Empty until the campaign's levels are chosen (docs/plans/campaign.md).
+# is always open (docs/specs/level-format.md "Making a level").
+first-fires
+the-shelf
+four-shores
+the-listeners
+burning-ground
+borrowed-faces
+the-pass-and-the-sea
+high-islands
+three-paths
+between-two-fires
+empty-hands
+the-middle-of-the-world

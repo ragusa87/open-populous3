@@ -8,7 +8,7 @@ The design comes first: `docs/campaign/README.md` (story, order, stages) and one
 1. **Brainstorm** with the user, one level or the whole story. Write the outcome in the design pages, no level file yet.
    Never take a map, a scenario or a text from the original's levels.
 2. **Make**, once the user agrees to the page (stage "designed"):
-   - one function in `crates/level-maker/src/<level>.rs`, listed in `LEVELS`, like `two_shores.rs`: the land with `land.rs`
+   - one function in `crates/level-maker/src/campaign/<level>.rs`, listed in `LEVELS`, like the others there: the land with `land.rs`
      (level-format.md "Shaping the land"; what it should look like: docs/campaign/README.md "The land"), people, buildings, trees, the header's spells and buildings;
    - a computer tribe's script in a file beside it (docs/specs/ai-scripts.md "Source language", "DO commands"), given to
      `Made::script`;
@@ -18,7 +18,8 @@ The design comes first: `docs/campaign/README.md` (story, order, stages) and one
    - `just make-levels`.
 3. **Check** before handing over: `just test`; `just level-pictures <scratch>`, the quickest while shaping the land; then in the game, from above and at the start, looked at,
    `HEADLESS=1 AERIAL=1 SCREENSHOT=<scratch>/above.png cargo run -p game-client -- --no-original <level>`, then without `AERIAL=1`. Check that the goal
-   can be reached: the land needed is there, the spells and the wood too.
+   can be reached: the land needed is there, the spells and the wood too. Then the simulated player, before and after a change to a script or
+   its numbers: `cargo run --release -p level-maker --example playtest -- --seeds 3 --quiet <level>` (level-format.md "Making a level"), and `--idle`.
 4. **Hand over**: the user plays it (`POP3_START=game just run <level> --no-original`) and says what to change. Note it in the page's "Tests",
    change the design first, then the code, then make and check again.
 5. Repeat until the user calls it done. A change touching the story or another level also goes in the README.

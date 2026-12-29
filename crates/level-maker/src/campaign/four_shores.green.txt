@@ -1,0 +1,105 @@
+// Green: a quiet start, then her bridge, and one attack after the other over it. She answers what the player does: the
+// outpost taken, the totem prayed at.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 16
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 17
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 40
+    DO SET_SPELL_ENTRY 0 INT_BLAST INT_M_SPELL_BLAST_COST 128 2 1
+    DO SET_BUCKET_USAGE ON
+    DO SET_BUCKET_COUNT_FOR_SPELL INT_BLAST 6
+    // Three hold the outpost, by the pyramid.
+    DO SET_MARKER_ENTRY 0 @GUARDS -1 0 3 0 0
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 5040
+    SET $size 3
+    SET $grow 2
+    SET $most 8
+    SET $push 10
+    SET $rest 2520
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+      // Her bridge, after five minutes and a half.
+      IF ( $bridge == 0 && INT_GAME_TURN > 3960 )
+      {
+        SET $bridge 1
+        DO TRIGGER_THING @BRIDGE
+        DO CREATE_MSG_INFORMATION_ZOOM 2 @LANDING.xz 0
+        DO SET_MSG_AUTO_OPEN_DLG
+      }
+      ENDIF
+      DO GET_HEAD_TRIGGER_COUNT @BRIDGE_PYRAMID.xz $left
+      IF ( $found == 0 && $left == 0 )
+      {
+        SET $found 1
+        DO CREATE_MSG_INFORMATION_ZOOM 3 @TOTEM.xz 0
+        DO SET_MSG_AUTO_OPEN_DLG
+      }
+      ENDIF
+      // Someone of the player's on the totem's island: her last and largest attack, at once.
+      IF ( $prayer == 0 )
+      {
+        DO COUNT_PEOPLE_IN_MARKER BLUE @TOTEM 5 $there
+        IF ( $there > 2 )
+        {
+          SET $prayer 1
+#note 4
+          SET $size 10
+          SET $most 12
+          SET $push 999
+          SET $sent 0
+          SET $next INT_GAME_TURN
+        }
+        ENDIF
+      }
+      ENDIF
+      DO GET_HEAD_TRIGGER_COUNT @TOTEM.xz $left
+      IF ( $fallen == 0 && $left == 0 )
+      {
+        SET $fallen 1
+        SET $calm 1
+        SET $end INT_GAME_TURN
+        INCREMENT $end 360
+        DO FLYBY_CREATE_NEW
+        DO FLYBY_ALLOW_INTERRUPT ON
+        DO FLYBY_SET_EVENT_POS @BASE.xz 0 60
+        DO FLYBY_SET_EVENT_ANGLE 300 60 160
+        DO FLYBY_START
+      }
+      ENDIF
+      IF ( $fallen == 1 && INT_GAME_TURN > $end )
+      {
+        DO TRIGGER_LEVEL_WON
+      }
+      ENDIF
+    }
+    // The outpost held again when its guards are gone, while nobody else holds it.
+    EVERY 2048 700
+    {
+      DO COUNT_PEOPLE_IN_MARKER GREEN @GUARDS 6 $held
+      DO COUNT_PEOPLE_IN_MARKER BLUE @GUARDS 8 $there
+      IF ( $held < 2 && $there == 0 && INT_M_PERSON_WARRIOR > 5 )
+      {
+        DO MARKER_ENTRIES 0 -1 -1 -1
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

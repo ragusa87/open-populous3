@@ -8,6 +8,12 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 ## Our own levels
 - [ ] Human check: Two shores played from start to end with `just run two-shores --no-original`, then with an install to
   compare (level-format.md "Making a level"); its new land (2026-12-29) as well: natural enough, or `roughen` and `weather` to change?
+- [ ] Human check: the campaign's 12 levels played in order with `--no-original`, notes in each page's "Tests" (docs/campaign/). So far only a
+  simulated player has: 1 and 3 may be too short, 6, 9 and 11 too long; are the warnings in time, the texts clear, the French natural?
+- [ ] A closing text for the campaign's end: the last message goes unread when Yellow falls last, as the level is won at once
+  (docs/campaign/the-middle-of-the-world.md).
+- [ ] Level 11: a guard at each pyramid that one kind of unit is the best against, as designed (docs/campaign/README.md "Level 11").
+- [ ] Level 5: smoke over a pit still open, once triggers.md's question is answered.
 - [ ] [spec] Statistics of the original's levels, to size ours [player]: read from the level files and scripts with an install, no game run
   (docs/plans/campaign.md "Trends of the original's levels" has the full list and how). Wanted first:
   - People at the start, the player's and each enemy's, by kind; wildmen; huts and housing places; trees; land area; distance to the nearest

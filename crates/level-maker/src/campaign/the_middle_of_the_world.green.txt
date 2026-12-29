@@ -1,0 +1,50 @@
+// Green in the east: Red first, then the player. She closes her side of the mountain with a swamp when the ruins on top
+// are taken.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @GREENS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 36
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 8
+    SET INT_ATTR_AWAY_WARRIOR 80
+    SET INT_ATTR_AWAY_RELIGIOUS 20
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 SWARM 256 4 1 14
+#spell 2 LIGHTNING 512 2 1 24
+    SET $next 5760
+    SET $whom 0
+    SET $size 8
+    SET $grow 1
+    SET $most 18
+    SET $push 20
+    SET $rest 2880
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      DO GET_HEAD_TRIGGER_COUNT @VOLCANO.xz $left
+      IF ( $left == 0 && $closed == 0 && $sent == 0 )
+      {
+        SET $closed 1
+        DO SPELL_ATTACK INT_SWAMP @EAST_WAY 0
+      }
+      ENDIF
+      IF ( INT_RED_PEOPLE == 0 )
+      {
+        SET $whom 1
+      }
+      ENDIF
+    }
+#rivals RED BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

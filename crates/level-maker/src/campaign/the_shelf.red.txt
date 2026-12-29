@@ -1,0 +1,85 @@
+// Red on her shelf: little room, little wood, few people. She strikes first and early, before the player is many, then
+// needs four minutes to train the next ones.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 14
+    DO SET_DEFENCE_RADIUS 10
+    SET INT_ATTR_HOUSE_PERCENTAGE 11
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 35
+    DO SET_SPELL_ENTRY 0 INT_BLAST INT_M_SPELL_BLAST_COST 128 2 1
+    DO SET_BUCKET_USAGE ON
+    DO SET_BUCKET_COUNT_FOR_SPELL INT_BLAST 6
+    SET $next 4320
+    SET $size 3
+    SET $grow 1
+    SET $most 6
+    SET $push 6
+    SET $rest 2880
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+      // Taking the pyramid of the plain is seen from the shelf: she does not wait for the clock.
+      DO GET_HEAD_TRIGGER_COUNT @BLAST.xz $left
+      IF ( $found == 0 && $left == 0 )
+      {
+        SET $found 1
+#message 3
+        SET $soon INT_GAME_TURN
+        INCREMENT $soon 480
+        IF ( $attacks == 0 && $next > $soon )
+        {
+          SET $next $soon
+        }
+        ENDIF
+      }
+      ENDIF
+      DO GET_HEAD_TRIGGER_COUNT @TRAINING.xz $left
+      IF ( $trained == 0 && $left == 0 )
+      {
+        SET $trained 1
+#message 2
+      }
+      ENDIF
+      // The first attack: she comes along, throws one Blast into the fields and goes home.
+      IF ( $warned == 0 && $attacks == 1 )
+      {
+        SET $warned 1
+#message 4
+        DO SPELL_ATTACK INT_BLAST @FIELDS 0
+      }
+      ENDIF
+      IF ( $weak == 0 && $calm == 1 )
+      {
+        SET $weak 1
+#note 5
+      }
+      ENDIF
+    }
+    // Against a village grown past her own, she keeps more warriors and rests less.
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 35 )
+      {
+        SET INT_ATTR_PREF_WARRIOR_PEOPLE 45
+        SET INT_ATTR_HOUSE_PERCENTAGE 14
+        SET $rest 2160
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

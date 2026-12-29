@@ -1,0 +1,89 @@
+// "First fires": nobody to fight. This only tells the player what comes next, each thing once it is needed.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+    SET $step 0
+  }
+  ELSE
+  {
+    EVERY 16
+    {
+      DO GET_HEAD_TRIGGER_COUNT @PYRAMID.xz $left
+      SET $huts INT_B_BUILDING_SMALL_HUT
+      INCREMENT $huts INT_B_BUILDING_MEDIUM_HUT
+      INCREMENT $huts INT_B_BUILDING_LARGE_HUT
+
+      IF ( $opening == 0 && INT_GAME_TURN > 60 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+      // The first followers: where to build.
+      IF ( $circle == 0 && INT_BLUE_PEOPLE > 1 && INT_GAME_TURN > 420 )
+      {
+        SET $circle 1
+#message 2
+      }
+      ENDIF
+      // The first hut: how to go further.
+      IF ( $further == 0 && $huts > 0 )
+      {
+        SET $further 1
+#message 3
+      }
+      ENDIF
+      // The pyramid, once there is a village or after two minutes; again as a reminder if it is forgotten.
+      IF ( $pyramid == 0 && $left == 1 && INT_GAME_TURN > 1440 )
+      {
+        SET $pyramid 1
+        DO CREATE_MSG_INFORMATION_ZOOM 4 @PYRAMID.xz 0
+        DO SET_MSG_AUTO_OPEN_DLG
+      }
+      ENDIF
+      IF ( $learnt == 0 && $left == 0 )
+      {
+        SET $learnt 1
+        SET $pyramid 1
+#message 5
+      }
+      ENDIF
+      IF ( $half == 0 && INT_BLUE_PEOPLE > 17 )
+      {
+        SET $half 1
+#note 6
+      }
+      ENDIF
+      IF ( $won == 0 && INT_BLUE_PEOPLE > 29 )
+      {
+        SET $won 1
+        SET $end INT_GAME_TURN
+        INCREMENT $end 96
+#message 7
+      }
+      ENDIF
+      IF ( $won == 1 && INT_GAME_TURN > $end )
+      {
+        DO TRIGGER_LEVEL_WON
+      }
+      ENDIF
+      // Nobody left, twice in a row.
+      IF ( INT_BLUE_PEOPLE == 0 )
+      {
+        INCREMENT $gone 1
+        IF ( $gone > 1 )
+        {
+          DO TRIGGER_LEVEL_LOST
+        }
+        ENDIF
+      }
+      ELSE
+      {
+        SET $gone 0
+      }
+      ENDIF
+    }
+  }
+  ENDIF
+}
+SCRIPT_END

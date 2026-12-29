@@ -1,0 +1,12 @@
+// The message %2 once the pyramid or the totem on %1 has given what it had.
+IF ( $got%1 == 0 )
+{
+  DO GET_HEAD_TRIGGER_COUNT @%1.xz $left
+  IF ( $left == 0 )
+  {
+    SET $got%1 1
+#message %2
+  }
+  ENDIF
+}
+ENDIF

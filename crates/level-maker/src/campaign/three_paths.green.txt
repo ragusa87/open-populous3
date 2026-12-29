@@ -1,0 +1,91 @@
+// Green closes a path with a swamp every four minutes, the west and the middle one in turn, and holds the east one with
+// warriors. Her own attacks leave when no swamp is fresh.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 20
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 20
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 34
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 6
+    SET INT_ATTR_AWAY_WARRIOR 80
+    SET INT_ATTR_AWAY_RELIGIOUS 20
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 SWARM 256 4 1 14
+#spell 2 LIGHTNING 512 2 1 24
+    DO SET_MARKER_ENTRY 0 @LAST -1 0 5 0 1
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 5040
+    SET $size 6
+    SET $grow 2
+    SET $most 14
+    SET $push 16
+    SET $rest 2160
+    SET $close 2880
+    SET $path 1
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found INVISIBILITY 2
+#found SWAMP 3
+      IF ( INT_GAME_TURN > $close && $sent == 0 && INT_MY_NUM_PEOPLE > 8 )
+      {
+        IF ( $path == 1 )
+        {
+          DO SPELL_ATTACK INT_SWAMP @PATH1 0
+          SET $path 2
+        }
+        ELSE
+        {
+          DO SPELL_ATTACK INT_SWAMP @PATH2 0
+          SET $path 1
+        }
+        ENDIF
+        IF ( $told == 0 )
+        {
+          SET $told 1
+          DO CREATE_MSG_INFORMATION_ZOOM 4 @PATH1.xz 0
+          DO SET_MSG_AUTO_OPEN_DLG
+        }
+        ENDIF
+        SET $close INT_GAME_TURN
+        INCREMENT $close 2880
+      }
+      ENDIF
+    }
+    EVERY 2048 700
+    {
+      DO COUNT_PEOPLE_IN_MARKER GREEN @LAST 6 $held
+      DO COUNT_PEOPLE_IN_MARKER BLUE @LAST 9 $there
+      IF ( $held < 4 && $there == 0 && INT_M_PERSON_WARRIOR > 8 )
+      {
+        DO MARKER_ENTRIES 0 -1 -1 -1
+      }
+      ENDIF
+    }
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 55 )
+      {
+        SET INT_ATTR_HOUSE_PERCENTAGE 24
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

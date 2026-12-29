@@ -2,7 +2,7 @@
 //! never comes to it. Won by bridging the strait and defeating the village. The first level of ours: it
 //! has no script, so no message, and its other tribe stands where it is.
 
-use crate::land::{Bed, Crest, Land, Shore::Beach, Shore::Cliff};
+use crate::land::{Land, Shore::Beach, Shore::Cliff, bed, crest};
 use crate::{BLUE, Made, RED, buildings, spells, theme};
 use game_core::building::BuildingKind;
 use game_core::landscape::Landscape;
@@ -15,24 +15,6 @@ use pop3_format::{LevelVersion, Thing};
 /// The player's shaman and the camera's start; the red shaman's place.
 const HOME: (u8, u8) = (44, 66);
 const VILLAGE: (u8, u8) = (88, 60);
-
-fn crest(at: (i32, i32), height: i32, left: i32, right: i32) -> Crest {
-    Crest {
-        at,
-        height,
-        left,
-        right,
-    }
-}
-
-fn bed(at: (i32, i32), floor: i32, half: i32) -> Bed {
-    Bed {
-        at,
-        floor,
-        left: half,
-        right: half,
-    }
-}
 
 pub fn make() -> Made {
     let mut land = Land::sea(0x5EA);
@@ -124,6 +106,7 @@ pub fn make() -> Made {
         header,
         version: LevelVersion::by("Open Populous", "Dec 28 2026"),
         scripts: Vec::new(),
+        places: Vec::new(),
     };
 
     made.person(BLUE, UnitKind::Shaman, HOME);

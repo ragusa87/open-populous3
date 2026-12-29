@@ -1,0 +1,3 @@
+// Message %1, waiting at the side of the screen for three minutes.
+DO CREATE_MSG_INFORMATION %1
+DO SET_MSG_TIMEOUT 2160

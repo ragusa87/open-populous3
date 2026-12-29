@@ -1,0 +1,89 @@
+// Yellow talks before she fights: preachers in front, few warriors behind, firewarriors in her towers only. Three
+// preachers sit by the ruins in the gap.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 10
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 10
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 18
+    SET INT_ATTR_AWAY_RELIGIOUS 65
+    SET INT_ATTR_AWAY_WARRIOR 35
+    SET INT_ATTR_AWAY_FIREWARRIOR 0
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 SWARM 256 4 1 14
+    DO SET_MARKER_ENTRY 0 @GAP -1 0 0 0 3
+    DO ONLY_STAND_AT_MARKERS
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 5040
+    SET $size 4
+    SET $grow 2
+    SET $most 10
+    SET $push 12
+    SET $rest 2520
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found TEMPLE 2
+#found SWARM 3
+      IF ( $warned == 0 && $attacks == 1 )
+      {
+        SET $warned 1
+#message 4
+      }
+      ENDIF
+      // Losing the ruins cuts her peace short: a minute, and her next attack comes for them.
+      IF ( $gotSWARM == 1 && $angry == 0 )
+      {
+        SET $angry 1
+        SET $soon INT_GAME_TURN
+        INCREMENT $soon 720
+        IF ( $next > $soon )
+        {
+          SET $next $soon
+        }
+        ENDIF
+        INCREMENT $size 2
+      }
+      ENDIF
+    }
+    // The gap held again while nobody of the player's is in it.
+    EVERY 2048 900
+    {
+      DO COUNT_PEOPLE_IN_MARKER YELLOW @GAP 5 $held
+      DO COUNT_PEOPLE_IN_MARKER BLUE @GAP 8 $there
+      IF ( $held < 2 && $there == 0 && $gotSWARM == 0 && INT_M_PERSON_RELIGIOUS > 5 )
+      {
+        DO ONLY_STAND_AT_MARKERS
+        DO MARKER_ENTRIES 0 -1 -1 -1
+      }
+      ENDIF
+    }
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 45 )
+      {
+        SET INT_ATTR_HOUSE_PERCENTAGE 15
+        SET INT_ATTR_PREF_WARRIOR_PEOPLE 20
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

@@ -1,0 +1,8 @@
+// Attacks on the tribe %1, one at a time (`rhythm`).
+#rhythm
+#launch %1
+    }
+    ENDIF
+  }
+  ENDIF
+}

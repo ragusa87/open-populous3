@@ -2,8 +2,10 @@
 
 **Status (2026-12-29):** the tools are there: levels from code, scripts from source, levels played in order, the skill and the
 design pages (steps 1, 2, 5). The story, the 12 levels and the rules for attacks are agreed (step 4), in
-[campaign/README.md](../campaign/README.md). The user gave the word for all the levels at once (2026-12-29):
-[campaign-levels.md](campaign-levels.md). The three questions below stay open; the levels stand on guesses until then.
+[campaign/README.md](../campaign/README.md). All 12 are made
+(2026-12-29, asked by the user in one go), a page each there. Next: the user plays them in order
+([level-data.md](../todo/level-data.md) "Our own levels") and says what to change. The three questions below stay open; the levels stand
+on guesses until then.
 
 Waiting on a spec session (`just spec-queue`):
 - the statistics of the original's levels ([level-data.md](../todo/level-data.md)): the numbers of every level;
@@ -100,7 +102,7 @@ To do before the levels are designed in detail.
 - [x] 4. The brainstorm with the user: the story, the list of levels.
 - [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
 - [x] 5b. The tools for the land (level-format.md "Shaping the land"); Two shores made again with them.
-- [ ] 6. The levels ([campaign-levels.md](campaign-levels.md)), then changed as the user plays them, by the loop above. Then archive this plan.
+- [ ] 6. The levels: all 12 made (2026-12-29); left: changed as the user plays them, by the loop above. Then archive this plan.
 
 ## Suggestions, to discuss
 The first ideas; the list agreed since is in [campaign/README.md](../campaign/README.md).

@@ -1,0 +1,71 @@
+// Red, one of the two fires. Her first attack is for Green, her second for the player, and so on; she leaves the player
+// alone a turn longer once Green has lost much. The messages are hers to send.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @REDS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 12
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 32
+    SET INT_ATTR_PREF_FIREWARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_FIREWARRIOR_PEOPLE 14
+    SET INT_ATTR_AWAY_WARRIOR 70
+    SET INT_ATTR_AWAY_FIREWARRIOR 30
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 FIRESTORM 1024 6 1 40
+#spell 2 LIGHTNING 512 2 1 24
+    DO SET_MARKER_ENTRY 0 @FIRESTORM -1 0 3 0 0
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 3600
+    SET $whom 0
+    SET $size 8
+    SET $grow 1
+    SET $most 16
+    SET $push 18
+    SET $rest 2160
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found FIRESTORM 2
+#found EARTHQUAKE 3
+      IF ( $first == 0 && $attacks == 1 )
+      {
+        SET $first 1
+        DO CREATE_MSG_INFORMATION_ZOOM 4 @FIELD.xz 0
+      }
+      ENDIF
+      // With Green gone there is only one left to fight.
+      IF ( INT_GREEN_PEOPLE == 0 )
+      {
+        SET $whom 1
+        IF ( $alone == 0 )
+        {
+          SET $alone 1
+#note 5
+        }
+        ENDIF
+      }
+      ENDIF
+      IF ( INT_BLUE_PEOPLE < 12 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+    }
+#rivals GREEN BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

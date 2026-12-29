@@ -1,0 +1,109 @@
+// Red lives with the shaking ground: she knows which pit goes next, and comes while the player repairs. One bolt of
+// lightning at a time, slow and regular.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @BASE
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 20
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 42
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 LIGHTNING 512 1 1 20
+    SET $next 5040
+    SET $size 5
+    SET $grow 2
+    SET $most 12
+    SET $push 14
+    SET $rest 2160
+    SET $shake 3600
+    SET $pit 1
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      IF ( $opening == 0 )
+      {
+        SET $opening 1
+#message 1
+      }
+      ENDIF
+#found FLATTEN 2
+#found LIGHTNING 3
+      IF ( $gotFLATTEN == 1 && $raised == 0 )
+      {
+        SET $raised 1
+        DO TRIGGER_THING @HIDDEN
+      }
+      ENDIF
+      // A pit still open is told of, and shakes a third of a minute later; a filled one never again.
+      IF ( INT_GAME_TURN > $shake && $told == 0 )
+      {
+        SET $deep 999
+#pit 1
+#pit 2
+#pit 3
+#pit 4
+#pit 5
+#pit 6
+        IF ( $deep < 70 )
+        {
+          SET $told 1
+          SET $shake INT_GAME_TURN
+          INCREMENT $shake 240
+        }
+        ELSE
+        {
+          INCREMENT $pit 1
+          IF ( $pit > 6 )
+          {
+            SET $pit 1
+          }
+          ENDIF
+        }
+        ENDIF
+      }
+      ENDIF
+      IF ( INT_GAME_TURN > $shake && $told == 1 )
+      {
+        SET $told 0
+#quake 1
+#quake 2
+#quake 3
+#quake 4
+#quake 5
+#quake 6
+        INCREMENT $pit 1
+        IF ( $pit > 6 )
+        {
+          SET $pit 1
+        }
+        ENDIF
+        SET $shake INT_GAME_TURN
+        INCREMENT $shake 3360
+      }
+      ENDIF
+      IF ( $warned == 0 && $attacks == 1 )
+      {
+        SET $warned 1
+#message 5
+      }
+      ENDIF
+    }
+    EVERY 1024
+    {
+      IF ( INT_BLUE_PEOPLE > 50 )
+      {
+        SET INT_ATTR_HOUSE_PERCENTAGE 26
+      }
+      ENDIF
+    }
+#attack BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

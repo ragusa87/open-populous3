@@ -1,0 +1,51 @@
+// Yellow, the friend: small, steady, she keeps the south and sends a few people against Green and Red in turn.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @YELLOWS
+    DO SET_BASE_RADIUS 16
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 12
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 25
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 18
+    SET INT_ATTR_AWAY_WARRIOR 60
+    SET INT_ATTR_AWAY_RELIGIOUS 40
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+    SET $next 7200
+    SET $whom 0
+    SET $size 5
+    SET $grow 1
+    SET $most 9
+    SET $push 10
+    SET $rest 2880
+  }
+  ELSE
+  {
+    EVERY 64
+    {
+      IF ( $back == 0 && INT_GAME_TURN > 5040 )
+      {
+        SET $back 1
+        DO GIVE_PLAYER_SPELL YELLOW INT_BLAST
+      }
+      ENDIF
+      IF ( INT_GREEN_PEOPLE == 0 )
+      {
+        SET $whom 1
+      }
+      ENDIF
+      IF ( INT_RED_PEOPLE == 0 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+    }
+#rivals GREEN RED
+  }
+  ENDIF
+}
+SCRIPT_END

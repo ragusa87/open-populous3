@@ -1,0 +1,11 @@
+// Attacks on %1 by balloon (`rhythm`), landing at the place %2: with too few balloons it is tried again in half a minute.
+#rhythm
+      SET INT_ATTR_EMPTY_AT_WAYPOINT 1
+      DO ATTACK %1 $size ATTACK_BUILDING INT_NO_SPECIFIC_BUILDING $push INT_NO_SPECIFIC_SPELL INT_NO_SPECIFIC_SPELL INT_NO_SPECIFIC_SPELL ATTACK_BY_BALLOON 1 @%2 -1 -1
+      SET $sent 1
+      INCREMENT $attacks 1
+    }
+    ENDIF
+  }
+  ENDIF
+}

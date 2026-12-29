@@ -1,0 +1,4 @@
+// The shaman's own cast %1 (0 first): the spell %2, every %3 turns at most, at %4 enemies or more, near home only with %5 1,
+// away from it with 0; the higher %6, the longer between two.
+DO SET_SPELL_ENTRY %1 INT_%2 INT_M_SPELL_%2_COST %3 %4 %5
+DO SET_BUCKET_COUNT_FOR_SPELL INT_%2 %6

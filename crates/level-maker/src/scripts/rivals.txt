@@ -1,0 +1,30 @@
+// Attacks on two tribes, on foot (`rhythm`): $whom 0 for %1, 1 for %2. After each it is the other's turn, unless the
+// level sets $whom again.
+#rhythm
+      IF ( $whom == 0 )
+      {
+#launch %1
+      }
+      ELSE
+      {
+#launch %2
+      }
+      ENDIF
+      IF ( $sent == 1 )
+      {
+        IF ( $whom == 0 )
+        {
+          SET $whom 1
+        }
+        ELSE
+        {
+          SET $whom 0
+        }
+        ENDIF
+      }
+      ENDIF
+    }
+    ENDIF
+  }
+  ENDIF
+}

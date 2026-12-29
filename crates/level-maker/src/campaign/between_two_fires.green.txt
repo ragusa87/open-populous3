@@ -1,0 +1,62 @@
+// Green, the other fire: two minutes after Red, so that the player hears of one at a time.
+{
+  IF ( INT_GAME_TURN == 0 )
+  {
+#village
+    DO SET_BASE_MARKER @GREENS
+    DO SET_BASE_RADIUS 18
+    DO SET_DEFENCE_RADIUS 12
+    SET INT_ATTR_HOUSE_PERCENTAGE 12
+    SET INT_ATTR_PREF_WARRIOR_TRAINS 1
+    SET INT_ATTR_PREF_WARRIOR_PEOPLE 36
+    SET INT_ATTR_PREF_RELIGIOUS_TRAINS 1
+    SET INT_ATTR_PREF_RELIGIOUS_PEOPLE 9
+    SET INT_ATTR_AWAY_WARRIOR 80
+    SET INT_ATTR_AWAY_RELIGIOUS 20
+    DO SET_BUCKET_USAGE ON
+#spell 0 BLAST 128 2 1 6
+#spell 1 SWARM 256 4 1 14
+    DO SET_MARKER_ENTRY 0 @EARTHQUAKE -1 0 3 0 0
+    DO MARKER_ENTRIES 0 -1 -1 -1
+    SET $next 5760
+    SET $whom 0
+    SET $size 8
+    SET $grow 1
+    SET $most 16
+    SET $push 18
+    SET $rest 2520
+  }
+  ELSE
+  {
+    EVERY 32
+    {
+      // The ruins in her south taken: the next attack is for whoever took them.
+      DO GET_HEAD_TRIGGER_COUNT @EARTHQUAKE.xz $left
+      IF ( $left == 0 && $angry == 0 )
+      {
+        SET $angry 1
+        SET $whom 1
+      }
+      ENDIF
+      IF ( INT_RED_PEOPLE == 0 )
+      {
+        SET $whom 1
+        IF ( $alone == 0 )
+        {
+          SET $alone 1
+#note 6
+        }
+        ENDIF
+      }
+      ENDIF
+      IF ( INT_BLUE_PEOPLE < 12 )
+      {
+        SET $whom 0
+      }
+      ENDIF
+    }
+#rivals RED BLUE
+  }
+  ENDIF
+}
+SCRIPT_END

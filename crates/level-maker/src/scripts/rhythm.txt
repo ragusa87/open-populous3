@@ -1,0 +1,83 @@
+// When an attack leaves, and what its end means for the next: what comes after this part launches it, and three
+// blocks are left open for it to close. The level sets, at turn 0:
+//   $next   the turn from which one may leave (its story may bring it nearer, or push it away)
+//   $size   people in the next one; $grow more after each; $most at most
+//   $push   the score at which it goes home, 999 for never
+//   $rest   turns between the end of one and the next, a minute more after one that was wiped out
+// and reads $attacks, how many left. $calm 1 holds them all back.
+EVERY 64 40
+{
+  SET $fit INT_M_PERSON_WARRIOR
+  INCREMENT $fit INT_M_PERSON_RELIGIOUS
+  INCREMENT $fit INT_M_PERSON_FIREWARRIOR
+  // The last few braves stay braves: a village of fighters only never grows again.
+  IF ( INT_M_PERSON_BRAVE < 4 )
+  {
+    DO STATE_TRAIN_PEOPLE OFF
+  }
+  ELSE
+  {
+    DO STATE_TRAIN_PEOPLE ON
+  }
+  ENDIF
+  IF ( INT_MY_NUM_PEOPLE < 8 && INT_MY_NUM_KILLED_BY_HUMAN > 10 )
+  {
+    SET $calm 1
+    DO GIVE_UP_AND_SULK ON
+  }
+  ENDIF
+  IF ( $sent == 1 )
+  {
+    IF ( $force == 51 )
+    {
+      SET $sent 0
+      SET $next INT_GAME_TURN
+      INCREMENT $next $rest
+      INCREMENT $next 720
+      INCREMENT $size $grow
+    }
+    ENDIF
+    IF ( $force == 4 || $force == 5 || $force == 52 )
+    {
+      SET $sent 0
+      SET $next INT_GAME_TURN
+      INCREMENT $next $rest
+      INCREMENT $size $grow
+    }
+    ENDIF
+    IF ( $force == 1 || $force == 3 || $force == 6 )
+    {
+      SET $sent 0
+      SET $next INT_GAME_TURN
+      INCREMENT $next 360
+    }
+    ENDIF
+    // One that got lost on its way: forgotten after five minutes.
+    IF ( $sent == 1 && INT_GAME_TURN > $until )
+    {
+      SET $sent 0
+      SET $next INT_GAME_TURN
+    }
+    ENDIF
+    IF ( $size > $most )
+    {
+      SET $size $most
+    }
+    ENDIF
+  }
+  ELSE
+  {
+    // Two minutes late, she goes with half: a level never stays still.
+    SET $need $size
+    SET $late $next
+    INCREMENT $late 1440
+    IF ( INT_GAME_TURN > $late )
+    {
+      DIVIDE $need $size 2
+    }
+    ENDIF
+    IF ( INT_GAME_TURN > $next && $fit >= $need && $calm == 0 )
+    {
+      SET $force 0
+      SET $until INT_GAME_TURN
+      INCREMENT $until 3600
