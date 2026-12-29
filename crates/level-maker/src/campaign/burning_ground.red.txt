@@ -31,6 +31,7 @@
       IF ( $opening == 0 )
       {
         SET $opening 1
+        DO TRIGGER_THING @SMOKES
 #message 1
       }
       ENDIF
@@ -42,6 +43,12 @@
         DO TRIGGER_THING @HIDDEN
       }
       ENDIF
+#filled 1
+#filled 2
+#filled 3
+#filled 4
+#filled 5
+#filled 6
       // A pit still open is told of, and shakes a third of a minute later; a filled one never again.
       IF ( INT_GAME_TURN > $shake && $told == 0 )
       {

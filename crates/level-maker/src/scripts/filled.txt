@@ -1,0 +1,12 @@
+// Level 5: the pit %1 stops smoking once its ground is up.
+IF ( $filled%1 == 0 )
+{
+  DO GET_HEIGHT_AT_POS @PIT%1 $deep
+  IF ( $deep > 69 )
+  {
+    SET $filled%1 1
+    DO DELETE_SMOKE_STUFF @PIT%1.xz 1
+  }
+  ENDIF
+}
+ENDIF

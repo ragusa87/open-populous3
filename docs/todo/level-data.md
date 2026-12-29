@@ -12,7 +12,6 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   simulated player has: 1 to 3 may be too short, 6 too long; are the warnings in time, the texts clear, the French natural?
 - [ ] A closing text for the campaign's end: the last message goes unread when Yellow falls last, as the level is won at once
   (docs/campaign/the-middle-of-the-world.md).
-- [ ] Level 5: smoke over a pit still open, once triggers.md's question is answered.
 
 ## Level flags
 - [ ] Shaman omni (0x02, level 25; rev/levels.md "Level header tribes, level 54 and level names"): her site

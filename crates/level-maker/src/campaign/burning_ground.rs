@@ -104,6 +104,8 @@ pub fn make() -> Made {
         let quake = made.effect(Effect::Earthquake, pit, pit);
         made.event(&format!("PIT{}", i + 1), pit, &[quake]);
     }
+    let smokes = PITS.map(|pit| made.effect(Effect::Smoke, pit, pit));
+    made.event("SMOKES", (48, 97), &smokes);
     made.pyramid(FLATTEN, 1, SpellKind::Flatten, 70);
     made.pyramid(LIGHTNING, 3, SpellKind::Lightning, 90);
     let once = |people| Prayer {
@@ -196,6 +198,25 @@ mod tests {
         assert!(checks.walk(cell(HOME), (46, 51)));
         let huts = checks.room(Hut { size: 1 }, cell(HOME), 14);
         assert!(huts >= 9, "{huts} huts");
+    }
+
+    #[test]
+    fn every_pit_smokes_from_the_start_until_it_is_filled() {
+        let mut game = Game::new(&make(), 1, None);
+        game.play(64);
+        assert_eq!(game.map.ground_smokes.len(), PITS.len());
+        let (x, z) = PITS[2];
+        for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {
+            game.map.terrain.set(x as i32 + dx, z as i32 + dz, 130);
+        }
+        game.play(64);
+        let smoking = |cell: Cell| {
+            let on = |s: &game_core::ground_smoke::GroundSmoke| {
+                (s.at.0 / 512, s.at.1 / 512) == (cell.0 as u16, cell.1 as u16)
+            };
+            game.map.ground_smokes.iter().any(|(_, s)| on(s))
+        };
+        assert_eq!(PITS.map(smoking), [true, true, false, true, true, true]);
     }
 
     #[test]

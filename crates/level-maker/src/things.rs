@@ -33,6 +33,8 @@ pub enum Effect {
     Erosion = 23,
     LandBridge = 24,
     Earthquake = 26,
+    /// A column of smoke, until a script deletes it.
+    Smoke = 0x4F,
 }
 
 /// How a totem is prayed at.

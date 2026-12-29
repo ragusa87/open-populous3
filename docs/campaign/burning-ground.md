@@ -33,7 +33,8 @@ The texts are in `assets/levels/burning-ground/lang/`; this table is what they w
 - Simulated medium player: won at 11 to 35 minutes, without filling a pit.
 
 ## Decisions
-- The pits are a guess of ours until the spec session's answer ([triggers.md](../todo/triggers.md)); no smoke is shown.
+- The pits are after an original mechanic (README.md "Level 5, so far"), ours shaking instead of erupting. Each smokes from the start until its
+  ground is filled.
 - Flatten levels to the height aimed at, so the text says to aim beside the pit.
 
 ## Tests

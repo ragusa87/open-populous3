@@ -225,7 +225,7 @@ Proposed:
 - Holes (a guess, see above): about eight, each leaving about 5 minutes, not all at once, a message as the first one is about to go off. One
   filled is quiet for good; one that went off never does it again, as in the original.
 - So filling them all makes the land safe: the first ones near the village matter most, the far ones can wait. The mana totem is for that.
-- A script reads the ground's height there (`GET_HEIGHT_AT_POS`) and fires the Earthquake (`TRIGGER_THING`); only the smoke has no way to be shown yet.
+- A script reads the ground's height there (`GET_HEIGHT_AT_POS`) and fires the Earthquake (`TRIGGER_THING`); the smoke is a trigger's too, taken away by `DELETE_SMOKE_STUFF`.
 - The first hole is filled with Land Bridge, known since 3; then Flatten's easy pyramid.
 - The mana totem is on the lava ground near a hole, its trigger without a limit (`NumOccurences` 0) and with a long `PrayTime`. It is hidden at first: the script sees that Flatten's pyramid has been used
   (`GET_HEAD_TRIGGER_COUNT` is 1 on a pyramid until then, 0 after) and fires the trigger that raises it. Its mana starts to flow about 80 seconds after the prayer.
@@ -371,7 +371,7 @@ Proposed:
 To check before designing them:
 - Level 1: messages come from a computer tribe's script, and it has no enemy.
 - Level 3: that attacks do cross a bridge raised during the level (a script can ask with `NAV_CHECK`).
-- Level 5: how to show the smoke ([triggers.md](../todo/triggers.md)), and that an Earthquake there only costs the huts near it.
+- Level 5: that an Earthquake there only costs the huts near it.
 - Level 7: that the ridge does stop the aim, that Erosion lowers it enough, and that Land Bridge cannot cross to the island.
 - Level 12: that a hidden totem can stand on a tribe's circle, and rises once the circle has sunk.
 - The end: where a closing text can show; the win dialog has only its headline and reason (outcome.md).
