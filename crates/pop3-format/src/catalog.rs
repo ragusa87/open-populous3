@@ -78,6 +78,8 @@ pub const TOTEM_ANIMATED: usize = 3;
 pub const WINGED_DEATH: usize = 7;
 pub const WINGED_DEATH_BEATING: usize = 100;
 pub const WINGED_DEATH_GLIDING: usize = 107;
+/// The gliding key it is held on as it climbs out of its statue (same file, "Climb-out freeze").
+pub const WINGED_DEATH_CLIMB_OUT: usize = 112;
 pub const WINGED_DEATH_TRANSITION: [usize; 3] = [114, 115, 116];
 /// Totem of the winged death, and the bird perched on top of it.
 pub const WINGED_DEATH_TOTEM: usize = 19;

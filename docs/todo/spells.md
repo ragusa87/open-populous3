@@ -65,8 +65,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Angel of Death
 - [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward and
   trigger type 5; the spell, dev and the statue gift (effect 91) make one.
-- [ ] Statue angel look: the glide pose frozen on key frame 112 while it is held and rising (`Phase::Statue`,
-  `Phase::Rising`), rev/angel-of-death.md "Climb-out freeze".
 - [ ] Visual guesses to confirm (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive"): the
   building and tree tops it clears when not swooping (`BUILDING_TOP` 400, `TREE_TOP` 300) and a drum tower's
   platform (`TOWER_PLATFORM` 250) - the simulation keeps no object heights; the bank's rate back to level (56).
@@ -77,8 +75,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   turn), then turns away and descends to 768; skipped in cheat mode, after 120 turns, beyond 12288 units or if the
   camera moves. Needs the caster's camera carried in the cast `Command` (a design choice).
 - [ ] The wing loop's and transition's rate: 12 a second of game time `[ours]` until the original's draw rate is
-  measured; whether it interpolates positions between turns (ours glides). (The climb-out freeze on key frame 112
-  belongs to the statue angel, item above.)
+  measured; whether it interpolates positions between turns (ours glides).
 - [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics" and "Angel of Death: end, kills, rivals,
   buildings and flight constants"): its shadow growing as it appears, the shadow shattering as it goes in its blast; spinning 16 turns when a whirlwind hits it; a panicked
   vehicle driver setting its vehicle off towards its last destination (a balloon near it unloading the driver).

@@ -23,6 +23,7 @@ use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use game_core::angel_of_death::Flight;
+use game_core::angel_of_death::Phase;
 use game_core::angle::{Angle, TURN};
 use game_core::map::GameMap;
 use game_core::time::{Tick, Ticks};
@@ -102,6 +103,8 @@ pub struct Wings {
     cycle_start: f32,
     current: usize,
     one_shot: Option<OneShot>,
+    /// Out of its statue: one key frame of the glide, still, until it first beats its wings.
+    held: bool,
     /// Loops begun so far: each beat of the wings is heard (`flap_sounds`).
     flaps: u32,
 }
@@ -119,12 +122,29 @@ impl Wings {
             cycle_start: clock.floor(),
             current: catalog::WINGED_DEATH_GLIDING + 1,
             one_shot: None,
+            held: false,
             flaps: 0,
         }
     }
 
+    /// Held on the climb-out's key frame, gliding, set at once.
+    pub fn hold(&mut self) {
+        *self = Wings {
+            drawn: Pose::Gliding,
+            counter: GLIDING_END,
+            current: catalog::WINGED_DEATH_CLIMB_OUT,
+            one_shot: None,
+            held: true,
+            ..*self
+        };
+    }
+
     /// One turn at `clock` asking for `request`.
     pub fn step(&mut self, request: Pose, clock: f32) {
+        self.held &= request == Pose::Gliding;
+        if self.held {
+            return;
+        }
         let end = request.end();
         if self.counter == end {
             if self.drawn != request || self.one_shot.is_some() {
@@ -159,6 +179,14 @@ impl Wings {
 
     /// The morph shown at `clock`: the one-shot under way, else the loop of `morph`, remembering its key frame.
     pub fn shown(&mut self, morph: &Morph, clock: f32) -> Option<MorphFrame> {
+        if self.held {
+            return Some(MorphFrame {
+                from: self.current,
+                to: self.current,
+                num: 0,
+                den: 1,
+            });
+        }
         if let Some(o) = self.one_shot {
             let t = ((clock - o.start).max(0.0) as u32).min(ONE_SHOT_STEPS);
             return Some(MorphFrame {
@@ -175,7 +203,7 @@ impl Wings {
 
     /// The loop frame (0..`len`) at `clock`, None during a one-shot.
     pub fn loop_frame(&self, clock: f32, len: u32) -> Option<u32> {
-        (self.one_shot.is_none() && len > 0)
+        (self.one_shot.is_none() && !self.held && len > 0)
             .then(|| (clock - self.cycle_start).max(0.0) as u32 % len)
     }
 
@@ -574,6 +602,11 @@ impl WorldView for AngelOfDeathView {
         let (at, flight, heading) = track.glide(now);
         g.at = at;
         let clock = self.clock(now);
+        if u.angel
+            .is_some_and(|a| matches!(a.phase, Phase::Statue | Phase::Rising { .. }))
+        {
+            wings.hold();
+        }
         wings.advance(Pose::of(&u.action), clock);
         let mut tip = Vec3::NEG_Z * crate::angel_kit::MOUTH;
         if let Body::Original { mesh, tribe } = &self.body {
@@ -633,7 +666,7 @@ fn puffs_out(u: &Unit, mouth: Vec3, now: Tick) -> Vec<(Vec2, Vec3)> {
     if a.roar > 0 {
         out.push((Vec2::ZERO, mouth));
     }
-    if matches!(a.phase, game_core::angel_of_death::Phase::Appear { .. }) {
+    if matches!(a.phase, Phase::Appear { .. }) {
         let draw = |k: u32| {
             crate::sim_time::seed(u.id.raw() ^ now.to_wire().wrapping_mul(8).wrapping_add(k)) * 2.0
                 - 1.0
@@ -793,12 +826,12 @@ mod tests {
             game_core::balance::Turns::new(100),
         ));
         let state = u.angel.as_mut().unwrap();
-        (state.phase, state.roar) = (game_core::angel_of_death::Phase::Hunt, 0);
+        (state.phase, state.roar) = (Phase::Hunt, 0);
         assert!(puffs_out(&u, mouth, map.now).is_empty(), "just hunting");
         u.angel.as_mut().unwrap().roar = 1;
         assert_eq!(puffs_out(&u, mouth, map.now), [(Vec2::ZERO, mouth)]);
         let state = u.angel.as_mut().unwrap();
-        (state.roar, state.phase) = (0, game_core::angel_of_death::Phase::Appear { left: 3 });
+        (state.roar, state.phase) = (0, Phase::Appear { left: 3 });
         let out = puffs_out(&u, mouth, map.now);
         assert_eq!(out.len(), 2);
         assert!(
@@ -819,6 +852,19 @@ mod tests {
         assert_eq!(w.flaps, 1, "snapping through the transition");
         w.step(Pose::Beating, 18.0);
         assert_eq!(w.flaps, 2, "its new loop begins");
+    }
+
+    #[test]
+    fn out_of_its_statue_its_wings_are_still_until_they_first_beat() {
+        let mut w = Wings::new(0.0);
+        w.hold();
+        (1..30).for_each(|t| w.step(Pose::Gliding, t as f32));
+        let frame = w.shown(&angel_morph(), 30.5).unwrap();
+        assert_eq!((frame.from, frame.to), (112, 112));
+        assert_eq!((w.flaps, w.loop_frame(30.5, 12)), (0, None));
+        w.step(Pose::Beating, 30.0);
+        let frame = w.shown(&angel_morph(), 31.0).unwrap();
+        assert_eq!((frame.from, frame.to), (112, 114), "on to the transition");
     }
 
     #[test]

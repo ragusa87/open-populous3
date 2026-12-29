@@ -9,7 +9,6 @@ CC0 trees and unit sheets, the generated building kit and the spell and building
 - [ ] Our building icons (`assets/icons/buildings`) also on the minimap (dots today, as the original's; to decide).
 - [ ] Spell icons to redraw: Convert and Ghost Army (hard to read at tile size), Flatten (a bowl), Firestorm (one
   flame, close to the camp fire), Armageddon (modern towers).
-- [ ] The discovery marker.
 - [ ] The encyclopaedia's inline pictures (`encyclopaedia/markup.rs` `picture_sprite`: figures, wood piles, the
   12-step bar) without the original files: text bars and nothing today.
 - [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
