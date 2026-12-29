@@ -546,7 +546,7 @@ impl Action {
             Action::OnFire { .. } => "Burning",
             Action::Dying { .. } => "Dying",
             Action::Dead { .. } => "Dead",
-            Action::BuildingSite(_) => "Building the site",
+            Action::BuildingSite(_) => "Raising stones",
             Action::Spirit { .. } => "Dead",
             Action::AroundFire { .. } => "Around the fire",
             Action::Grazing { drink: false, .. } => "Eating",

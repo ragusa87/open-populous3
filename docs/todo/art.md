@@ -6,7 +6,7 @@ Open work on art for the `--no-original` path and on using the original sprites.
 
 ## Art (assets.md)
 CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
-- [ ] Our building icons (`assets/icons/buildings`) also in the tooltips and on the minimap.
+- [ ] Our building icons (`assets/icons/buildings`) also on the minimap (dots today, as the original's; to decide).
 - [ ] Spell icons to redraw: Convert and Ghost Army (hard to read at tile size), Flatten (a bowl), Firestorm (one
   flame, close to the camp fire), Armageddon (modern towers).
 - [ ] The discovery marker.

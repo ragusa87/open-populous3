@@ -106,6 +106,8 @@ pub struct TooltipModel {
     pub bars: Vec<Bar>,
     /// The button at the top right.
     pub toggle: Option<Toggle>,
+    /// The building whose picture stands before the name, with our own art.
+    pub picture: Option<BuildingKind>,
 }
 
 impl TooltipModel {
@@ -115,6 +117,7 @@ impl TooltipModel {
         self.lines == other.lines
             && self.rows == other.rows
             && self.toggle == other.toggle
+            && self.picture == other.picture
             && self
                 .bars
                 .iter()
@@ -129,6 +132,7 @@ impl TooltipModel {
     fn same_shape(&self, other: &TooltipModel) -> bool {
         self.lines.len() == other.lines.len()
             && self.toggle == other.toggle
+            && self.picture == other.picture
             && self.rows.len() == other.rows.len()
             && self
                 .rows
@@ -318,6 +322,7 @@ pub fn building_model(
     let b = &map.buildings[i];
     let mut model = TooltipModel {
         lines: vec![b.kind.name()],
+        picture: Some(b.kind),
         ..default()
     };
     let holder = Holder::Building(i);
@@ -467,6 +472,7 @@ pub fn totem_model(
         }]
     };
     Some(TooltipModel {
+        picture: None,
         lines: vec![totem.kind.name().to_string()],
         rows,
         bars,
@@ -1086,7 +1092,7 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps, fires, woods, rig, people): (
+    (vehicles, curve, swamps, fires, woods, rig, people, assets): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
@@ -1094,6 +1100,7 @@ fn show_tooltip(
         Query<(&crate::wood::WoodView, &GlobalTransform)>,
         Res<crate::camera::CameraRig>,
         Query<(&crate::units::UnitView, &GlobalTransform)>,
+        Res<AssetServer>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
@@ -1261,7 +1268,7 @@ fn show_tooltip(
                 },
                 Pickable::IGNORE,
             ))
-            .with_children(|t| spawn_content(t, &model, &mut icons, &mut images));
+            .with_children(|t| spawn_content(t, &model, &assets, &mut icons, &mut images));
         });
     });
     state.model = Some(model);
@@ -1315,12 +1322,21 @@ fn set_bars(
 /// The tooltip's text lines and slot rows, each line/slot tagged (`TooltipLine`/`TooltipIcon`/`TooltipArrow`)
 /// so `update_content` can redraw them in place later without despawning anything, as long as the shape
 /// (`TooltipModel::same_shape`) stays the same.
+/// The side of a building's picture before its name, pixels.
+const PICTURE_SIZE: f32 = 20.0;
+
 fn spawn_content(
     t: &mut ChildSpawnerCommands,
     model: &TooltipModel,
+    assets: &AssetServer,
     icons: &mut IconImages,
     images: &mut Assets<Image>,
 ) {
+    let picture = (model.picture)
+        .filter(|_| !icons.original())
+        .and_then(|kind| {
+            crate::hud::build::generated_picture_asset(crate::blueprint::Plan::Building(kind))
+        });
     for (k, line) in model.lines.iter().enumerate() {
         let text = (
             Text::new(line.clone()),
@@ -1333,6 +1349,37 @@ fn spawn_content(
             Pickable::IGNORE,
             TooltipLine(k),
         );
+        let picture = picture.as_ref().filter(|_| k == 0).map(|path| {
+            (
+                ImageNode::new(assets.load(path)),
+                Node {
+                    width: px(PICTURE_SIZE),
+                    height: px(PICTURE_SIZE),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            )
+        });
+        let name = |parent: &mut ChildSpawnerCommands| match picture {
+            None => {
+                parent.spawn(text);
+            }
+            Some(picture) => {
+                parent
+                    .spawn((
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(5),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|p| {
+                        p.spawn(picture);
+                        p.spawn(text);
+                    });
+            }
+        };
         match model.toggle.filter(|_| k == 0) {
             Some(toggle) => {
                 t.spawn((
@@ -1345,13 +1392,11 @@ fn spawn_content(
                     Pickable::IGNORE,
                 ))
                 .with_children(|top| {
-                    top.spawn(text);
+                    name(top);
                     spawn_toggle(top, toggle, icons, images);
                 });
             }
-            None => {
-                t.spawn(text);
-            }
+            None => name(t),
         }
     }
     for (row_index, row) in model.rows.iter().enumerate() {

@@ -151,6 +151,8 @@ on its top, not any more [ours].
 A totem's tooltip never names its reward: the player only finds out what it gives when it is granted [player].
 
 ## Icons [ours]
+Without the original files a building's name has its panel icon before it (`TooltipModel::picture`).
+
 With the original files a person is its kind's teal figure (`hfx0-0.dat` 75-80, sprites.md, drawn 1:1 in an
 18 x 24 slot), greyed and half seen through when a placeholder, whatever the tribe (`tooltip::sprite_pixels`, `IconImages`).
 Otherwise (`--no-original`, wildmen) generated in code: a small silhouette per unit kind (head and body shapes, a
