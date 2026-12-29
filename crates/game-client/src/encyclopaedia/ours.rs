@@ -174,26 +174,32 @@ pub fn text(n: usize) -> &'static str {
         }
         40 => {
             "<t>Shaman</t>Your leader, and the only one who casts <a 22>spells</a>. When she dies she comes back at \
-             her <a 5>reincarnation site</a>."
+             her <a 5>reincarnation site</a>.<r><r>\
+             <i 20> Life<r><i 10> Blows<r><i 19> Speed"
         }
         41 => {
             "<t>Brave</t>Builds, fetches wood, crews the boat and balloon huts, and trains into any of the others. \
-             Can fight when it must, poorly."
+             Can fight when it must, poorly.<r><r>\
+             <i 14> Life<r><i 10> Blows<r><i 19> Speed"
         }
         42 => {
-            "<t>Warrior</t>The best in a hand-to-hand fight, and the one to send against buildings. Trained in the <a 15>warrior hut</a>."
+            "<t>Warrior</t>The best in a hand-to-hand fight, and the one to send against buildings. Trained in the <a 15>warrior hut</a>.<r><r>\
+             <i 19> Life<r><i 20> Blows<r><i 17> Speed"
         }
         43 => {
             "<t>Firewarrior</t>Throws fire from afar, at people, <a 11>balloons</a> and the <a 37>Angel of Death</a>. \
-             Weak when it comes to blows. Trained in the <a 18>firewarrior hut</a>."
+             Weak when it comes to blows. Trained in the <a 18>firewarrior hut</a>.<r><r>\
+             <i 12> Life<r><i 10> Blows<r><i 18> Speed"
         }
         44 => {
             "<t>Preacher</t>Enemies near by sit down to listen, and after a while join you. Another preacher does \
-             not listen: the two fight. Trained in the <a 16>temple</a>."
+             not listen: the two fight. Trained in the <a 16>temple</a>.<r><r>\
+             <i 15> Life<r><i 10> Blows<r><i 17> Speed"
         }
         45 => {
             "<t>Spy</t>Takes the colours of another tribe and walks among its people, and sets fire to its \
-             buildings. Guard towers and spies see through it. Trained in the <a 17>spy hut</a>."
+             buildings. Guard towers and spies see through it. Trained in the <a 17>spy hut</a>.<r><r>\
+             <i 12> Life<r><i 10> Blows<r><i 20> Speed"
         }
         46 => {
             "<t>Orders</t>Click people to select them, or drag a box round them, then click where they should go or \
@@ -327,6 +333,43 @@ mod tests {
                     assert!(topic < COUNT && topic != n, "topic {n} to {topic}");
                 }
             }
+        }
+    }
+
+    /// A follower's page ends with its life, blows and speed in 12ths of the best follower's, by our own balance.
+    #[test]
+    fn the_followers_ratings_follow_the_balance() {
+        use game_core::unit::UnitKind as K;
+        let b = game_core::balance::Balance::ours();
+        let all = [
+            (40, K::Shaman, b.units.shaman),
+            (41, K::Brave, b.units.brave),
+            (42, K::Warrior, b.units.warrior),
+            (43, K::Firewarrior, b.units.firewarrior),
+            (44, K::Preacher, b.units.preacher),
+            (45, K::Spy, b.units.spy),
+        ]
+        .map(|(n, k, life)| {
+            let values = [life as i32, b.fight_damage.of(k) as i32, b.speeds.of(k)];
+            (n, values)
+        });
+        for (n, values) in all {
+            let want: Vec<usize> = (0..3)
+                .map(|i| {
+                    let best = all.iter().map(|a| a.1[i]).max().unwrap();
+                    ((values[i] * 12 + best / 2) / best) as usize
+                })
+                .collect();
+            let shown: Vec<usize> = parse(text(n))
+                .iter()
+                .flatten()
+                .flatten()
+                .filter_map(|p| match p.style {
+                    Style::Picture(i) => super::super::markup::rating(i),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(shown, want, "topic {n}");
         }
     }
 

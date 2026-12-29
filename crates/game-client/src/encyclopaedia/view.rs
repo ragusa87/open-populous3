@@ -20,6 +20,10 @@ const BODY: Color = Color::srgb(0.95, 0.91, 0.82);
 const LINK: Color = Color::srgb(0.45, 0.88, 0.42);
 const LINK_HOVERED: Color = Color::srgb(1.0, 0.55, 0.35);
 const LOCKED: Color = Color::srgb(0.62, 0.58, 0.50);
+/// A rating's bar without the original files: its steps' size and gap, pixels, and the colour of those not reached.
+const BAR_STEP: Vec2 = Vec2::new(8.0, 12.0);
+const BAR_GAP: f32 = 2.0;
+const BAR_EMPTY: Color = Color::srgb(0.28, 0.21, 0.13);
 const LINE: f32 = 22.0;
 /// Pixels a notch of the wheel or an arrow key scrolls.
 const STEP: f32 = 3.0 * LINE;
@@ -220,6 +224,7 @@ fn fill(
     mut boxes: Query<(Entity, Ref<Shows>, Option<&mut ScrollPosition>)>,
     mut picture: Query<(Entity, &mut Node), With<PictureBox>>,
     mut glyphs: crate::hud::spells::FlyingGlyphs,
+    server: Res<AssetServer>,
 ) {
     let mut opened = false;
     for (entity, shows, scroll) in &mut boxes {
@@ -258,7 +263,15 @@ fn fill(
     if !opened && !pages.is_changed() {
         return;
     }
-    let glyph = topics::spell(pages.history.topic()).and_then(|k| glyphs.glyph(k));
+    let topic = pages.history.topic();
+    // Our building icons are for a game without the original's art, as on the panel.
+    let icon = topics::plan(topic)
+        .filter(|_| !glyphs.original())
+        .and_then(crate::hud::build::generated_picture_asset);
+    let glyph = (topics::spell(topic)
+        .and_then(|k| glyphs.glyph(k))
+        .map(|g| g.0))
+    .or_else(|| icon.map(|path| server.load(path)));
     for (entity, mut node) in &mut picture {
         commands.entity(entity).despawn_children();
         node.display = if glyph.is_some() {
@@ -266,7 +279,7 @@ fn fill(
         } else {
             Display::None
         };
-        if let Some((image, _)) = &glyph {
+        if let Some(image) = &glyph {
             commands.entity(entity).with_child((
                 ImageNode::new(image.clone()).with_color(TITLE),
                 Node {
@@ -320,6 +333,12 @@ fn write_line(
                             ));
                             continue;
                         }
+                        if let Style::Picture(n) = piece.style {
+                            if let Some(full) = super::markup::rating(n) {
+                                spawn_bar(w, full);
+                            }
+                            continue;
+                        }
                         if piece.text.is_empty() {
                             continue;
                         }
@@ -344,6 +363,30 @@ fn write_line(
                         }
                     }
                 });
+            }
+        });
+}
+
+/// A rating's 12 steps, `full` of them lit.
+fn spawn_bar(parent: &mut ChildSpawnerCommands, full: usize) {
+    parent
+        .spawn(Node {
+            column_gap: px(BAR_GAP),
+            align_items: AlignItems::Center,
+            margin: UiRect::right(px(6)),
+            ..default()
+        })
+        .with_children(|bar| {
+            for step in 0..12 {
+                bar.spawn((
+                    Node {
+                        width: px(BAR_STEP.x),
+                        height: px(BAR_STEP.y),
+                        ..default()
+                    },
+                    BackgroundColor(if step < full { TITLE } else { BAR_EMPTY }),
+                    Pickable::IGNORE,
+                ));
             }
         });
 }

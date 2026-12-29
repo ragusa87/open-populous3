@@ -13,7 +13,7 @@ pub enum Style {
         topic: usize,
         nth: usize,
     },
-    /// Inline picture `n` (`picture_sprite`), its text what stands for it without the original files.
+    /// Inline picture `n` (`picture_sprite`; without the original files, a `rating` as a bar and the others left out).
     Picture(usize),
 }
 
@@ -77,15 +77,9 @@ pub fn picture_sprite(n: usize) -> Option<usize> {
     TABLE.get(n).copied()
 }
 
-/// What stands for inline picture `n` without the original files: 9 to 20 a rating in 12 steps, the others nothing.
-fn picture(n: usize) -> String {
-    match n {
-        9..=20 => {
-            let full = n - 8;
-            format!("{}{}", "|".repeat(full), ".".repeat(12 - full))
-        }
-        _ => String::new(),
-    }
+/// The 12-step bar's length for inline picture `n`, 1 to 12; None for the other pictures.
+pub fn rating(n: usize) -> Option<usize> {
+    (9..=20).contains(&n).then(|| n - 8)
 }
 
 #[derive(Default)]
@@ -120,7 +114,7 @@ impl Lines {
     /// Inline picture `n`, a word of its own.
     fn picture(&mut self, n: usize) {
         self.line.push(vec![Piece {
-            text: picture(n),
+            text: String::new(),
             style: Style::Picture(n),
         }]);
         self.glued = false;
@@ -190,7 +184,7 @@ mod tests {
         assert_eq!(parse("1 < 2").len(), 1);
         assert_eq!(parse("<i 0>x")[0][0][0].style, Style::Picture(0));
         assert_eq!(parse("<i 0>x")[0][1][0].text, "x", "a word of its own");
-        assert_eq!(parse("<i 11>")[0][0][0].text, "|||.........");
+        assert_eq!([8, 9, 20, 21].map(rating), [None, Some(1), Some(12), None]);
         assert_eq!(picture_sprite(9), Some(1603));
         assert_eq!(picture_sprite(16), picture_sprite(15), "a data quirk");
         assert_eq!(picture_sprite(20), Some(1614));

@@ -339,7 +339,8 @@ ours.
   emphasis, link, inline picture `<i N>`: the install's `hfx0-0.dat` sprite by the original's table
   (`markup::picture_sprite`: 0-8 figures and wood piles, 9-20 the 12-step bar rising, 16 repeating 15's; rev/ui.md
   "Encyclopaedia: the query button, inline pictures, the site's area" [exe]), drawn at its own size; without the
-  original files the bar is written as text and the other pictures left out [ours].
+  original files the bar is drawn as 12 steps and the other pictures left out. Our own follower pages end with such
+  bars: life, blows and speed in 12ths of the best follower's (a test keeps them to `Balance::ours`) [ours].
 - **Locks** (`topics::open_to`): a spell's page once the player has the spell, a building's (the people it trains, the
   vehicles it makes, sabotage) once he can build it, the others always. A locked link is grey and opens topic 74.
 - **Opening** (`encyclopaedia::open`): F1, on the panel widget under the pointer (by its tooltip's text,

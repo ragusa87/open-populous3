@@ -388,6 +388,11 @@ impl FlyingGlyphs<'_> {
         self.icons.sprite(index, &mut self.images)
     }
 
+    /// Whether the install's sprites are there to draw with.
+    pub fn original(&self) -> bool {
+        self.icons.original()
+    }
+
     pub fn glyph(&mut self, kind: SpellKind) -> Option<(Handle<Image>, Color)> {
         let original = self
             .icons

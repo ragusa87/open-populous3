@@ -1,6 +1,7 @@
 //! The Encyclopaedia's topics (rev/menus.md "Encyclopaedia"): their numbers, which are locked until their spell or
 //! building is there, the one for a thing or a panel widget, and the history of those read.
 
+use crate::blueprint::Plan;
 use crate::hover::HoverTarget;
 use game_core::build_book::BuildAvailability;
 use game_core::building::BuildingKind;
@@ -68,6 +69,15 @@ const BUILDINGS: [(usize, BuildingKind); 8] = [
 /// The spell whose page topic `n` is.
 pub fn spell(n: usize) -> Option<SpellKind> {
     SPELLS.iter().find(|s| s.0 == n).map(|s| s.1)
+}
+
+/// What the Build page places that topic `n` is about: a building, or the guard post.
+pub fn plan(n: usize) -> Option<Plan> {
+    if n == GUARD_POST {
+        return Some(Plan::Campfire);
+    }
+    let building = BUILDINGS.iter().find(|b| b.0 == n);
+    building.map(|b| Plan::Building(b.1))
 }
 
 /// The building topic `n` needs: its own page's, or the one that makes what the page is about.
