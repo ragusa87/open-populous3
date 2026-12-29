@@ -20,7 +20,7 @@
 //! (`tend_native_ai`), and the handful of `pub(crate)` entry points `ai_script.rs` calls into.
 
 use crate::build_book::BuildAvailability;
-use crate::building::{BuildingKind, Stage};
+use crate::building::{Building, BuildingKind, Stage};
 use crate::command::Command;
 use crate::headcount::State as HeadcountState;
 use crate::map::{GameMap, torus_dist2};
@@ -697,11 +697,25 @@ impl GameMap {
                     .find(|b| b.owner == owner)
                     .map(|b| (b.x, b.z))
             })
+            .map(|at| self.outdoors(at))
+    }
+
+    /// `at`, or when a building stands on it its door: nobody walks to or from inside its walls [ours].
+    fn outdoors(&self, at: (u16, u16)) -> (u16, u16) {
+        if !self.behind_walls(at) {
+            return at;
+        }
+        let there = self.buildings.iter().find(|b| {
+            let cell = |p: u16| crate::unit::cell_of(p);
+            b.walled_cells(self.terrain.size() as i32)
+                .contains(&(cell(at.0), cell(at.1)))
+        });
+        there.map_or(at, Building::door)
     }
 
     /// The home point (rev/ai.md "Shaman targeting, guards and the base marker"): where the tribe placed its first
     /// building, else its start point (its reincarnation site's, enabled or not [guess: the original's start point
-    /// is likely the site]), else its shaman.
+    /// is likely the site]), else its shaman. In front of that building's door once it has walls (`outdoors`).
     pub(crate) fn ai_home(&self, owner: TribeId) -> Option<(u16, u16)> {
         self.ai_index(owner)
             .and_then(|i| self.ai[i].first_site)
@@ -712,6 +726,7 @@ impl GameMap {
                     .map(|s| (s.x, s.z))
             })
             .or_else(|| self.shaman_of(owner).map(|s| (s.x, s.z)))
+            .map(|at| self.outdoors(at))
     }
 
     /// Remembers `at` as the tribe's first building site, if it has none yet.
@@ -1941,6 +1956,33 @@ mod tests {
         map.ai_set_attr(owner, InternalVar(1025), 999); // INT_ATTR_MAX_ATTACKS
         map.ai_set_attr(owner, MAX_BUILDINGS_ON_GO, 1);
         map
+    }
+
+    #[test]
+    fn it_goes_on_building_once_its_first_building_stands() {
+        let mut map = map_with_ai(TribeId::Blue);
+        map.tribe_state[0].buildings =
+            crate::build_book::BuildBook::all(BuildAvailability::Available);
+        map.ai_set_delay_main_drum_tower(TribeId::Blue, true);
+        map.ai_set_attr(TribeId::Blue, HOUSE_PLACES, 10);
+        let first = (26 * 512, 26 * 512);
+        map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            first.0,
+            first.1,
+            0,
+        ));
+        map.update_walls();
+        map.ai_note_site(TribeId::Blue, first);
+        assert!(map.behind_walls(first));
+        let home = map.ai_home(TribeId::Blue).unwrap();
+        assert!(!map.behind_walls(home), "its door, where people can stand");
+        map.spawn(TribeId::Blue, UnitKind::Brave, (31 * 512, 28 * 512));
+        for _ in 0..SWEEP_EVERY.period() * 20 {
+            map.tick();
+        }
+        assert!(map.buildings.len() > 1, "a second hut planned");
     }
 
     #[test]
