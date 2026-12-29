@@ -14,6 +14,8 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
     enemy. Also as ratios, player to enemy, and people to land area.
   - Attacks: the first one's turn, the time between two, their size and kinds, the score they withdraw at (`ATTACK`'s `damage`), the spells
     with them. What starts them: the turn, the tribe's own number of people, or something the player did; how often each is used.
+  - Land: the share that is flat enough to build on, that is walkable, and too steep; heights (middle and highest); how ragged the coasts are
+    (coast length to area); how wide the valleys and passes between villages are.
   - Growth aimed for: `HOUSE_PERCENTAGE`, `PREF_*_PEOPLE`, `PREF_*_TRAINS`, and the attributes that change most along the campaign.
   - Out: ranges (lowest, middle, highest) for the first, middle and last levels, in a new docs/specs/level-design.md. No table per level, no
     script, name, map or position there: the per-level output stays in a scratch folder.

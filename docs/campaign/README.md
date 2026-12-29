@@ -48,6 +48,21 @@ The rest of the story, agreed too:
   user, 2026-12-29).
 - The original has a sinking island and spells found in pyramids too: maps and events must be clearly ours.
 
+## The land
+Wanted by the user (2026-12-29): land that looks real, with variations in height, curves and hills; familiar, not generated.
+Proposed, to discuss:
+- The land tells a story before it is shaped: one sentence a level, such as "a ridge that broke in two and let the sea in". Then the large
+  shapes by hand, the small ones by the tools.
+- Coasts are drawn, never round: bays, a headland, a spit; a beach on the gentle side, a cliff on the steep one.
+- Hills come in chains with a bent crest and saddles, one side steeper than the other. No cone alone on a plain.
+- Valleys run from the heights to the sea, widening, and are the natural ways: a path curves round a hill rather than through it.
+- Plains roll a little. Ground for a village is eased into the land around it, with an uneven edge, never a flat square.
+- One place to remember in each level (a split rock, a hooked bay, twin hills), used in its messages and its fights.
+- Trees follow the land: thick in valleys and on the sheltered side, thin on crests, none on the beach. No even spacing.
+- The land serves the play first: where people must walk and build is checked, not only looked at.
+
+The tools to make it, the same for every level: [land-tools.md](../plans/land-tools.md).
+
 ## How the enemies attack
 Agreed with the user (2026-12-29). How the commands behave: ai-scripts.md "Attacks and spells".
 - A computer tribe builds, trains and defends by itself, but never decides to attack: every attack is a line of its script (`ATTACK`). So we
