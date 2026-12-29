@@ -27,8 +27,8 @@ cannot read ours, so they are kept apart on every count:
   `POP3_SAVE_DIR=dir` instead; never the install, which is read-only to us anyway;
 - their own extension, `.opsave` (the file name is the typed name: letters, digits, space, `-`, `_`, at most 32);
 - their own magic (`OPSV`) and version, checked before anything else is read. The pages list only `*.opsave` files,
-  each from its header alone (`game_core::save::decode_first`); one this version cannot load is shown greyed with why
-  ("other version", "damaged", "not a save") and cannot be picked.
+  each from its header alone (`game_core::save::decode_header`); one this version cannot load is shown greyed with why
+  ("old version", "newer version", "damaged", "not a save") and cannot be picked.
 - Written beside then renamed over (`user_settings::write_atomic`): a crash never leaves half a save.
 
 ## Launch options
@@ -37,8 +37,9 @@ cannot read ours, so they are kept apart on every count:
 - `MENU=save|load|name`: paused on the Save game page, the Load game page, or the name field, for shots.
 
 ## The file
-`MAGIC` (`OPSV`), `SAVE_VERSION` (u32, little endian), then the postcard encoding of the client's `SaveFile`
-(`game-client/src/savegame.rs`):
+`MAGIC` (`OPSV`), `SAVE_FORMAT` (the layout, 100) and `SCHEMA` (the saved types' level, "Versions" below), both u32 little
+endian; then the client's `SaveFile` (`game-client/src/savegame.rs`): its header in CBOR, then the rest (`game`, `client`)
+in CBOR compressed with zlib, whose check sum tells a damaged file:
 - `header`: level name (`levels::game_name`: an original level's in the player's language file when it has one, else the
   map's), level file (to find it again in the level list, for the level label and PgUp/PgDn: an original level by its
   path, one of ours by its folder's name, as the game may have moved; none for a sandbox), tick,
@@ -100,10 +101,27 @@ header's. Kept in `settings.json` with the progress (`Progress::abilities`) [our
 campaign header, `SAVGAM00.HDR`, not written by us]. Not checked against the original in play.
 
 ## Versions
-A save of another `SAVE_VERSION` is refused ("saved by another version"), not migrated. Before v1 saves need not
-survive a release: `SAVE_VERSION` is bumped once per release that changed a saved type (in game-core or the
-client's `SaveFile`), in the release commit, not in each feature commit. From v1 they must keep loading: a
-self-describing format with migration steps (docs/plans/savegame-compat.md).
+A save must keep loading in every later version of the game (from the format below on; the user's decision, 2026-12-29).
+It plays on under the new version's rules: exact replay holds within one version only.
+- **By name**: every field and enum variant is saved under its name, so these need no migration: a new field **with
+  `#[serde(default)]`** (or `default = "fn"` for the old behaviour), a removed field (skipped), fields or variants
+  moved, a new variant, a wider integer. A new field without a default breaks every older save.
+- **By a migration step**: a field renamed, or whose type, unit or meaning changed; a variant renamed or removed; a
+  value added to a tuple, or the length of a fixed-size array (both saved by position). Bump `SCHEMA` and add a step to
+  `MIGRATIONS` (`game_core::save::migrate`, helpers to find, rename and walk): it edits the saved tree (CBOR values)
+  before today's types read it, header and body each on their own. Steps run in order from the save's schema, and are
+  never removed. A rename alone can also be `#[serde(alias = "old")]`, no step. What needs game logic goes in
+  `GameMap::after_load`.
+- **Refused**: a save of a later schema or layout ("newer version"), one from 0.2 or before ("old version": fields by
+  position, without names, version 1 to 23 where `SAVE_FORMAT` is now, hence its 100).
+
+### Kept saves
+`crates/game-client/tests/saves/<release>/*.opsave`: games saved by each release, random ones (`game_core::random_play`,
+700 turns) on our sandboxes, two generated maps and Two shores, never anything of the original's. The test
+`every_kept_save_loads_and_plays_on` loads each and plays 300 turns, so a change that breaks the players' saves fails
+it. It sees only what those games hold: a variant none of them has is on the author. A kept save is never written again to
+make the test pass. Each release adds its own: `just keep-saves <release>`. The first, `0.3.0-dev`, are from the day the
+format was made.
 
 ## Not yet
 Open work: [../todo/menu.md](../todo/menu.md) "Saved games".

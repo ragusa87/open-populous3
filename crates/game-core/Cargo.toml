@@ -8,7 +8,8 @@ license.workspace = true
 pop3-format = { path = "../pop3-format" }
 pop3-ai-script = { path = "../pop3-ai-script" }
 serde = { version = "1", features = ["derive"] }
-postcard = { version = "1", default-features = false, features = ["alloc"] }
+ciborium = "0.2"
+flate2 = "1"
 serde-big-array = "0.5"
 
 [[example]]

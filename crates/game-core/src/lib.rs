@@ -94,6 +94,7 @@ pub mod physics;
 pub mod placement;
 pub mod plant;
 pub mod production;
+pub mod random_play;
 pub mod save;
 pub mod schedule;
 pub mod script_ui;

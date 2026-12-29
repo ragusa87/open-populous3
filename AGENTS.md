@@ -122,7 +122,7 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - `just test` (or `cargo test --workspace`): must pass before committing.
 - `cargo fmt --all`: run before committing; CI (`.github/workflows/ci.yml`) fails on unformatted code.
 - Releasing: the version lives only in the root `Cargo.toml` (`[workspace.package] version`). Bump it, run
-  `cargo update --workspace` (the release builds `--locked`), merge to main, then run the Release workflow by hand
+  `cargo update --workspace` (the release builds `--locked`), `just keep-saves <version>` and commit them, merge to main, then run the Release workflow by hand
   (`gh workflow run release.yml --ref main`): it tags `v<version>` and publishes. No tag is pushed by hand.
 - `cargo run -p game-core --example soak -- [seeds] [ticks] [level.dat...]`: random commands on every sandbox, two
   generated maps and the levels given; checks for panics, replays that differ and saves that do not go on the same. Run it
@@ -173,9 +173,8 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - Saved games (docs/specs/savegame.md): `<name>.opsave` in `<data dir>/open-populous/saves/` (`POP3_SAVE_DIR=dir`
   instead), never mixed with the original game's saves; F9/F8 quick save/load, Save/Load game in the menus.
   `POP3_LOAD=file` starts on a save, `SAVE_AT=n` quick-saves `n` frames in, `MENU=save|load|name` opens those pages
-  (headless; `MENU=levels`: the main menu's level page). Before v1, `game_core::save::SAVE_VERSION`
-  is bumped once per release (in the release commit), not in feature commits; from v1 saves must keep loading
-  (docs/plans/savegame-compat.md).
+  (headless; `MENU=levels`: the main menu's level page). Saves must keep
+  loading in later versions (see Rules).
 - Original files: `$POP3_INSTALL`, else auto-detected (Wine prefixes, `C:\Program Files*\Bullfrog\*`) by `pop3_format::install`; `--no-original` skips it. Read-only, never modify or ship them, with one exception: the campaign's progress is written into an existing `save/SAVGAM00.HDR` in place (its 30 level flag words and the current level byte only, `levels::write_original`; never created, never by a headless run).
 
 ## Rules
@@ -203,6 +202,9 @@ None of this persists across cloud sessions: put it in the environment's setup s
   frame, seeded by stable ids; UI, camera and mouse feedback, and the clouds' drift, stay on `Res<Time>`. A new kind of visual for a
   game-core object is a `views::WorldView` with its own plugin (docs/architecture.md "Client: world visuals").
 - A `Mesh` without vertices reaching the renderer, even hidden, makes Bevy (seen on 0.19) log "Use-after-free ... unallocated key": make the mesh when there is data, or fill it the frame it is added (terrain, site marks).
+- Saved types (all of `GameMap`, the client's `SaveFile`): a new field gets `#[serde(default)]`; a field or variant renamed,
+  retyped or given another meaning gets a migration step and a `SCHEMA` bump (docs/specs/savegame.md "Versions"). Never
+  regenerate a kept save (`crates/game-client/tests/saves`) to get its test to pass.
 - All grid access wraps (`rem_euclid`): the map is a torus.
 - Bevy APIs change between versions: check `~/.cargo/registry/src/*/bevy_*-0.20.*` before guessing.
 - Shaders are WESL (`.wesl`, Bevy 0.20): `import bevy_pbr::render::forward_io::VertexOutput;`, `@group(constants::MATERIAL_BIND_GROUP)`, `@if(DEF)`; a `ShaderDefVal::UInt`/`Int` def is read as `constants::NAME`.

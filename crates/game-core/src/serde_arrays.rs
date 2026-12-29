@@ -28,19 +28,19 @@ mod tests {
     #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
     struct Holder(#[serde(with = "super::option")] Option<[(u8, u8); 40]>);
 
+    fn reread(v: &impl serde::Serialize) -> Result<Holder, ciborium::value::Error> {
+        ciborium::Value::serialized(v)?.deserialized()
+    }
+
     #[test]
     fn an_optional_big_array_round_trips() {
         for h in [Holder(None), Holder(Some([(1, 2); 40]))] {
-            let bytes = postcard::to_allocvec(&h).unwrap();
-            assert_eq!(postcard::from_bytes::<Holder>(&bytes).unwrap(), h);
+            assert_eq!(reread(&h).unwrap(), h);
         }
     }
 
     #[test]
     fn a_wrong_length_is_an_error() {
-        #[derive(serde::Serialize)]
-        struct Short(Option<Vec<(u8, u8)>>);
-        let bytes = postcard::to_allocvec(&Short(Some(vec![(0, 0); 3]))).unwrap();
-        assert!(postcard::from_bytes::<Holder>(&bytes).is_err());
+        assert!(reread(&Some(vec![(0u8, 0u8); 3])).is_err());
     }
 }

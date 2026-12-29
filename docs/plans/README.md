@@ -5,7 +5,6 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 
 | Plan | Stage | Next, or waiting on |
 |---|---|---|
-| [Saves that keep loading](savegame-compat.md) | ready | built just before v1 |
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
 | [Our own campaign](campaign.md), levels made with AI | in progress | design agreed; three questions to a spec session (step 3); no level to be made before the user says so (step 6) |
 | [Tools to shape a level's land](land-tools.md), for our campaign | discussed | the user agreeing to it; needed before the campaign's first level is made |

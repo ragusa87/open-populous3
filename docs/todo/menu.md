@@ -48,8 +48,6 @@ ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
 
 ## Saved games
 - [ ] Multiplayer saves (savegame.md "Not yet").
-- [ ] Before v1: saves that keep loading across releases (a self-describing format, migration steps, a kept save per
-  release loaded by a test): [docs/plans/savegame-compat.md](../plans/savegame-compat.md).
 
 ## Sandboxes
 - [ ] More sandboxes as features come (combat...).

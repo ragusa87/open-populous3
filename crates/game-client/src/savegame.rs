@@ -26,11 +26,43 @@ const AUTO: &str = "autosave";
 const AUTOSAVE_EVERY: u32 = 64;
 const MESSAGE_SECS: f32 = 2.5;
 
-#[derive(Serialize, Deserialize)]
 pub struct SaveFile {
     pub header: Header,
     pub game: Snapshot,
     pub client: ClientState,
+}
+
+/// The save's body: all but the header.
+#[derive(Deserialize)]
+struct Body {
+    game: Snapshot,
+    client: ClientState,
+}
+
+/// `Body` as written, without copying the map.
+#[derive(Serialize)]
+struct BodyRef<'a> {
+    game: &'a Snapshot,
+    client: &'a ClientState,
+}
+
+impl SaveFile {
+    pub fn encode(&self) -> Vec<u8> {
+        let body = BodyRef {
+            game: &self.game,
+            client: &self.client,
+        };
+        save::encode(&self.header, &body)
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, SaveError> {
+        let (header, Body { game, client }) = save::decode(bytes)?;
+        Ok(SaveFile {
+            header,
+            game,
+            client,
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -167,8 +199,9 @@ pub fn header_of(path: &Path) -> Result<Header, String> {
     std::fs::read(path)
         .map_err(|_| "unreadable".to_string())
         .and_then(|b| {
-            save::decode_first::<Header>(&b).map_err(|e| match e {
-                SaveError::Version { .. } => "other version".to_string(),
+            save::decode_header::<Header>(&b).map_err(|e| match e {
+                SaveError::TooOld => "old version".to_string(),
+                SaveError::Newer => "newer version".to_string(),
                 SaveError::NotASave => "not a save".to_string(),
                 SaveError::Corrupt(_) => "damaged".to_string(),
             })
@@ -232,7 +265,7 @@ pub fn read(path: &Path) -> Result<SaveFile, String> {
             format!("Cannot read the save: {e}")
         }
     })?;
-    save::decode(&bytes).map_err(|e: SaveError| format!("Cannot load: {e}"))
+    SaveFile::decode(&bytes).map_err(|e| format!("Cannot load: {e}"))
 }
 
 /// The saved level's place in the level list, if it is one of them: an original level by its path, one of ours by its
@@ -384,7 +417,7 @@ impl Game<'_> {
     }
 
     fn save_to(&self, path: &Path) -> Result<String, String> {
-        crate::user_settings::write_atomic(path, &save::encode(&self.save_file()))
+        crate::user_settings::write_atomic(path, &self.save_file().encode())
             .map_err(|e| format!("Cannot save: {e}"))?;
         info!("saved: {}", path.display());
         Ok("Game saved".to_string())
@@ -554,7 +587,7 @@ fn autosave(
     };
     let file = game.save_file();
     *writing = Some(bevy::tasks::AsyncComputeTaskPool::get().spawn(async move {
-        if let Err(e) = crate::user_settings::write_atomic(&path, &save::encode(&file)) {
+        if let Err(e) = crate::user_settings::write_atomic(&path, &file.encode()) {
             warn!("autosave: {e}");
         }
     }));
@@ -709,7 +742,7 @@ mod tests {
                 tab: 1,
             },
         };
-        let back: SaveFile = save::decode(&save::encode(&file)).unwrap();
+        let back = SaveFile::decode(&file.encode()).unwrap();
         assert_eq!(back.header, file.header);
         assert_eq!(back.client, file.client);
         assert_eq!(back.game.loaded().map.checksum(), file.header.checksum);
@@ -765,10 +798,10 @@ mod tests {
                 },
             }
         };
-        std::fs::write(file_in(&dir, "old"), save::encode(&file(100))).unwrap();
-        std::fs::write(file_in(&dir, "new"), save::encode(&file(200))).unwrap();
-        let mut other = save::encode(&file(300));
-        other[4..8].copy_from_slice(&(save::SAVE_VERSION + 1).to_le_bytes());
+        std::fs::write(file_in(&dir, "old"), file(100).encode()).unwrap();
+        std::fs::write(file_in(&dir, "new"), file(200).encode()).unwrap();
+        let mut other = file(300).encode();
+        other[4..8].copy_from_slice(&(save::SAVE_FORMAT + 1).to_le_bytes());
         std::fs::write(file_in(&dir, "future"), other).unwrap();
         std::fs::write(dir.join("SAVGAM00.DAT"), b"not ours").unwrap();
         std::fs::write(file_in(&dir, "junk"), b"not ours either").unwrap();
@@ -776,7 +809,7 @@ mod tests {
         let names: Vec<&str> = listed.iter().map(|l| l.name.as_str()).collect();
         assert_eq!(names, ["new", "old", "future", "junk"]);
         assert!(listed[0].loadable() && !listed[2].loadable());
-        assert_eq!(listed[2].line(), "future  (other version)");
+        assert_eq!(listed[2].line(), "future  (newer version)");
         assert_eq!(listed[3].line(), "junk  (not a save)");
         assert_eq!(listed[0].line(), "new  -  Generated, 1970-01-01 00:03");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -786,18 +819,21 @@ mod tests {
     fn a_save_of_another_version_has_no_header() {
         let dir = std::env::temp_dir().join(format!("pop3-header-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut other = save::encode(&Header {
+        let header = Header {
             level: "x".into(),
             level_file: None,
             tick: 0,
             saved_at_secs: 0,
             checksum: 0,
             progress: crate::levels::Progress::default(),
-        });
-        other[4..8].copy_from_slice(&(save::SAVE_VERSION + 1).to_le_bytes());
+        };
+        let mut old = save::encode(&header, &());
         let path = file_in(&dir, QUICK);
-        std::fs::write(&path, other).unwrap();
-        assert_eq!(header_of(&path).err().as_deref(), Some("other version"));
+        std::fs::write(&path, &old).unwrap();
+        assert_eq!(header_of(&path), Ok(header));
+        old[4..8].copy_from_slice(&23u32.to_le_bytes());
+        std::fs::write(&path, old).unwrap();
+        assert_eq!(header_of(&path).err().as_deref(), Some("old version"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -819,5 +855,90 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"abc");
         assert!(!dir.join("quick.opsave.tmp").exists());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Saves kept from each release (docs/specs/savegame.md "Kept saves"), one folder each.
+    const KEPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/saves");
+    /// Long enough for fights, fires and buildings under way.
+    const KEPT_TICKS: u32 = 700;
+
+    fn kept_game(map: GameMap) -> SaveFile {
+        let mut play = game_core::random_play::RandomPlay::new(map, 1);
+        for _ in 0..KEPT_TICKS {
+            play.step();
+        }
+        let map = play.map;
+        SaveFile {
+            header: Header {
+                level: map.name.clone(),
+                level_file: Some("levels/two-shores/levl3001.dat".into()),
+                tick: map.now.to_wire(),
+                saved_at_secs: 1_796_394_811,
+                checksum: map.checksum(),
+                progress: crate::levels::Progress::default(),
+            },
+            client: ClientState {
+                view: SavedView {
+                    focus: (43.0, 21.5),
+                    yaw: 0.5,
+                    pitch: 0.3,
+                    distance: 25.0,
+                    fov: 0.6,
+                    aerial: false,
+                },
+                speed: (false, 2),
+                selection: map.units.iter().take(3).map(|u| u.id).collect(),
+                tab: 1,
+            },
+            game: Snapshot {
+                schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now),
+                map,
+            },
+        }
+    }
+
+    /// `just keep-saves <release>`: our own maps only, nothing of the original's.
+    #[test]
+    #[ignore = "writes a release's kept saves"]
+    fn keep_saves() {
+        let release = std::env::var("KEEP_SAVES").expect("KEEP_SAVES: the release's name");
+        assert!(!release.is_empty() && !release.contains(['/', '\\']));
+        let dir = Path::new(KEPT).join(release);
+        std::fs::create_dir_all(&dir).unwrap();
+        let level = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/levels/two-shores/levl3001.dat");
+        let maps = game_core::random_play::MAPS
+            .map(|(name, make)| (name, make()))
+            .into_iter()
+            .chain([("two-shores", GameMap::load_custom(&level).unwrap())]);
+        for (name, map) in maps {
+            std::fs::write(file_in(&dir, name), kept_game(map).encode()).unwrap();
+        }
+    }
+
+    /// One that fails here would fail the players' saves too: give the new field a default, or add a migration step
+    /// (`game_core::save::migrate`). Never write a kept save again to make it pass.
+    #[test]
+    fn every_kept_save_loads_and_plays_on() {
+        let mut played = 0;
+        for release in std::fs::read_dir(KEPT).unwrap().flatten() {
+            for listed in list(&release.path()) {
+                let at = listed.path.display();
+                let header = listed
+                    .header
+                    .as_ref()
+                    .unwrap_or_else(|e| panic!("{at}: {e}"));
+                let file = read(&listed.path).unwrap_or_else(|e| panic!("{at}: {e}"));
+                assert_eq!(&file.header, header, "{at}");
+                assert_eq!(file.client.selection.len(), 3, "{at}");
+                let mut map = file.game.loaded().map;
+                assert_eq!(map.now.to_wire(), header.tick, "{at}");
+                for _ in 0..300 {
+                    map.tick();
+                }
+                played += 1;
+            }
+        }
+        assert!(played > 0, "no kept save in {KEPT}");
     }
 }

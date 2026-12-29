@@ -16,6 +16,10 @@ bake-units *kind:
 make-levels:
     cargo run -p level-maker
 
+# Keep saves of this release's games (crates/game-client/tests/saves/<release>), loaded by a test ever after
+keep-saves release:
+    KEEP_SAVES="{{release}}" cargo test -p game-client keep_saves -- --ignored
+
 # Rebuild the original CC0 building GLBs without Blender or original game data
 generate-buildings:
     python3 tools/generate_buildings.py
