@@ -42,12 +42,8 @@ pub fn status_rows(map: &GameMap) -> Vec<StatusRow> {
                 .filter(|b| b.owner == tribe && b.stage() == Stage::Built)
                 .count(),
             mana: map.mana_held(tribe).0,
-            kills: map
-                .tribes
-                .all()
-                .filter(|&victim| victim != tribe)
-                .map(|victim| map.kills[tribe.as_usize()][victim.as_usize()])
-                .sum(),
+            kills: map.kills[tribe.as_usize()].iter().sum::<u32>()
+                - map.kills[tribe.as_usize()][tribe.as_usize()],
             fights_won: map.melee_wins[tribe.as_usize()],
             burnt: map.fires_put_out[tribe.as_usize()],
         })
