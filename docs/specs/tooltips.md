@@ -10,8 +10,8 @@ Tags: **[player]** how the game plays, as told by someone who played it, **[code
 - After resting the cursor `HOVER_SECS` (1.5 s) on a hovered thing, or at once on a right or left click on it
   with nothing selected (the original's right-click query, rev/ui.md "Right-click query"; with a
   selection a right click only deselects; decided by the user) [code].
-  One tooltip at a time, for one `tooltip::Target` (a building, a tree, a totem, a vehicle, a swamp, a camp fire or a piece of wood on the ground; not a
-  person yet).
+  One tooltip at a time, for one `tooltip::Target` (a building, a tree, a totem, a vehicle, a swamp, a camp fire, a piece of wood on the ground, or a
+  person, by a right click only).
 - It does not follow the mouse: it stands **above the hovered element**, centred over the top of its model, and
   stays there [player]. It stays shown while the cursor is on the element or on the tooltip itself, and hides once
   both lose the focus (after a short grace, `GRACE_SECS`, to cross the gap between them) [player; ours: the grace].
@@ -127,7 +127,7 @@ pressed, it sends `Command::Unload`. Without the original files, an "Unload" tex
 | Wood piece | name only ("Wood", `tooltip::wood_model`) | | | |
 | Another tribe's building | its name only; a drum tower clicked (left with nothing selected, or right), its people row too: who is in, not selectable [player] | | | |
 | Camp fire | the player's own only (another tribe's is never seen): who guards it or is on the way, one slot each, no empty slots (`tooltip::campfire_model`) [ours] | | | |
-| Unit | no box: its health bar is its tooltip (units.md) | | | |
+| Unit | resting on it, no box: its health bar is its tooltip (units.md). Right-clicked with nothing selected: its kind, and what it is doing for the player's own; as the player sees it, a spy of another tribe is a brave (`tooltip::unit_model`) [ours: what the original's query tells is not traced] | | | |
 | Spy | another tribe's spy passing as the player's own: the reveal cursor, a click unmasks it (units.md "Spies") | | | |
 | Reincarnation site | none | | | |
 

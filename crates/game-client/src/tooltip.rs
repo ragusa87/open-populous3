@@ -73,6 +73,8 @@ pub enum Icon {
 /// What a tooltip is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
+    /// A person, asked about with a right click only: resting on one shows its health bar.
+    Unit(UnitId),
     Building(BuildingId),
     Tree(usize),
     Totem(game_core::totem::TotemId),
@@ -537,6 +539,18 @@ pub fn campfire_model(map: &GameMap, id: u32, selected: &[UnitId]) -> Option<Too
     })
 }
 
+/// A person's tooltip: its kind, and what it is doing for one of the player's people. As the player sees it: another
+/// tribe's disguised spy is the brave it passes for.
+pub fn unit_model(map: &GameMap, id: UnitId) -> Option<TooltipModel> {
+    let u = map.unit(id)?;
+    let player = crate::units::PLAYER;
+    let mut lines = vec![u.shown_kind(player).name().to_string()];
+    if u.map_owner(player) == Owner::Tribe(player) {
+        lines.push(u.action.name().to_string());
+    }
+    Some(TooltipModel { lines, ..default() })
+}
+
 /// A piece of wood on the ground's tooltip: its name only (docs/specs/tooltips.md "Per target").
 pub fn wood_model() -> TooltipModel {
     TooltipModel {
@@ -549,6 +563,9 @@ pub fn wood_model() -> TooltipModel {
 /// Whether the thing `target` points at is still on `map` (it may have been removed, or the map replaced).
 pub fn exists(map: &GameMap, target: Target) -> bool {
     match target {
+        Target::Unit(id) => map
+            .unit(id)
+            .is_some_and(|u| u.is_alive() && !crate::units::unseen(map, u)),
         Target::Building(id) => map.building(id).is_some(),
         Target::Tree(i) => i < map.trees.len(),
         Target::Totem(id) => map.totem(id).is_some_and(|t| !t.is_gone()),
@@ -570,6 +587,7 @@ fn model_of(
     revealed: bool,
 ) -> Option<TooltipModel> {
     match target {
+        Target::Unit(id) => unit_model(map, id),
         Target::Building(id) => Some(building_model(
             map,
             map.building_index(id)?,
@@ -1068,20 +1086,26 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps, fires, woods, rig): (
+    (vehicles, curve, swamps, fires, woods, rig, people): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
         Query<(&crate::campfire::FireView, &GlobalTransform)>,
         Query<(&crate::wood::WoodView, &GlobalTransform)>,
         Res<crate::camera::CameraRig>,
+        Query<(&crate::units::UnitView, &GlobalTransform)>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
         return;
     };
     let now = time.elapsed_secs();
+    let nothing_selected = selection.units.is_empty() && !selection.is_changed();
+    let asked = nothing_selected && mouse.just_pressed(MouseButton::Right);
     let target = match hovered.0.filter(|_| spell.0.is_none() && !off.0) {
+        Some(crate::hover::HoverTarget::Unit(id)) => {
+            Some(Target::Unit(id)).filter(|&t| asked || state.shown == Some(t))
+        }
         Some(crate::hover::HoverTarget::Building(id)) => Some(Target::Building(id)),
         Some(crate::hover::HoverTarget::Tree(i)) => Some(Target::Tree(i)),
         Some(crate::hover::HoverTarget::Totem(id)) => Some(Target::Totem(id)),
@@ -1098,7 +1122,6 @@ fn show_tooltip(
     if target != state.hovered_since.0 {
         state.hovered_since = (target, now, false);
     }
-    let nothing_selected = selection.units.is_empty() && !selection.is_changed();
     let clicked = target.is_some()
         && nothing_selected
         && mouse.any_just_pressed([MouseButton::Right, MouseButton::Left]);
@@ -1123,6 +1146,10 @@ fn show_tooltip(
     let anchor = state.shown.and_then(|t| {
         let (cam, cam_t) = cams.single().ok()?;
         let top = match t {
+            Target::Unit(id) => {
+                let (_, gt) = people.iter().find(|(v, _)| v.0 == id)?;
+                gt.translation() + gt.up() * crate::units::health_bar::HEIGHT
+            }
             Target::Building(id) => {
                 let b = map.0.building(id)?;
                 let (_, gt) = views.iter().find(|(v, _)| v.0 == id)?;
@@ -1649,6 +1676,29 @@ mod tests {
         let ids = [3, 5, 8].map(UnitId::from_raw);
         assert_eq!(slot_pick(ids[1], ids.into_iter(), false), [ids[1]]);
         assert_eq!(slot_pick(ids[1], ids.into_iter(), true), ids);
+    }
+
+    #[test]
+    fn a_person_tells_its_kind_and_the_player_s_what_they_do_a_disguised_spy_what_it_passes_for() {
+        let mut map = GameMap::sandbox_units();
+        let of = |map: &GameMap, k: usize| unit_model(map, map.units[k].id).unwrap().lines;
+        let own = map.units.iter().position(|u| u.owner == TribeId::Blue);
+        let own = own.unwrap();
+        let name = map.units[own].kind.name();
+        assert_eq!(of(&map, own), [name, map.units[own].action.name()]);
+        map.units[own].owner = Owner::Tribe(TribeId::Red);
+        map.units[own].kind = UnitKind::Spy;
+        assert_eq!(
+            of(&map, own),
+            ["Brave"],
+            "a spy looks like one to the others"
+        );
+        map.units[own].statuses.disguise = Some(game_core::disguise::Disguise::new(
+            TribeId::Blue,
+            game_core::time::Ticks::ZERO,
+        ));
+        assert_eq!(of(&map, own)[0], "Brave");
+        assert_eq!(of(&map, own).len(), 2, "as one of the player's own");
     }
 
     #[test]

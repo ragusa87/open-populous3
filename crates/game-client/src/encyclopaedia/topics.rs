@@ -106,7 +106,7 @@ pub fn open_to(map: &GameMap, player: TribeId, n: usize) -> bool {
 /// The page of what the pointer is over in the world.
 pub fn of_thing(map: &GameMap, thing: HoverTarget) -> Option<usize> {
     Some(match thing {
-        HoverTarget::Unit(id) => match map.unit(id)?.kind {
+        HoverTarget::Unit(id) => match map.unit(id)?.shown_kind(crate::units::PLAYER) {
             UnitKind::Shaman => 40,
             UnitKind::Brave => 41,
             UnitKind::Warrior => 42,

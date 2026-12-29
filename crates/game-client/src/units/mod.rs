@@ -9,7 +9,7 @@
 pub mod art;
 pub mod atlas;
 pub(crate) mod dust;
-mod health_bar;
+pub mod health_bar;
 pub mod markers;
 pub mod palette;
 pub(crate) mod procedural;
