@@ -31,9 +31,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Effects and looks (several spells)
 - [ ] Spell effects with the original's own animations: most are our own looks (spells.md table).
-- [ ] [spec] Lightning's look (spells.md table, the guesses at its end): how the ends of the strands stray and whether
-  that changes each turn; how long a 7/0x04 spark lasts, how it falls; how many the
-  burst has; how long the flash 7/0x20 lasts; whether the line of sparks ends at the target or at the bolt's start.
 - [ ] [spec] A firewarrior struck by lightning shows object 0x1A for its carbonized turn (rev/fire.md "Lightning, from
   cast to corpse"): which animation (VSTART) is it? Ours shows the ordinary fall.
 - [ ] [spec] Magical Shield, live: a shielded and an unshielded enemy under Hypnotism, and under a Whirlwind that comes over them. By the code
