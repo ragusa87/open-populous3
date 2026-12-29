@@ -6,9 +6,11 @@ Open work on art for the `--no-original` path and on using the original sprites.
 
 ## Art (assets.md)
 CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
-- [ ] Our building icons (`assets/icons/buildings`) also on the minimap (dots today, as the original's; to decide).
 - [ ] Spell icons to redraw: Convert and Ghost Army (hard to read at tile size), Flatten (a bowl), Firestorm (one
   flame, close to the camp fire), Armageddon (modern towers).
+- [ ] The characters rebuilt from a new 3D model (the user's decision); the present sprites are left as they are until then.
+- [ ] Release: leave out `assets/3d/characters` (12 MB, only `unit-baker` reads it) and `assets/units` (14 MB, built into
+  the program already), both copied with the rest of `assets/`.
 - [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
 

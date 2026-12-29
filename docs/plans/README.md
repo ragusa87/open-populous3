@@ -10,7 +10,6 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 | [Our own campaign](campaign.md), levels made with AI | in progress | design agreed; three questions to a spec session (step 3); no level to be made before the user says so (step 6) |
 | [Tools to shape a level's land](land-tools.md), for our campaign | discussed | the user agreeing to it; needed before the campaign's first level is made |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
-| Lighter character sprites | idea | the user's choice of style (note below) |
 | Community map packs | idea | a talk with the user |
 
 ## Notes
@@ -28,11 +27,6 @@ What is settled for those without a file yet.
   their "won" variant, the bottom strip's file (`plspanel.spr`), the Esc menu, where the cursor lands after a level.
   Not known: which files the scene uses, where the sun and planets are, how they move and are lit, the camera, what is
   told of the chosen planet, the sounds. Custom levels are not on it: they need another way in.
-- **Lighter character sprites** (`--no-original`): the characters are sprites already (`just bake-units` renders the 3D models
-  into `assets/units`, built into the program; no character model is read by the game). Two things left: (1) the release
-  copies all of `assets/`, so `3d/characters` (12 MB, only the baker reads it) and `units` (14 MB, a second copy) could stay out;
-  (2) a look nearer to classic sprites: baked smaller than 4 x, fewer colours, an outline. The baker stays in this
-  repository: its atlases, their index format and the code that reads them change together.
 - **Community map packs**: play the packs made for the original, mostly multiplayer maps. Format [community], from the
   [Populous: Reincarnated forum](https://www.popre.net/forum/map-making-and-ai-scripting-f25/read-this-if-you-re-planning-on-submitting-a-map-p-t8026.html):
   a zip with each map's `.dat` and `.hdr` and a `mappack.txt`: `PACKNAME`, `PACKVERSION`, `PACKCREATOR`; per map `LEVEL` (its

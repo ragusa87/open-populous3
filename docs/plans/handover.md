@@ -17,10 +17,3 @@ An agent does not shoot, record or pilot a run that reads the original files.
   totem and flying boat, the main menu's Continue, the encyclopaedia's bars and icons.
 - Seen by tests only, not in play: the guard's hop, a wreck's debris, the turn of a script's zoom, message icons pushing
   each other.
-
-## 3. For the user to decide
-- "Lighter character sprites" ([README.md](README.md) "Notes"): the style.
-- The Build tab's tiles in the learnt blue too, or left slate.
-- "Random island" is always the same island (`LevelList::load_current` uses the level index, not the game's seed), only its
-  landscape is random.
-- Whether the minimap shows buildings as icons.
