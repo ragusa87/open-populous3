@@ -6,7 +6,8 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 
 ## Assets
 - [ ] Our own sounds for `--no-original`: none yet, so it is silent; `just sprites` lists the missing ones in
-  `target/audio.html` (sound.md "Adding a sound").
+  `target/audio.html` (sound.md "Adding a sound"). With the first ones: fix what those steps lack, and write there how loud
+  every file is to be.
 - [ ] The drums without an install: none can be added yet (`audio_ours.rs` reads no drum bank).
 
 ## Moments not wired

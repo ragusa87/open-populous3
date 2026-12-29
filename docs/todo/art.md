@@ -12,6 +12,15 @@ CC0 trees and unit sheets, the generated building kit and the spell and building
 - [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
 
+- [ ] Human check with an install: our art on real levels, `POP3_START=game just run levl2001.dat --open-graphics`, then a
+  level with vehicles, one with totems and stone heads, one with a vault, and the tutorial. Look for anything missing or
+  drawn twice, original messages in our tiles, the camera and pointer clear of our bottom bar, and which landscape
+  each theme gets (`Landscape::of_theme`, a guess). Then file here what is missing, most visible first.
+- [ ] Human check, with and without an install: the light on objects, the shade under them and the moving sky
+  (objects.md "Shading", terrain-textures.md "Sky").
+- [ ] Idea, not decided: a dev key switching between the original's art and ours during a game (`LevelList::original_art`).
+- [ ] Idea, not decided: a few skies of our own (clear, sunset, stormy, night), picked by the level's theme.
+
 ## Original sprites and blending (sprites.md)
 - [ ] Spell effects from the alpha sprites (`hfx0-0.dat` 1090-1600, decoded by `blend::AlphaTable`, blended on the
   GPU): map each remaining effect to its frames: the per-effect sprite ranges are now traced

@@ -13,7 +13,7 @@ of levels are **not decided**: they come from a brainstorm with the user, "Sugge
   design files in Markdown, committed ("How a level is made").
 
 ## Needs first
-- [custom-levels.md](custom-levels.md): where levels live, their texts, the menu.
+- Where levels live, their texts, the menu: done (level-format.md "Making a level").
 - Playing levels in order, one opening the next: done (level-format.md "Making a level").
 
 ## How a level is made
@@ -24,14 +24,14 @@ docs/campaign/README.md        the overall story, the order of the levels, each 
 docs/campaign/<level>.md       one level: story, goal, what it teaches, map, tribes and what they do, messages,
                                decisions with their reason, notes from each test
 .claude/skills/make-level/     the skill: how to brainstorm, make, check and change a level
-assets/levels/<level>/         the level itself (custom-levels.md)
+assets/levels/<level>/         the level itself (level-format.md "Making a level")
 ```
 Stages of a level: idea, designed (the user agreed to its file), made, tested, done.
 
 The loop the skill describes:
 1. Brainstorm with the user, one level or the whole story; write the outcome in the design files. No level files yet.
 2. Once the user agrees, make the level from its design file.
-3. Check it before handing over: the test of custom-levels.md step 5, an aerial render, a run without a crash.
+3. Check it before handing over: the test of our levels (`level_check.rs`), an aerial render, a run without a crash.
 4. The user plays it and says what to change. Note it in the level's file, change the design first, then the level.
 5. Repeat until the user calls it done. A change that touches the story or another level updates README.md too.
 
@@ -40,7 +40,7 @@ command that writes its files into `assets/levels/<level>/`. The game only ever 
 - One difference: a sandbox builds a `GameMap`, a game already running, which holds much a level file has no place for.
   A level's function fills a `pop3_format::Level` and its `LevelHeader` instead, what `GameMap::load_original` reads. Terrain
   helpers of the sandboxes (hill, lake, ramp, grove) are worth sharing.
-- To write once: the level writer and the command (custom-levels.md step 6); then, here, a writer for the computer tribes'
+- To write once: the level writer and the command (done, `just make-levels`); then, here, a writer for the computer tribes'
   scripts in `pop3-ai-script`, from a readable form to a `cpscr` file, tested by reading back what was written. The first levels can do without scripts, but then have no messages.
 - A test makes every level again and compares it with the committed files, so code and files never drift apart. A level
   changed by hand in an editor would fail it: the change goes into the code.
@@ -86,7 +86,7 @@ To do before the levels are designed in detail.
   is outside. The ranges guide, they are not rules: ours has 8 to 10 levels, so its curve is steeper.
 
 ## Order of work
-- [x] 1. custom-levels.md, done first (left: the user playing Two shores).
+- [x] 1. Custom levels, done first (left: the user playing Two shores, docs/todo/level-data.md).
 - [x] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
 - [ ] 3. The trends, with an install, on the user's machine.
 - [ ] 4. The brainstorm with the user: the story, the list of levels.

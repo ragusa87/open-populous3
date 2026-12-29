@@ -5,23 +5,19 @@ is implemented. Small tasks are not here but in the backlog ([TODO.md](../../TOD
 
 | Plan | Stage | Next, or waiting on |
 |---|---|---|
-| [Original levels with our graphics](open-graphics.md) | in progress | the user's look at it with an install (step 3) |
 | [Saves that keep loading](savegame-compat.md) | ready | built just before v1 |
-| [Custom levels with their own texts](custom-levels.md) | in progress | the user playing Two shores from start to end (step 7) |
-| [Our own sounds, and their catalogue](our-sounds.md) | in progress | the user's first sound, put in by the instructions alone (step 6) |
 | Asset catalogue: sprites, animations, models | discussed | after the sounds, with the same method |
 | [Our own campaign](campaign.md), levels made with AI | in progress | the trends of the original's levels, on the user's machine, and the brainstorm of the story (steps 3, 4) |
 | The original's star map, to pick a level | idea | a spec session (2 `[spec]` items in [menu.md](../todo/menu.md)) |
-| [Light as the original, a sky of our own](light-and-sky.md) | in progress | the user's look at it with an install |
 | Lighter character sprites | idea | the user's choice of style (note below) |
-| Community map packs | idea | custom levels, then a talk with the user |
+| Community map packs | idea | a talk with the user |
 
 ## Notes
 What is settled for those without a file yet.
 
 - **Asset catalogue**: extend `just sprites` (`tools/sprite_catalog.py`): each original item beside ours, only what our
   code uses to be made (what the original uses and ours does not is a gap in our code, listed apart), done / missing / not needed, both playable in the page. A committed table (numbers, our names and paths
-  only) maps one to the other. Order: sounds ([our-sounds.md](our-sounds.md)),
+  only) maps one to the other. Order: sounds (page and steps done, [sound.md](../specs/sound.md) "Adding a sound"),
   icons and sprites, unit animations, 3D models.
   The page only reads: it saves nothing. The user makes a sound, a session puts it in the repository and wires it, and the
   next generation of the page shows it as done. The steps for that are written down once (a "how to add a sound"

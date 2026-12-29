@@ -5,6 +5,10 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 [fog-of-war.md](../specs/fog-of-war.md), [language.md](../specs/language.md). Priority tier: 3 (see
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
+## Our own levels
+- [ ] Human check: Two shores played from start to end with `just run two-shores --no-original`, then with an install to
+  compare (level-format.md "Making a level").
+
 ## Level flags
 - [ ] Shaman omni (0x02, level 25; rev/levels.md "Level header tribes, level 54 and level names"): her site
   is built, then the shaman is removed; casts always pass the gate, start at once with a 2D shout, have no range
