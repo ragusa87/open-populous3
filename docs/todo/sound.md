@@ -5,10 +5,10 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Assets
-- [ ] Human check: listen to the effects made by code and the drums (sound.md "Sounds made by code"; `just make-sounds --preview`, then in
+- [ ] Human check: listen to the effects, the drums and the music made by code (sound.md "Sounds made by code", "Music made by code"; `just make-sounds --preview`, then in
   play with `--no-original`), change or replace by recordings those that do not convince.
-- [ ] Our own sounds for `--no-original` still missing: the human voices (deaths, screams, battle cries, sermon, mutter, "huh?")
-  and the music; `just sprites` lists them in `target/audio.html` (sound.md "Adding a sound").
+- [ ] Our own sounds for `--no-original` still missing: the human voices (deaths, screams, battle cries, sermon, mutter, "huh?");
+  `just sprites` lists them in `target/audio.html` (sound.md "Adding a sound").
 
 ## Moments not wired
 Sounds we have, at moments the original also plays them (sound.md "Sound id table"), found by reading its "Use" column

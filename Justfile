@@ -62,7 +62,7 @@ profile *args:
     HEADLESS=1 VIDEO=${VIDEO:-2} TRACE_CHROME=target/trace.json cargo run -p game-client --features profile -- {{args}}
     python3 tools/trace_top.py target/trace.json 30
 
-# Our own sound effects (assets/sounds) made again by code, all or those roles: just make-sounds [role...]; to listen to them
+# Our own sounds and music (assets/sounds) made again by code, all or those roles: just make-sounds [role...]; to listen to them
 # in one file: just make-sounds --preview target/sounds.wav [role...]
 make-sounds *args:
     uvx --with numpy python tools/make_sounds.py {{args}}

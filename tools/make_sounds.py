@@ -1089,11 +1089,11 @@ def write_wav(path, channels):
         w.writeframes((np.stack(channels, 1) * 32767).astype("<i2").tobytes())
 
 
-def write_ogg(path, channels):
+def write_ogg(path, channels, quality=4):
     raw = (np.stack(channels, 1) * 32767).astype("<i2").tobytes()
     source = ["-f", "s16le", "-ar", str(RATE), "-ac", str(len(channels)), "-i", "-"]
     exact = ["-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact"]
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *source, *exact, "-c:a", "libvorbis", "-q:a", "4", str(path)], input=raw, check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *source, *exact, "-c:a", "libvorbis", "-q:a", str(quality), str(path)], input=raw, check=True)
 
 
 def main():
@@ -1102,14 +1102,18 @@ def main():
     args.add_argument("--preview", type=Path)
     args = args.parse_args()
     one_after_the_other, at = [], 0.0
-    for role in args.roles or [*SOUNDS, *DRUMS]:
-        for i, channels in enumerate(made(role), 1):
+    # Here, as it plays on this module's instruments.
+    import make_music
+
+    for role in args.roles or [*SOUNDS, *DRUMS, *make_music.MUSIC]:
+        music = role in make_music.MUSIC
+        for i, channels in enumerate(make_music.made(role) if music else made(role), 1):
             if args.preview:
                 print(f"{int(at // 60)}:{at % 60:04.1f}  {role}-{i}")
                 one_after_the_other += [np.mean(channels, 0), np.zeros(n(0.6))]
                 at += len(channels[0]) / RATE + 0.6
             else:
-                write_ogg(OUT / f"{role}-{i}.ogg", channels)
+                write_ogg(OUT / f"{role}-{i}.ogg", channels, make_music.QUALITY if music else 4)
     if args.preview:
         write_wav(args.preview, [np.concatenate(one_after_the_other)])
 

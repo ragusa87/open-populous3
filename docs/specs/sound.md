@@ -258,11 +258,11 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   at weight/255. Seagulls when every near cell is sea (not in hell) and a wildlife call of the theme while a tree is
   near, at the original's 1 in 256 and 1 in 128 per frame counted at 30 frames a second (ours: its frame rate is
   not in the docs). No space layer (no special view here).
-- Not done yet ([../todo/sound.md](../todo/sound.md)): the battle cries, voices and music for `--no-original`, the clips' own loop
+- Not done yet ([../todo/sound.md](../todo/sound.md)): the battle cries and voices for `--no-original`, the clips' own loop
   points (`fire`, `warloop`...), work sounds on their sync frame, reverb, the original's fight flag for the drums, and the triggers with no client-side
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
   clicks of the panel, discoveries, the soul swirls). With `--no-original` our own effects play ("Our own
-  sounds"), without voices or music.
+  sounds"), without voices.
 
 ## Our own sounds
 Without an install (or with `--no-original`) `audio_ours.rs` fills the library from `assets/sounds/`; with one the
@@ -309,11 +309,19 @@ variant follows any other without a seam. `tools/test_make_sounds.py` checks wha
 no silence at the start, enough above 100 Hz for small speakers, no seam. How they sound is for a person to judge; a
 recording that replaces one takes its file's name, its function goes, and the credits say so.
 Human voices close by (deaths, screams, battle cries, sermons, "huh?") are left out: made this way they sound like machines.
-The angel, the stone heads, the hummed prayer and the far battle are made. No music.
+The angel, the stone heads, the hummed prayer and the far battle are made.
 
 The drums of a fight are made too, by `drum_loops`: four banks of three loops, each two bars at the bank's own speed, written as
 one letter a hit in `BANKS`. The last two beats are the same in a bank's loops, and what still rings after them is laid over the
 start of each: any loop follows any other without a click.
+
+### Music made by code
+`tools/make_music.py` plays our own scores on made instruments (flute, thumb piano, bell, far strings, humming, frame drum),
+`[ours]`, no tune taken from anywhere: one piece behind the menus (`island`), three in a game (`plains`, `night`, `water`), a little
+under two minutes each. Those of a game have no steady beat, since a fight's drums play over them at a speed of their own. A piece is a
+circle: what rings past its end is laid over its start, so the player's plain loop has no seam. `just make-sounds music-menu
+music-game` writes them (about a minute), at a lower Vorbis quality than the effects (1 against 4: 3.5 MB in all). `tools/test_make_music.py` checks the score reading,
+the seam, the loudness and that a piece never falls silent.
 
 ## PopSoundEditor discrepancies
 The editor works on its own exports but misreads parts of the format. Do not copy these:
