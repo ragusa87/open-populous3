@@ -6,8 +6,6 @@ Open work on art for the `--no-original` path and on using the original sprites.
 
 ## Art (assets.md)
 CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
-- [ ] Spell icons to redraw: Convert and Ghost Army (hard to read at tile size), Flatten (a bowl), Firestorm (one
-  flame, close to the camp fire), Armageddon (modern towers).
 - [ ] The characters rebuilt from a new 3D model (the user's decision); the present sprites are left as they are until then.
 - [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
