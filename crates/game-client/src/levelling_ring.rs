@@ -14,7 +14,7 @@ use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use game_core::map::GameMap;
-use game_core::site::SiteBuildState;
+use game_core::site::{LEVEL_TICKS, SiteBuildState};
 use game_core::time::Ticks;
 use game_core::unit::{Action, Unit};
 
@@ -46,12 +46,22 @@ pub fn small_size(age: f32) -> f32 {
     SIZE * 0.6 * (1.0 - p)
 }
 
-/// The levelling's turns done, when `unit` is levelling its site.
+/// The turns since `unit` began levelling its site, while it does and then until the last small sparkle is out (the
+/// pillars are shot meanwhile, one a turn).
 fn levelling(unit: &Unit) -> Option<u32> {
     match unit.action {
         Action::BuildingSite(SiteBuildState::Levelling(left)) => Some(left.done().get()),
+        Action::BuildingSite(SiteBuildState::Firing { fired }) => Some(fired as u32)
+            .filter(|&f| f < SMALL_LIFE)
+            .map(|f| LEVEL_TICKS.get() + f),
         _ => None,
     }
+}
+
+/// The turns `back` from turn `done` at which the ring dropped a small sparkle still lit: one a turn while the levelling
+/// lasts.
+fn drops(done: u32) -> impl Iterator<Item = u32> {
+    (0..SMALL_LIFE.min(done + 1)).filter(move |back| done - back < LEVEL_TICKS.get())
 }
 
 #[derive(Component)]
@@ -142,8 +152,9 @@ impl WorldView for LevellingRingView {
             let size = twinkle_at(mix(self.id ^ mix(k)), TWINKLE, now)
                 .size
                 .max(SIZE * 0.35);
-            poses.extend(place(k, step).map(|p| (p + Vec3::Y * (LIFT + HEIGHT), size)));
-            for back in 0..SMALL_LIFE.min(done + 1) {
+            let ring = place(k, step).filter(|_| done < LEVEL_TICKS.get());
+            poses.extend(ring.map(|p| (p + Vec3::Y * (LIFT + HEIGHT), size)));
+            for back in drops(done) {
                 let dropped = done - back;
                 poses.extend(place(k, dropped as f32).map(|p| {
                     (
@@ -205,6 +216,15 @@ mod tests {
             (b.to_degrees() - 360.0 / 32.0).abs() < 1e-3,
             "32 evenly round"
         );
+    }
+
+    #[test]
+    fn the_last_small_sparkles_outlive_the_levelling() {
+        let end = LEVEL_TICKS.get();
+        assert_eq!(drops(0).collect::<Vec<_>>(), [0]);
+        assert_eq!(drops(end - 1).count(), SMALL_LIFE as usize);
+        assert_eq!(drops(end + 1).collect::<Vec<_>>(), [2, 3, 4, 5]);
+        assert_eq!(drops(end + SMALL_LIFE - 1).count(), 0);
     }
 
     #[test]

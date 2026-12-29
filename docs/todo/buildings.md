@@ -66,4 +66,3 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Reincarnation site
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
-- [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.
