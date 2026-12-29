@@ -3730,6 +3730,12 @@ impl GameMap {
                 self.whirl(unit, by, step);
                 None
             }
+            WorldEvent::SpinAngel { unit } => {
+                if let Some(a) = self.unit_mut(unit).and_then(|u| u.angel.as_mut()) {
+                    a.spin = crate::angel_of_death::SPIN_TURNS;
+                }
+                None
+            }
             WorldEvent::StripWood { building } => {
                 let (changed, out) = self.strip_wood(building);
                 follow_ups.extend(out);

@@ -158,6 +158,10 @@ pub enum WorldEvent {
         by: crate::id::Id<Effect>,
         step: u8,
     },
+    /// An Angel of Death a whirlwind runs over spins on the spot (`angel_of_death::SPIN_TURNS`).
+    SpinAngel {
+        unit: UnitId,
+    },
     /// A whirlwind tears one load of wood off `building` (`GameMap::strip_wood`): dropped as a wood piece, the
     /// building destroyed with none left.
     StripWood {

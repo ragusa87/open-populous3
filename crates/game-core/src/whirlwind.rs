@@ -321,6 +321,11 @@ impl Whirlwind {
                 step: (rng.next_u32() & 7) as u8,
             });
         }
+        for a in world.units.iter().filter(|u| {
+            u.kind == crate::unit::UnitKind::AngelOfDeath && u.is_alive() && in_cell((u.x, u.z))
+        }) {
+            events.push(WorldEvent::SpinAngel { unit: a.id });
+        }
         for b in world
             .buildings
             .iter()
@@ -853,6 +858,23 @@ mod tests {
             map.unit(shielded).unwrap().action,
             Action::Whirled { .. }
         ));
+    }
+
+    #[test]
+    fn an_angel_on_its_cell_is_set_spinning() {
+        let mut map = land();
+        let angel = map.spawn(TribeId::Red, UnitKind::AngelOfDeath, AT).id;
+        map.unit_mut(angel).unwrap().angel = Some(crate::angel_of_death::Angel::new(
+            0,
+            map.balance.angels.duration,
+        ));
+        cast(&mut map, AT);
+        let spun = (0..60).any(|_| {
+            map.tick();
+            map.unit(angel)
+                .is_some_and(|u| u.angel.is_some_and(|a| a.spin > 0))
+        });
+        assert!(spun);
     }
 
     #[test]

@@ -294,6 +294,12 @@ pub enum Phase {
     Release { left: u32 },
 }
 
+/// How long an angel a whirlwind runs over spins, from the last turn it was on its cell (rev/angel-of-death.md "Angel
+/// of Death: end, kills, rivals, buildings and flight constants" [exe]), and how much it turns each of them (a guess:
+/// once round), its hunt dropped meanwhile.
+pub const SPIN_TURNS: u32 = 16;
+const SPIN_STEP: i32 = angle::TURN as i32 / SPIN_TURNS as i32;
+
 /// The squadron launch's turns (the leader's inner steps 0-6: 16, 8, 8, 16, 8, 8, 16): the first pair of wingmen
 /// appears, slides sideways, the second pair appears off the first, slides, the wingmen are let go `RELEASE_AT_TURN`,
 /// and the leader turns a quarter and hunts at the end.
@@ -362,6 +368,9 @@ pub struct Angel {
     pub cruise_again: Countdown,
     #[serde(default)]
     pub phase: Phase,
+    /// Turns it goes on spinning, caught by a whirlwind (`SPIN_TURNS`).
+    #[serde(default)]
+    pub spin: u32,
     /// Turns it goes on roaring (sound and the smoke from its mouth, for the client).
     #[serde(default)]
     pub roar: u8,
@@ -384,6 +393,7 @@ impl Angel {
             cruise: CRUISE_HEIGHT,
             cruise_again: Countdown::new(Ticks::ZERO),
             phase: Phase::Hunt,
+            spin: 0,
             roar: 0,
         }
     }
@@ -622,6 +632,15 @@ impl GameMap {
         let Some(mut angel) = self.units[i].angel else {
             return Vec::new();
         };
+        // A carry goes on: its victim is let go on its own turn [ours].
+        if angel.spin > 0 && !matches!(self.units[i].action, Action::Carrying { .. }) {
+            angel.spin -= 1;
+            angel.flight.speed = 0;
+            angel.flight.heading = angel.flight.heading.turned(SPIN_STEP);
+            self.units[i].action = Action::Hunting;
+            self.units[i].angel = Some(angel);
+            return Vec::new();
+        }
         let mut flight = angel.flight;
         match self.units[i].action {
             Action::Closing { target, .. } => {
@@ -2009,6 +2028,37 @@ mod tests {
 
     fn angel_state(map: &GameMap, id: UnitId) -> Angel {
         map.unit(id).unwrap().angel.unwrap()
+    }
+
+    #[test]
+    fn a_whirlwind_spins_it_once_round_on_the_spot_then_it_hunts_again() {
+        let mut map = bare();
+        let angel = spawn_angel(&mut map, TribeId::Red, (30000, 30000));
+        map.spawn(TribeId::Blue, UnitKind::Brave, (34000, 30000));
+        for _ in 0..12 {
+            map.tick();
+        }
+        assert!(matches!(
+            map.unit(angel).unwrap().action,
+            Action::Closing { .. }
+        ));
+        let (at, heading) = {
+            let u = map.unit(angel).unwrap();
+            ((u.x, u.z), u.angel.unwrap().flight.heading)
+        };
+        map.apply_events(vec![WorldEvent::SpinAngel { unit: angel }]);
+        for k in 1..=SPIN_TURNS {
+            map.tick();
+            let u = map.unit(angel).unwrap();
+            assert_eq!((u.x, u.z), at);
+            let turned = heading.turned(SPIN_STEP * k as i32);
+            assert_eq!(u.angel.unwrap().flight.heading, turned);
+        }
+        map.tick();
+        assert!(matches!(
+            map.unit(angel).unwrap().action,
+            Action::Closing { .. }
+        ));
     }
 
     #[test]
