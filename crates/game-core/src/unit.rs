@@ -166,20 +166,6 @@ pub const HARD_LANDING: i16 = -200;
 /// `FALL_OUT_OF_WW_DAMAGE` [exe, measured]: not in `constant.dat`, so no balance entry.
 pub const FALL_DAMAGE: u16 = 700;
 
-/// Ground recovery (`Action::Settling`, rev/combat.md "Tumbling and ground recovery"): each wait round is
-/// `4..=31` turns [exe, measured], rolled off the shared LCG there.
-const SETTLE_WAIT_MIN: u32 = 4;
-const SETTLE_WAIT_SPAN: u32 = 28;
-/// Odds (out of 64) of another wait round once one ends: the original's own combined 13/32 + 3/64 chance of
-/// kicking back into a resting sub-state, rather than getting up [exe, measured].
-const SETTLE_CONTINUE_ODDS: u32 = 29;
-/// How many extra rounds `settle_ticks` allows after the first, so the (rare) worst case stays a bounded "several
-/// dozen turns" rather than an unbounded tail: our own cap, not traced - the original instead rerolls forever with
-/// ever-shrinking odds of reaching any given round. Kept low: at roughly 45% odds per round, even this keeps the
-/// common case (no reroll) well under a firewarrior's own ~27-turn reload, matching "a handful" as the typical
-/// outcome and "several dozen" as the rare, unlucky tail rather than something a steady attacker hits every time.
-const SETTLE_MAX_EXTRA_ROUNDS: u32 = 1;
-
 /// A unit's stable id (`GameMap::new_id_of`).
 pub type UnitId = Id<Unit>;
 
@@ -299,15 +285,6 @@ pub enum Action {
     /// Flung through the air or rolling on the ground by a spell, moved by `Unit::velocity` at
     /// `Unit::lift`: no orders until still on the ground again.
     Tumbling,
-    /// Ground recovery after a tumble (rev/combat.md "Tumbling and ground recovery", person state 19): once
-    /// still on the ground, locked (no orders) for `left`, playing its ordinary Idle pose, before resuming its own
-    /// per-type behaviour (`settle`). The original stays down for a randomized stretch instead of recovering at
-    /// once, picking a nearby resting spot and rerolling several more short waits along the way - our own
-    /// simplification keeps the duration's randomness but not the relocation or the per-round reroll loop
-    /// (collapsed into one upfront draw, `settle_ticks`): see docs/todo/units.md "Units".
-    Settling {
-        left: Countdown,
-    },
     /// A shaman pacing inside her prison (`GameMap::tend_prisoners`).
     Imprisoned {
         pace: crate::worship::Pace,
@@ -539,7 +516,6 @@ impl Action {
             Action::Landing => "Landing",
             Action::Drowning { .. } => "Drowning",
             Action::Tumbling => "Tumbling",
-            Action::Settling { .. } => "Settling",
             Action::Imprisoned { .. } => "Imprisoned",
             Action::Freed { .. } => "Freed",
             Action::Panicking { .. } => "Panicking",
@@ -643,7 +619,6 @@ impl Action {
             self,
             Action::Drowning { .. }
                 | Action::Tumbling
-                | Action::Settling { .. }
                 | Action::Imprisoned { .. }
                 | Action::Freed { .. }
                 | Action::Panicking { .. }
@@ -1182,14 +1157,13 @@ impl Unit {
         matches!(self.action, Action::Tumbling | Action::Whirled { .. }) || self.motion.airborne()
     }
 
-    /// Thrown, settling after a tumble, or listening to a preacher: no order reaches it and its player cannot
+    /// Thrown, or listening to a preacher: no order reaches it and its player cannot
     /// select it.
     pub fn locked(&self) -> bool {
         self.thrown()
             || matches!(
                 self.action,
                 Action::Listening { .. }
-                    | Action::Settling { .. }
                     | Action::Imprisoned { .. }
                     | Action::Freed { .. }
                     | Action::BuildingSite(_)
@@ -2086,7 +2060,9 @@ impl Unit {
                             UnitEvent::Died
                         });
                     }
-                    return self.settle(now);
+                    // Up at once, back to its order or to an attack a fight put on hold (`resume_attack`), else idle
+                    // (rev/people.md "Knockback and landing": the state its kind has by default, its order kept).
+                    self.go_idle();
                 }
             }
             Action::Imprisoned { .. } => {}
@@ -2108,16 +2084,6 @@ impl Unit {
                     self.go_idle();
                 } else {
                     self.action = Action::Freed { door: None, left };
-                }
-            }
-            Action::Settling { mut left } => {
-                if left.tick() {
-                    // `go_idle`, not a direct `Action::Idle`: a standing attack order a fight put on hold
-                    // (`resume_attack`) resumes once actually back on its feet, same as `touch_down`'s other
-                    // callers (rev/combat.md "Resuming a fight cut short by a push").
-                    self.go_idle();
-                } else {
-                    self.action = Action::Settling { left };
                 }
             }
             Action::Drowning { sunk } => {
@@ -2516,20 +2482,10 @@ impl Unit {
             self.action = Action::Drowning { sunk: 0 };
             return None;
         }
-        // A tumble settles (`Action::Settling`, the `Action::Tumbling` tick arm below, reached the same tick: by
-        // now `self.motion` is already `Motion::STILL`) rather than going idle at once.
+        // A tumble ends in the `Action::Tumbling` tick arm.
         if self.action.link().is_none() && self.action != Action::Tumbling {
             self.go_idle();
         }
-        None
-    }
-
-    /// Enters the ground-recovery grace period after a tumble (`Action::Settling`, `settle_ticks`). Wood it carries
-    /// stays in its hands: put down as any idle person's (`HOLD_TICKS`) unless it has something to do with it.
-    fn settle(&mut self, now: Tick) -> Option<UnitEvent> {
-        self.action = Action::Settling {
-            left: Countdown::new(settle_ticks(self.id, now)),
-        };
         None
     }
 
@@ -2569,8 +2525,7 @@ impl Unit {
             | Action::OnFire { .. }
             | Action::Drowning { .. }
             | Action::Tumbling
-            | Action::Whirled { .. }
-            | Action::Settling { .. } => {}
+            | Action::Whirled { .. } => {}
             Action::Attacking { target, .. } => {
                 (self.resume_walk, self.resume_attack) = (None, Some(target));
             }
@@ -3585,35 +3540,11 @@ pub fn panic_heading(a: u32, b: u32) -> (i16, i16) {
 }
 
 /// What a walk started at `now` adds to a walking `speed`: up to a quarter of it (rev/people.md "Walking speed" [exe]),
-/// drawn from the unit's id and the tick as `settle_ticks`.
+/// drawn from the unit's id and the tick, as `idle::roll`.
 fn walk_extra(id: UnitId, now: Tick, speed: i32) -> u8 {
     let mut rng = crate::map::Lcg(id.raw().wrapping_mul(2_654_435_761) ^ now.to_wire());
     rng.next_u32();
     (rng.next_u32() % (speed / 4).max(1) as u32) as u8
-}
-
-/// How long a tumbled unit settles before it's responsive again (`Action::Settling`): one `SETTLE_WAIT_MIN..=31`
-/// round, continuing for up to `SETTLE_MAX_EXTRA_ROUNDS` more at `SETTLE_CONTINUE_ODDS` each
-/// (rev/combat.md "Tumbling and ground recovery"). Seeded from the unit's own id and the tick it lands on,
-/// not the shared `map::Lcg`: `Unit::tick` has no RNG of its own, and giving it one would mean threading `&mut Lcg`
-/// through every caller and test in the crate for this purely cosmetic timing detail. Still a pure function of
-/// simulation state (no wall-clock, no iteration order), so still deterministic and lockstep-safe.
-fn settle_ticks(id: UnitId, now: Tick) -> Ticks {
-    let mut rng = crate::map::Lcg(
-        id.raw()
-            .wrapping_mul(2_654_435_761)
-            .wrapping_add(now.to_wire()),
-    );
-    let wait =
-        |rng: &mut crate::map::Lcg| Ticks::new(SETTLE_WAIT_MIN + rng.next_u32() % SETTLE_WAIT_SPAN);
-    let mut total = wait(&mut rng);
-    for _ in 0..SETTLE_MAX_EXTRA_ROUNDS {
-        if rng.next_u32() % 64 >= SETTLE_CONTINUE_ODDS {
-            break;
-        }
-        total = total + wait(&mut rng);
-    }
-    total
 }
 
 /// Nearest of 8 headings for a direction (0 = +z, 2 = +x, 4 = -z, 6 = -x), integers only.
@@ -3895,13 +3826,10 @@ mod tests {
             !crate::walkable::steep_at(&t, (u.x, u.z)) && (u.x, u.z) != start,
             "settled on gentle ground"
         );
-        run_until(&mut u, &t, &site, |u| {
-            !matches!(u.action, Action::Settling { .. })
-        });
         assert_eq!(
             (u.action, u.walking_to_cast()),
             (Action::Walking { to }, Some(Spell::Blast { at: to })),
-            "the walk to cast goes on"
+            "the walk to cast goes on at once"
         );
     }
 
@@ -4768,7 +4696,7 @@ mod tests {
     }
 
     #[test]
-    fn tumbling_takes_no_orders_and_settles_once_still_on_the_ground() {
+    fn tumbling_takes_no_orders_and_ends_once_still_on_the_ground() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         let (x, z) = (u.x, u.z);
@@ -4787,19 +4715,8 @@ mod tests {
             (Motion::STILL, (x + 20, z)),
             "landed, no longer moving"
         );
-        let Action::Settling { left } = u.action else {
-            panic!("settling, not idle at once: {:?}", u.action)
-        };
-        assert!(
-            u.locked() && u.pickable().is_some(),
-            "locked (no orders) but still an ordinary, hoverable person"
-        );
-        run(&mut u, &t, &site, left.left().get() as usize);
-        assert_eq!(
-            (u.action, u.x),
-            (Action::Idle, x + 20),
-            "settled: responsive again"
-        );
+        assert_eq!(u.action, Action::Idle);
+        assert!(!u.locked() && u.takes_orders(), "no wait to get up");
         (u.action, u.motion.velocity) = (Action::Tumbling, Velocity::new(5, 0, 0));
         run(&mut u, &t, &site, 1);
         assert_eq!(
@@ -4807,11 +4724,7 @@ mod tests {
             x + 20,
             "rolling on the ground: friction stops it at once"
         );
-        assert!(
-            matches!(u.action, Action::Settling { .. }),
-            "then it settles: {:?}",
-            u.action
-        );
+        assert_eq!(u.action, Action::Idle, "then it is up");
     }
 
     #[test]
@@ -4864,14 +4777,6 @@ mod tests {
             "slid on: 70 - 28 = 42, then 14 is slow enough"
         );
         assert!(
-            matches!(u.action, Action::Settling { .. }),
-            "settling rather than idle at once: {:?}",
-            u.action
-        );
-        run_until(&mut u, &t, &site, |u| {
-            !matches!(u.action, Action::Settling { .. })
-        });
-        assert!(
             matches!(u.action, Action::Walking { .. }),
             "its order kept: {:?}",
             u.action
@@ -4899,7 +4804,7 @@ mod tests {
         let mut events = Vec::new();
         while !matches!(u.action, Action::Drowning { .. }) {
             assert!(
-                u.motion.airborne() || u.sliding() || matches!(u.action, Action::Settling { .. }),
+                u.motion.airborne() || u.sliding() || u.action == Action::Idle,
                 "flies, slides on the sea, settles: {:?}",
                 u.action
             );
@@ -4962,10 +4867,7 @@ mod tests {
             "landed, still blown for its turn on the ground"
         );
         run(&mut u, &t, &site, 1);
-        assert!(
-            matches!(u.action, Action::Settling { .. }),
-            "then stands up, settling rather than idle at once"
-        );
+        assert!(u.action == Action::Idle, "then stands up");
         u.health = Health::new(0, SHAMAN_MAX_HEALTH);
         u.fling(Velocity::new(0, 40, 0), 100);
         assert_eq!(run(&mut u, &t, &site, 5), [UnitEvent::Died]);
@@ -4978,7 +4880,7 @@ mod tests {
         u.fling(Velocity::new(0, 40, 0), 100);
         run_until(&mut u, &t, &site, |u| !u.sliding() && !u.motion.airborne());
         assert!(
-            matches!(u.action, Action::Settling { .. }),
+            u.action == Action::Idle,
             "on a cliff: slides off it, then stands up"
         );
         assert!(physics::walkable(&t, (u.x, u.z)));
@@ -5015,10 +4917,7 @@ mod tests {
             ),
             "thrown up 230: lands at about -230, flat"
         );
-        assert!(
-            matches!(u.action, Action::Settling { .. }),
-            "then settles as usual"
-        );
+        assert_eq!(u.action, Action::Idle, "then up as usual");
         let (mut u, _) = shaman_at((10, 10));
         u.fling(Velocity::new(0, 120, 0), 100);
         assert!(run(&mut u, &t, &site, 20).is_empty(), "too slow to hurt");
@@ -5061,7 +4960,7 @@ mod tests {
         u.motion = Motion::STILL;
         run(&mut u, &t, &site, 1);
         assert!(
-            matches!(u.action, Action::Settling { .. }),
+            u.action == Action::Idle,
             "settles first (\"Knockback and landing\")"
         );
         run(&mut u, &t, &site, 1);

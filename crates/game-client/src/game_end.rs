@@ -240,7 +240,8 @@ fn spawn_end_root(
                 row_gap: px(14),
                 ..default()
             },
-            BackgroundColor(DIM),
+            // Darker than the menus: a level's ending is several lines to read over the game.
+            BackgroundColor(DIM.with_alpha(0.75)),
             GlobalZIndex(i32::MAX - 10),
             UiTargetCamera(*overlay),
             Visibility::Hidden,

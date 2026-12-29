@@ -459,13 +459,11 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Tumbling if airborne => Pose::Flung,
         Action::Whirled { .. } => Pose::Flung,
         Action::Tumbling => Pose::Tumble,
-        // Ground recovery (units.md "Tumbling"): an ordinary Idle (or holding-wood) pose, not visibly down.
-        Action::Settling { .. } if carrying => Pose::CarryIdle,
         Action::Imprisoned {
             pace: game_core::worship::Pace::Strolling(_),
         }
         | Action::Freed { door: Some(_), .. } => Pose::Walk,
-        Action::Settling { .. } | Action::Imprisoned { .. } | Action::Freed { .. } => Pose::Idle,
+        Action::Imprisoned { .. } | Action::Freed { .. } => Pose::Idle,
         Action::Dying { .. } | Action::Dead { .. } => Pose::Fall,
         // The calm spirit (most deaths) shows the body lying, the fall's last frame (VSTART 38, the shaman's 85); the
         // climbing one (a wildman always, anyone dying where they could drown) its own pose (rev/people.md

@@ -116,6 +116,7 @@ It plays on under the new version's rules: exact replay holds within one version
   before today's types read it, header and body each on their own. Steps run in order from the save's schema, and are
   never removed. A rename alone can also be `#[serde(alias = "old")]`, no step. What needs game logic goes in
   `GameMap::after_load`.
+  So far: 1 to 2, people no longer wait on the ground after a tumble (`Action::Settling` gone, read as `Tumbling`).
 - **Refused**: a save of a later schema or layout ("newer version"), one from 0.2 or before ("old version": fields by
   position, without names, version 1 to 23 where `SAVE_FORMAT` is now, hence its 100).
 

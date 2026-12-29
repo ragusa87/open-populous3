@@ -863,20 +863,19 @@ mod tests {
         map.bolts.insert(id, bolt);
     }
 
+    /// A bolt only makes a preacher hop: it is up at once ("Knockback and landing") and strikes the listener turning on
+    /// it down again (rev/preach.md "Preacher conversion"), from a cell away or right next to it.
     #[test]
-    /// The brave listens a cell away and turns on the preacher once it's struck; by the time the brave reaches it,
-    /// the preacher is still locked in its own ground-recovery grace period (a bolt's own hop, `firebolt::steady`,
-    /// now also going through `unit::settle_ticks` like any other tumble, docs/todo/units.md "Units" "Ground recovery") and
-    /// hasn't resumed preaching yet, so the brave gets there first and fights it instead of being sat back down -
-    /// the opposite of this test's own pre-fix finding (sits-it-down-again), a side effect of that fix rather than
-    /// something this test originally meant to pin down.
-    fn a_preacher_struck_by_a_bolt_is_fought_before_it_recovers_enough_to_preach_again() {
-        let mut outcomes = Vec::new();
-        for seed in 0..8 {
+    fn a_preacher_struck_by_a_bolt_sits_its_listener_down_again_before_it_is_reached() {
+        for (seed, next_to_it) in (0..8).map(|seed| (seed, seed % 2 == 0)) {
             let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
             map.rng = Lcg(seed);
             let b = others[0];
             until(&mut map, 4, |m| listening(m, b)).expect("sat down");
+            if next_to_it {
+                let at = map.unit(p).map(|u| (u.x.wrapping_add(250), u.z)).unwrap();
+                (map.unit_mut(b).unwrap().x, map.unit_mut(b).unwrap().z) = at;
+            }
             bolt_at(&mut map, TribeId::Red, p);
             until(&mut map, 3, |m| m.unit(p).unwrap().thrown()).expect("thrown by the bolt");
             assert!(
@@ -889,34 +888,9 @@ mod tests {
                     Action::Challenge { .. } | Action::Melee { .. }
                 )
             };
-            let end = until(&mut map, 200, |m| listening(m, b) || fought(m));
-            outcomes.push((end.is_some(), fought(&map)));
+            until(&mut map, 20, |m| listening(m, b) || fought(m)).expect("one or the other");
+            assert!(listening(&map, b) && !fought(&map), "seed {seed}");
         }
-        assert!(
-            outcomes.iter().all(|&(over, fought)| over && fought),
-            "{outcomes:?}"
-        );
-    }
-
-    #[test]
-    fn a_brave_listening_right_next_to_a_struck_preacher_reaches_it_first() {
-        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
-        let b = others[0];
-        until(&mut map, 4, |m| listening(m, b)).expect("sat down");
-        let at = map.unit(p).map(|u| (u.x.wrapping_add(250), u.z)).unwrap();
-        (map.unit_mut(b).unwrap().x, map.unit_mut(b).unwrap().z) = at;
-        bolt_at(&mut map, TribeId::Red, p);
-        let fought = |m: &GameMap| {
-            matches!(
-                m.unit(p).unwrap().action,
-                Action::Challenge { .. } | Action::Melee { .. }
-            )
-        };
-        until(&mut map, 200, |m| listening(m, b) || fought(m)).expect("one or the other");
-        assert!(
-            fought(&map),
-            "a preacher only hops under a bolt: the brave next to it challenges it before its next look"
-        );
     }
 
     #[test]

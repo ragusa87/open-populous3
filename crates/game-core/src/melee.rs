@@ -1125,10 +1125,7 @@ mod tests {
         until(&mut map, 300, |m| {
             !matches!(
                 m.unit(attacker).unwrap().action,
-                Action::Tumbling
-                    | Action::Settling { .. }
-                    | Action::Melee { .. }
-                    | Action::Challenge { .. }
+                Action::Tumbling | Action::Melee { .. } | Action::Challenge { .. }
             )
         })
         .expect("back on its feet");
@@ -1196,10 +1193,7 @@ mod tests {
         })
         .expect("thrown by the blast");
         until(&mut map, 300, |m| {
-            !matches!(
-                m.unit(w).unwrap().action,
-                Action::Tumbling | Action::Settling { .. }
-            )
+            !matches!(m.unit(w).unwrap().action, Action::Tumbling)
         })
         .expect("back on its feet");
         assert_eq!(

@@ -5,9 +5,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Behaviour
-- [ ] Settling after a tumble ([units.md](../specs/units.md), the `Settling` row): relocate to a nearby clear spot
-  before settling (48/216-unit thresholds, an 8-direction offset table, rev/combat.md "Tumbling and ground
-  recovery"); the original's open-ended per-32-turn reroll (ours: one round plus at most one more).
 - [ ] Wildmen: state 34 ("noticing" a person, a
   head or a vehicle nearby); a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).

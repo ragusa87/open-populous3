@@ -28,7 +28,7 @@ pub enum Fidget {
 }
 
 /// What a unit standing idle starts at `now`: nothing but on its check turns, then mostly nothing. Seeded from
-/// its id and the tick (as `unit::settle_ticks`), so the client draws the same roll without any shared state.
+/// its id and the tick, so the client draws the same roll without any shared state.
 pub fn roll(id: UnitId, now: Tick) -> Option<Fidget> {
     if !CHECK.fires(now, id.raw()) {
         return None;

@@ -6199,16 +6199,14 @@ mod tests {
         }
         let u = &map.units[i];
         assert!(
-            matches!(u.action, Action::Settling { .. }) && u.z == start.1,
-            "landed on its feet, settling rather than idle at once"
+            u.action == Action::Idle && u.z == start.1,
+            "landed on its feet"
         );
         assert!(
             torus_delta(start.0, u.x) < -512,
             "away from the blast: {}",
             torus_delta(start.0, u.x)
         );
-        map.run(Ticks::new(124)); // past the worst case of `unit::settle_ticks`
-        assert_eq!(map.units[i].action, Action::Idle, "settled");
     }
 
     #[test]

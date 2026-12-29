@@ -6,7 +6,7 @@
 use ciborium::Value;
 
 /// The saved types' level: one more for each change the names alone cannot absorb.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// One step, from schema `from` to the next one.
 pub struct Migration {
@@ -16,7 +16,26 @@ pub struct Migration {
 }
 
 /// Every step since schema 1, in order; never removed, or the saves before it no longer load.
-pub const MIGRATIONS: &[Migration] = &[];
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    from: 1,
+    header: unchanged,
+    body: end_settling,
+}];
+
+/// Schema 1 had people wait on the ground after a tumble (`Action::Settling`), gone since: a tumble on the ground, which
+/// ends on their next turn with whatever they had to do.
+fn end_settling(body: &mut Value) {
+    let Some(units) = at_path(body, &["game", "map", "units"]) else {
+        return;
+    };
+    each(units, |unit| {
+        if let Some(action) = field(unit, "action")
+            && at_path(action, &["Settling"]).is_some()
+        {
+            *action = Value::Text("Tumbling".into());
+        }
+    });
+}
 
 /// The part of a save a step edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,6 +205,33 @@ mod tests {
             .unwrap()[0];
         assert!(field(unit, "life").is_some());
         assert!(at_path(unit, &["state", "Moving"]).is_some());
+    }
+
+    #[test]
+    fn someone_settling_after_a_tumble_ends_it() {
+        use crate::unit::Action;
+        #[derive(Serialize)]
+        struct Body<'a> {
+            game: &'a crate::save::Snapshot,
+        }
+        let mut map = crate::map::GameMap::sandbox_units();
+        map.units.truncate(2);
+        let game = crate::save::Snapshot {
+            map,
+            schedule: crate::schedule::Schedule::single(
+                crate::tribes::TribeId::Blue,
+                crate::time::Tick::ZERO,
+            ),
+        };
+        let mut v = Value::serialized(&Body { game: &game }).unwrap();
+        let units = at_path(&mut v, &["game", "map", "units"]).unwrap();
+        let first = &mut units.as_array_mut().unwrap()[0];
+        let left = Value::Map(vec![(Value::Text("left".into()), Value::from(9))]);
+        *field(first, "action").unwrap() = Value::Map(vec![(Value::Text("Settling".into()), left)]);
+        migrate(&mut v, Part::Body, 1, MIGRATIONS);
+        let read: crate::save::Snapshot = field(&mut v, "game").unwrap().deserialized().unwrap();
+        assert_eq!(read.map.units[0].action, Action::Tumbling);
+        assert_eq!(read.map.units[1].action, game.map.units[1].action);
     }
 
     #[test]

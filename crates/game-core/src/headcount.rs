@@ -178,7 +178,6 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
         | Action::Alighting { .. }
         | Action::Drowning { .. }
         | Action::Tumbling
-        | Action::Settling { .. }
         | Action::Imprisoned { .. }
         | Action::Freed { .. }
         | Action::Panicking { .. }
