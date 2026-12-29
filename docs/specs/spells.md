@@ -111,8 +111,9 @@ point it aimed at (`GameMap::person_at`). No distance rule (rev/spells.md "Range
 [exe]); kept while she walks into range, dropped once that person is inside a building or dead. The shot follows
 that person (`Spell::follows`: the original's homing list, rev/spells.md "From cast to effect", [exe];
 the others keep the cast point). Where it lands the spell takes effect
-(`GameMap::take_effect`), unless a shielded enemy of its tribe stands on that cell: Blast, Lightning, Whirlwind and Swarm
-shots then fly on to a random point 8 cells away, now the shield's tribe's, and again from there. A gift's spell (a stone
+(`GameMap::take_effect`), unless someone shielded of another tribe than the caster's, allied or not, stands on that cell:
+Blast, Lightning, Whirlwind and Swarm shots then fly on to a random point 8 cells away, and again from there; the spell stays its
+caster's all along (rev/spells.md "From cast to effect" [exe, measured]). A gift's spell (a stone
 head's, a trigger's) has no shot. Drawn as the build ritual's standard shot (`site_shot.rs`), Blast's as a flame. A 1 s
 cooldown follows any human cast; there is no per-spell cooldown (`SPELL_x_OPT_S` is not one).
 Exposed spells, a decision (rev/spell-effects.md "Per spell"): burn (1) sets the target cell's trees alight and is

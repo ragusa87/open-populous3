@@ -1,8 +1,8 @@
 //! The shot every spell cast by a shaman flies as before it takes effect (rev/spells.md "From cast to effect"): it
 //! leaves her `CAST_RELEASE` into her cast, flies straight at the target (following a targeted person for the spells
-//! that do, `Spell::follows`) and there the spell takes effect (`GameMap::take_effect`), unless a shielded enemy of
-//! the shot's tribe stands on the target cell: burn, blast, lightning, whirlwind and insect shots
-//! (`Spell::deflected`) then fly on to a random point `DEFLECTED` away, now the shield's tribe's.
+//! that do, `Spell::follows`) and there the spell takes effect (`GameMap::take_effect`), unless someone shielded of another
+//! tribe than the caster's, allied or not, stands on the target cell: burn, blast, lightning, whirlwind and insect shots
+//! (`Spell::deflected`) then fly on to a random point `DEFLECTED` away, still the caster's.
 //!
 //! A spell with no shaman behind it (a trigger's or a stone head's gift, `worship::Reward::Cast`) has no shot.
 
@@ -10,7 +10,7 @@ use crate::angle::{Angle, TURN};
 use crate::spell::Spell;
 use crate::terrain::DirtyRect;
 use crate::tribes::TribeId;
-use crate::unit::{Unit, UnitId, isqrt, torus_delta};
+use crate::unit::{UnitId, isqrt, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 pub type SpellShotId = crate::id::Id<SpellShot>;
@@ -25,6 +25,7 @@ pub const DEFLECTED: i32 = 8 * WORLD_UNITS_PER_CELL as i32;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpellShot {
+    /// Its caster's tribe, deflected or not.
     pub owner: TribeId,
     /// What takes effect where it lands.
     pub spell: Spell,
@@ -185,10 +186,9 @@ impl crate::map::GameMap {
             }
             let there;
             (shot.at, shot.height, there) = fly(shot.at, shot.height, shot.aim, shot.speed());
-            if there && let Some(by) = self.deflector(&shot) {
+            if there && self.deflects(&shot) {
                 let heading = Angle::new(self.rng.next_u32() % TURN);
                 let (dx, dz) = crate::steer::step(heading, DEFLECTED);
-                shot.owner = by;
                 shot.from = (shot.at.0, shot.at.1, shot.height);
                 shot.follows = None;
                 shot.aim = self.on_the_ground((
@@ -208,21 +208,17 @@ impl crate::map::GameMap {
         dirty
     }
 
-    /// The tribe whose shielded person on the cell where `shot` arrives sends it away: an enemy of its own.
-    fn deflector(&self, shot: &SpellShot) -> Option<TribeId> {
+    /// Whether someone shielded, of another tribe than its caster's, sends `shot` away from the cell where it arrives.
+    fn deflects(&self, shot: &SpellShot) -> bool {
         let cell = |x: u16, z: u16| (x / 512, z / 512);
-        let shields = |u: &&Unit| {
-            u.is_alive()
-                && u.statuses.shield.is_on()
-                && u.inside.is_none()
-                && cell(u.x, u.z) == cell(shot.at.0, shot.at.1)
-        };
-        self.units
-            .iter()
-            .filter(|_| shot.spell.deflected())
-            .filter(shields)
-            .filter_map(|u| u.owner.tribe())
-            .find(|&t| t != shot.owner && !self.tribes.allied(t, shot.owner))
+        shot.spell.deflected()
+            && self.units.iter().any(|u| {
+                u.is_alive()
+                    && u.statuses.shield.is_on()
+                    && u.inside.is_none()
+                    && cell(u.x, u.z) == cell(shot.at.0, shot.at.1)
+                    && u.owner.tribe().is_some_and(|t| t != shot.owner)
+            })
     }
 }
 
@@ -332,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shield_sends_an_enemys_blast_8_cells_away_as_its_own() {
+    fn a_shield_sends_an_enemys_blast_8_cells_away_still_its_casters() {
         let (mut map, id, here) = with(|here| {
             let at = (here.0.wrapping_add(2048), here.1);
             shot(Spell::Blast { at }, at, at)
@@ -342,11 +338,32 @@ mod tests {
         map.unit_mut(foe).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
         map.tick();
         let s = map.spell_shots.get(id).expect("deflected");
-        assert_eq!(s.owner, TribeId::Red);
+        assert_eq!(s.owner, TribeId::Blue);
         let (dx, dz) = (torus_delta(at.0, s.aim.0), torus_delta(at.1, s.aim.1));
         let away = isqrt((dx * dx + dz * dz) as u32) as i32;
         assert!((DEFLECTED - 4..=DEFLECTED).contains(&away), "{away}");
         assert!(map.effects.is_empty(), "nothing went off here");
+        while !map.spell_shots.is_empty() {
+            map.tick();
+        }
+        let blast = map
+            .effects
+            .iter()
+            .find(|(_, e)| matches!(e.kind, EffectKind::SimpleBlast(_)))
+            .expect("landed over there")
+            .1;
+        assert_eq!(blast.owner.tribe(), Some(TribeId::Blue));
+    }
+
+    #[test]
+    fn an_allys_shield_deflects_too() {
+        let (mut map, id, here) = with(|here| shot(Spell::Blast { at: here }, here, here));
+        map.tribes = map.tribes.clone().with_allies([0b1111; 4]);
+        assert!(map.tribes.allied(TribeId::Red, TribeId::Blue));
+        let ally = map.spawn(TribeId::Red, UnitKind::Brave, here).id;
+        map.unit_mut(ally).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
+        map.tick();
+        assert!(map.spell_shots.get(id).is_some());
     }
 
     #[test]
