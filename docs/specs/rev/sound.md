@@ -1,4 +1,4 @@
-# Sound bank codec
+# Sound
 
 Part of the original engine analysis ([index](README.md)).
 
@@ -33,3 +33,38 @@ differences above; same-recording pairs correlate 0.95-0.99 with `Soundd2` (down
 
 The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F0` stereo), used only by the
 `FMV\*.tgq` movies, not by any sound bank.
+
+## When a few sounds play [exe]
+Traced 2026-12-29, static only.
+
+**Battle cries (`0x2D`-`0x30`)**
+```text
+each turn, a person on an attack order still walking up to its target (not a firewarrior):
+    d = distance to the target
+    entry of that target in the queue (8 at most, shared by every tribe)?
+        yes: latch == 0 -> entry.count += 1
+             entry.nearest = min(entry.nearest, d);  latch = 16
+        no, d > 0xA00 and room: entry {count 1, this person, target, d};  latch = 16
+latch: a per-person counter, -1 a turn
+each frame: an entry with nearest < 0x600 -> cry by count (1, 2, 3, 4 or more), from the person that
+    made the entry; the entry is removed
+```
+- The group is whoever attacks the same target, tribes not told apart; any tribe's is heard, by distance as usual.
+- No waiting time: another cry needs one attacker still beyond `0xA00` after the first. It then counts afresh, and
+  those counted in the last 16 turns are not counted again.
+- A group that never gets near keeps its place in the queue.
+
+**Armageddon's crowds**
+- Muster (people being brought in, then 100 turns): each tribe yells by `n`, its people already waiting at the arena
+  (under 6 `0x2D`, under 18 `0x2E`, else `0x2F`; none at 0), 1 turn in `max(2, (its people - n) / 4)`: rarely at
+  first, every other turn once all are there.
+- Fight: 38 turns of silence, then the order to march in, with one cheer `0x30` per tribe; for the next 128 turns
+  each tribe left cheers half the turns; then nothing.
+
+**Others**
+- `0x6D` page turn: a page of the side panel (or another panel of the play screen, the chat line) opened with the
+  mouse during a level. A tab changed by keyboard is silent. The Encyclopaedia and the message dialog play `0x6A`.
+- `0x9E` site preparation: once, as the reincarnation site's levelling effect is created.
+- `0x9F` "scenery 11/12": a stone head or totem rising out of the ground or sinking into it, every 32 of its turns
+  (rev/worship.md "A totem a trigger creates rises out of the ground"). Never a ground fire.
+- `0x21` and `0x54`, space: the planet view, the passage into and out of it, and the star map.

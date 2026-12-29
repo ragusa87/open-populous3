@@ -97,7 +97,7 @@ poured_total = sum of poured
   away with the rest at the end of the turn. A spell that gains a charge without filling keeps its leftover in
   `poured`.
 - A human (controller type 2) tribe never banks: mana no spell and no training building takes is lost.
-  `START_MANA` goes into `incoming` at the tribe reset, so it charges spells like any income.
+  `START_MANA` goes into `incoming` at the tribe reset, so it charges a human's spells like any income.
 - Controller type 1: the leftover (or a negative `incoming`) goes into `bank`, clamped at 0.
 
 "Nowhere to go" (n == 0), local tribe only, `incoming > 0`, no training building took mana,
@@ -196,8 +196,8 @@ So a human cast always pays exactly one charge and no mana; `incoming -= cost` e
   ```
   So in single player a computer tribe starts with the charges of its CPATR file's bytes 100..131 (byte 100 +
   spell id), which are 0 in all 58 shipped files: **every tribe starts at 0 charges**, the computer's like the
-  player's, and its first charges come from `START_MANA` poured as income like the player's (the leftover going
-  to its bank, controller type 1). Its learned spells are the CPATR file's mask (bytes 80..83), not the level
+  player's. A computer's `START_MANA` charges nothing: after its training units' share the distribution goes
+  straight to the bank for controller type 1 (`0x41A80B`), as with any income (corrected 2026-12-29). Its learned spells are the CPATR file's mask (bytes 80..83), not the level
   header's. In multiplayer every tribe, human or computer, starts at 0 charges with the setup's masks; tribe 0 is
   not singled out.
 - `CONVERT_MANA` (exe 6000) and `SOUL_GRAB` (exe 30 000) exist, but no reader is found yet.

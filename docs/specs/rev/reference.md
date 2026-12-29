@@ -263,7 +263,9 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4A7B60 | shared "ignite this scenery object" trigger: re-arms an existing fire, or moves a tree/plant into state 5 |
 | 0x4A7BD0 | ignited tree/plant per turn (state 5): own 76-turn clock (set on state entry, `0x4A6304`), spawns its own companion fire object on its first tick, shrinks its own wood/height every turn via `0x4A79F0` |
 | 0x4A79F0 | "remove wood and rescale": adds a signed delta to a scenery object's wood/height stock, rescales its visible height, deletes it once the stock crosses 100 |
-| 0x4A8950 | ground-fire post-burn finish (states 11/12): re-damage pass, "settling ash" sink, then delete/remap |
+| 0x4A8950 | scenery states 11/12: a stone head or totem rising or sinking, with its damage pass (never a fire) |
+| 0x520250 | battle cry queue flush, filled at 0x51A52D - rev/sound.md "When a few sounds play" |
+| 0x4772E0 | Armageddon per turn: muster, then fight - rev/sound.md "When a few sounds play" |
 | 0x408840 | class-2 state-4 (burning) ENTRY: spawns the building's own door-point companion fire object |
 | 0x408CB0 | building-ignite entry: fireproof check (same `+0x4A` bit 0x1 flag as the library/prison, read as table 0x5A7272 = per-type base + 0x4A), building state -> 4, attacker's tribe into `+0xAF` |
 | 0x50A750 | effect per turn: switch on +0x2C (table 0x50AFD4); effect init by type: table 0x50A59C. Both tables are indexed `state−1`/`type−1` (`dec eax` before the bounds check and `jmp [eax*4+table]` in both dispatchers, confirmed by reading them directly, 2026-10-20) - an off-by-one trap when computing a row's address by hand, see "Insect plague" for a worked example |
@@ -341,6 +343,9 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x43BB60 | move-order arrival: per axis below the person table byte * 32 + 56 |
 | 0x515E30 | nearest-N selector (invisibility, shield, bloodlust, hypnotism) |
 | 0x4DA080 | person damage (unit, tribe, amount, ignore_shield) |
+| 0x5156B0 | whom Magical Shield may cover (own followers, not shielded, hypnotised or ghosts) |
+| 0x4F1ED0 | delete the smoke effects around a point (script `DELETE_SMOKE_STUFF`, case 0x490BA0) |
+| 0x492920 | script `GET_HEIGHT_AT_POS`: height of one point |
 | 0x4E6D00 | person physics, every turn: follow the ground, falling (0x4E71CD), blown mode with landing and sliding (0x4E7307) |
 | 0x4A7D80 | reincarnation pillar init: snap to the cell centre, angle from the site, rise (0x4A7EB0) |
 | 0x50C690 | "move rs pillar" (7/7): replace a slot's pillar, fired by the standard shots below |

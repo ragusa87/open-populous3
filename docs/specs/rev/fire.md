@@ -405,7 +405,7 @@ for k in 0..5: point = shape bytes +0x1A + 3k: (x, mult, z), unsigned
   6; some shapes have none (13, 14, 19-22, 27-34, 59-62: no fire), 51-54 one. Read them from the file; do not
   transcribe them.
 - The fires are independent objects: they outlive the building's 127-turn burn by 8 turns, and a building
-  destroyed by its burn leaves them burning; each then ends like any ground fire (final ember, settling).
+  destroyed by its burn leaves them burning; each then ends like any ground fire (final ember).
 
 **The ignited tree/plant's own visible shrink, now fully traced**: the SAME fixed 76 turns above also governs
 the tree/plant object itself, independently of its companion fire - its own ignite trigger runs through the
@@ -432,11 +432,9 @@ camera; almost every tick (unless a "no more puffs" flag is set) it spawns a sho
 puff ("smoke", effect 7/3 - `docs/effect_states.csv`) jittered about 32 units from its own position - **this is
 the only source of ground smoke around a lightning-struck tree or building**, there is no separate smoke
 mechanism, and the last such puff is marked specially. Exactly 4 turns before its countdown reaches 0, it also
-spawns one extra "final ember" effect (7/0x4C). Once the countdown reaches 0 it does not simply vanish: it
-hands off into a brief shared "settling ash" finish - a lingering, lower-frequency re-damage tick on whatever
-building still occupies its cell every 32 ticks, and a visible multi-tick sink into the ground - before finally
-being removed (or, only for the one ignition trigger that is not reachable from any traced spell, remapped into
-a per-type "burnt appearance" instead of deleted).
+spawns one extra "final ember" effect (7/0x4C). Once the countdown reaches 0 it is deleted at once. (Corrected
+2026-12-29: the "settling ash" finish told here before is the sinking of a stone head, which shares the routine; a
+fire never enters it.)
 
 Impact on our specs:
 - `ground_fire::TICKS` (9 turns, "a guess, ... the exact turn count stays a guess") is now exactly known and
@@ -455,8 +453,7 @@ Impact on our specs:
   SINGLE standing flame sprite at one fixed point (the tree's own base; the building's own door) via an
   independent companion object - and that object alone, not the structure's own view, is what emits the
   continuous drifting smoke puffs and the pre-extinguish ember, neither of which exists in either view today (a
-  building's only smoke today is `smoke::damage`'s one-shot wood-loss puff at turn 48, not a continuous one);
-  neither view plays the settling-ash finish before the flame disappears either.
+  building's only smoke today is `smoke::damage`'s one-shot wood-loss puff at turn 48, not a continuous one).
 - **Flame billboard size, RESOLVED (2026-11-09, live memory + file decode)**: `fire_flame::SIZE` (0.35) and
   `ground_fire::SIZE` (0.45) are both still "[ours]" guesses in the code, and both are confirmed WRONG - the
   real original is smaller and simpler than either guess. A live ground-fire object (spawned by a real Blast

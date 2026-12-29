@@ -173,11 +173,12 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   punch (`0x0D`); as a melee move ends (`Stance::Striking`, which names the one struck): a knocking or clean blow
   punches (`0x0D`), a trading blow too (`0x0E`) unless a warrior deals it: then swords clash on a warrior (`0x27`),
   else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). Battle cries (`audio_moments::battle_cries`): the
-  people of one tribe attacking the same person or building are a group [guess], any tribe's; it cries by its size
+  people of one tribe attacking the same person or building are a group [ours: the original mixes tribes, rev/sound.md
+  "When a few sounds play"], any tribe's; it cries by its size
   (`0x2D`-`0x30`) as its nearest one comes under `0x600` of the target, having been past `0xA00`.
 - Crowds (`audio_moments::crowds`): the player's win cheers `0x30`, flat, half the turns; so does Armageddon's gathering,
-  at its centre [guess: that its waiting phase is the original's sub-state 2]; while it is fought each tribe yells by the
-  fighters it has left (under 6, under 18, more), 1 turn in 16 [guess: the odds are not traced].
+  at its centre; while it is fought each tribe yells by the fighters it has left (under 6, under 18, more), 1 turn in 16
+  [ours: the original has it the other way round, rev/sound.md "When a few sounds play"].
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
   `hud/minimap.rs`), a camera point kept (`0xDD`) and gone back to (`0xDE`), a spell (`0x73`) or a building (`0x60`)
@@ -213,16 +214,16 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     a discovery claimed (`0x70`, flat, the player's spells and buildings, as granted); a move refused (`0xE1`, the
     shaman's `0xE2`): one of the player's people stranded within 2 turns of the order being carried out, each line once
     an order, without the original's advisor message; the reincarnation site's ground prepared (`0x9E`), once as the
-    ritual's levelling starts [guess].
+    ritual's levelling starts [exe].
   - `crash_sounds` (same file): a tribe gone out, twice and flat (`0xA2`, not before turn 32); its reincarnation pillars
     starting to sink (`0xC5`, once for the site); a firebolt that hits, where it was last seen, and an Angel of Death
     appearing (`0xB2`), its leaving flat; Armageddon's start (`0xAF` and `0xB0` together: our arena is carved on that
     turn) and each wildman or angel it sweeps away (`0x22`).
   - An order given to the selection clicks (`0x6A`), under its voices.
   - Pages (`0x6D`): the Encyclopaedia opening or turning to another page, after its click, and the message dialog
-    opening [guess: which pages]. It plays while paused [ours].
+    opening [ours: the original's is the side panel's tabs, rev/sound.md "When a few sounds play"]. It plays while paused [ours].
   - In the planet view (while the globe is what is drawn) the bed is space alone (`0x21` at full weight), with a call
-    (`0x54`) 1 in 128 original frames, no gulls nor wildlife [guess: that this is the "special view"].
+    (`0x54`) 1 in 128 original frames, no gulls nor wildlife [exe].
   - A statue's angel (`statue_sounds`): rock going under (`0xC5`) every 4 turns, a blast (`0xB2`) as it rises.
   - Effects appearing: a splash, an explosion or a panicking blast (`0xB2`), a simple blast (`0xA1`), lightning,
     ghost army, land bridge (two ids), the angel's cast and meteor launch, its shockwave (`0xDA`), flatten,
@@ -484,7 +485,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0x1E | amb2006..amb2001 [161-166] | 0x40 | 32 | - | Ambience bed: shoreline ('amb2'), weighted by min(low land, water) in view. |
 | 0x1F | amb_w1006..amb_w1001 [155-160] | 0x40 | 32 | - | Ambience bed: high ground ('amb_w1', wind), weighted by cells higher than 0x200. |
 | 0x20 | amb_sea01..amb_sea04 [332-335] | 0x40 | 32 | - | Ambience bed: open sea ('amb_sea'), weighted by water cells in view. Replaced by 0xD5 in theme 16 and 0xCA in theme 30. |
-| 0x21 | spacey10..spacey01 [441-450] | 0x40 | 32 | - | Ambience bed: 'spacey', weight 255 only in the special/overlay view, otherwise 0. |
+| 0x21 | spacey10..spacey01 [441-450] | 0x40 | 32 | - | Ambience bed: 'spacey', weight 255 only in the planet view and on the star map, otherwise 0. |
 | 0x22 | ghostdi3..ghostdie [87-89] | 0x80 | 127 | - | Ghost poof ('ghostdie'), with a class-7 type-0x20 spirit puff. A Ghost Army ghost is destroyed. Armageddon's start sweep removes every wildman and Angel of Death from the map. |
 | 0x23 | fgtalarm [73] | 0xB4 | 127 | - | Fight alarm (UI, 'fgtalarm') while a combat-alert record is valid. Cell visible to the local player: 4 pulses per 32 turns (turn%32 = 0, 20, 24, 28). Not visible: once per 32 turns, only if not already playing. |
 | 0x24 | bldgstmp [74] | 0x80 | 63 | - | Place-building click (UI, 'bldgstmp'): valid placement of the selected building plan (ui_cmd 0x77/0x78 -> tribe_cmd 0xE, or 0x62 for a guard post). |
@@ -496,10 +497,10 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0x2A | hypno [77] | 0x80 | 70 | - | Hypnotism cast, once on effect init. |
 | 0x2B | fight:sw_flsh6..sw_flsh1 | 0x80 | 70 | - | Sword flash (fight bank sw_flsh*): melee stance 3 blow, warrior striking a NON-warrior. 0x32 plays on the opponent with it. |
 | 0x2C | w_wtr03..w_wtr01 [80-82] | 0x80 | 127 | - | Water splash ('w_wtr'). Splash type 0x41 init (drowning, debris or a spirit hitting water). Splash type 0x2B init over water: fireball into water, whirlwind, lava-flow gloop. |
-| 0x2D | fight:Attk01_c..Attk01_a | 0x80 | 96 | - | Attack yell, 1 attacker (fight bank Attk01). Group battle cry: an attack group closes from >0xA00 to <0x600 of its target, queued at and flushed by. Armageddon fight: random crowd yell for a tribe with few fighters left (n<6). |
-| 0x2E | fight:Attk02_b,Attk01_c | 0x80 | 96 | - | Attack yell, 2 attackers (Attk02). Same battle-cry queue (group of 2). Armageddon crowd yell, n<18. |
-| 0x2F | fight:Attk03_c..Attk03_a | 0x80 | 96 | - | Attack yell, 3 attackers (Attk03). Same queue (group of 3). Armageddon crowd yell, n>=18. |
-| 0x30 | fight:Attk99_a | 0x80 | 96 | - | Crowd cheer (Attk99). Battle cry for a group of 4 or more. Victory: 50% per turn while bit 2 is set (local tribe won; UI). Armageddon: 50% per tick in sub-state 2, and once per tribe when it is ordered to march into the arena. |
+| 0x2D | fight:Attk01_c..Attk01_a | 0x80 | 96 | - | Attack yell, 1 attacker (fight bank Attk01). Group battle cry: an attack group closes from >0xA00 to <0x600 of its target, see rev/sound.md. Armageddon muster: yell of a tribe with n<6 people arrived. |
+| 0x2E | fight:Attk02_b,Attk01_c | 0x80 | 96 | - | Attack yell, 2 attackers (Attk02). Same battle-cry queue (group of 2). Armageddon muster yell, n<18. |
+| 0x2F | fight:Attk03_c..Attk03_a | 0x80 | 96 | - | Attack yell, 3 attackers (Attk03). Same queue (group of 3). Armageddon muster yell, n>=18. |
+| 0x30 | fight:Attk99_a | 0x80 | 96 | - | Crowd cheer (Attk99). Battle cry for a group of 4 or more. Victory: 50% per turn while bit 2 is set (local tribe won; UI). Armageddon: once per tribe as it marches in, then 50% per tribe and turn for 128 turns. |
 | 0x31 | Invis [83] | 0x80 | 127 | - | Invisibility takes effect: the radius sweep made at least one unit invisible (effect state 14). |
 | 0x32 | fight:v_hit10..v_hit01 | 0x80 | 80 | - | Hit grunt (fight bank v_hit*) on the OPPONENT: only together with 0x2B, i.e. a warrior hitting a non-warrior. |
 | 0x33 | v_pre_pre001..v_pre_pre004 [215-218] | 0x80 | 43 | - | Local preacher's sermon voice ('v_pre_pre'): in the preach wait, every 16th tick with 50% odds a gesture starts. The voice plays only if the preacher has hit a listener. |
@@ -535,7 +536,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0x51 | v_onfire01..v_onfire03 [252-254] | 0x80 | 63 | - | On-fire scream ('v_onfire'), every tick no sound is attached: scorched/panicking person (state 26) and burning person (state 31). |
 | 0x52 | v_hdprey01..v_hdprey04 [269-272] | 0x80 | 40 | - | Worship prayer chant ('v_hdprey') while praying at a head/totem, any non-shaman with no sound attached. |
 | 0x53 | Bldg_fire04..Bldg_fire01 [368-371] | 0x50 | 90 | - | Burning building crackle loop (flags 0x40): every turn while the burn countdown is above 79 (the first ~48 turns). STOPPED on the damage turn at countdown 79, so the remaining ~79 turns are silent. Live-confirmed timeline 2026-11-12. |
-| 0x54 | amb_spc007..amb_spc001 [325-331] | 0x40 | 32 | - | Space ambience ('amb_spc'), 1/128 per frame, only in the special/overlay view. |
+| 0x54 | amb_spc007..amb_spc001 [325-331] | 0x40 | 32 | - | Space ambience ('amb_spc'), 1/128 per frame, only in the planet view and on the star map. |
 | 0x55 | Bouldersplash01..Bouldersplash03 [336-338] | 0x80 | 127 | - | Firestorm/volcano fireball hits a WATER cell ('Bouldersplash'), with the type-0x2B splash (and its own 0x2C). |
 | 0x56 | v_spy_bow001..v_spy_bow003 [196-198] | 0x80 | 127 | - | Spy selection voice: a spy selected alone, or 1 spy in a group. |
 | 0x57 | v_pre_bow001..v_pre_bow004 [207-210] | 0x80 | 127 | - | Preacher selection voice: a preacher selected alone, or 1 preacher in a group. |
@@ -548,7 +549,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0x6A | confirm [79] | 0xFF | 63 | - | Generic UI 'confirm' click. Cast the armed spell at a target (ui_cmd 0x6A/6B, 0xC4). Send the shaman to a point (0x6D). Select own person / group move order (0x6E/6F). Track/select commands (0x74-0x76, 0x7D). Building toggle (0xB2, 0xB3). Raise/lower land in the Reincarnation Centre intro (0xC2/0xC3). Commit a queued order target (0x7E/7F). Hover-popup row/header clicks. Message-icon clicks. GUI widget clicks. Info-window list/button/query clicks (flags 0x801, also while paused). Modal dialog buttons. |
 | 0x6B | sham_rtn [85] | 0xFF | 127 | - | Local player's shaman reincarnates (UI, 'sham_rtn'). |
 | 0x6C | warloop [84] | 0xFF | 127 | - | Battle crowd loop ('warloop', 2D): only with 7+ melee fights in the world; volume = summed proximity of the fights past the 6th to the local camera. Stopped when the total is 0. |
-| 0x6D | Pageturn [144] | 0xFF | 63 | - | Page turn: a GUI page/dialog opens in game mode==2. |
+| 0x6D | Pageturn [144] | 0xFF | 63 | - | Page turn: a side panel page opened with the mouse during a level. |
 | 0x6E | Zoom_out [147] | 0xFF | 63 | - | 'Zoom_out' click: UI toggle button when tribe+0x93D bit 0x80 is clear; queues tribe_cmd 0x5F(1). |
 | 0x6F | Zoom_in [148] | 0xFF | 63 | - | 'Zoom_in' click: same toggle with the bit set; queues tribe_cmd 0x5F(0). |
 | 0x70 | discosky [169] | 0xFF | 127 | - | Discovery claimed (UI, 'discosky'): a person reaches a discovery, or a trigger hands a discovery straight to a tribe. |
@@ -595,8 +596,8 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0x9A | En_Sv_volc..En_Sv_volc2 [321-322] | 0x80 | 100 | - | Enemy shaman cast shout for spell type 16 (volcano): 0x8A + spell type, played when the spell is launched, on the shaman, or as a 2D sound if the tribe has no shaman and flag +0x93F bit 8 is set. |
 | 0x9B | En_Sv_dance..En_Sv_dance2 [294-295] | 0x80 | 100 | - | Enemy shaman cast shout for spell type 17 (convert): 0x8A + spell type, played when the spell is launched, on the shaman, or as a 2D sound if the tribe has no shaman and flag +0x93F bit 8 is set. |
 | 0x9C | En_Sv_blast..En_Sv_blast2 [286-287] | 0x80 | 100 | - | Enemy shaman cast shout for spell type 18 (armageddon): 0x8A + spell type, played when the spell is launched, on the shaman, or as a 2D sound if the tribe has no shaman and flag +0x93F bit 8 is set. |
-| 0x9E | sitespel [7] | 0xB4 | 127 | - | 'sitespel': Reincarnation Centre ground prep. Also the overflow shout id for enemy spell type 20. |
-| 0x9F | rokrise..rokrise3 [65-67] | 0xB4 | 96 | - | Rock rise ('rokrise'). A building sinking into the ground, every 32 ticks (building state 5). Order kind 33 entering sub-states 3 and 8, with a mesh morph. The Reincarnation Centre pillar rising. A burnt-out ground fire (scenery 11/12), every 32 ticks. Also the overflow shout id for enemy spell type 21. |
+| 0x9E | sitespel [7] | 0xB4 | 127 | - | 'sitespel': Reincarnation Centre ground prep, once. Also the overflow shout id for enemy spell type 20. |
+| 0x9F | rokrise..rokrise3 [65-67] | 0xB4 | 96 | - | Rock rise ('rokrise'). A building sinking into the ground, every 32 ticks (building state 5). Order kind 33 entering sub-states 3 and 8, with a mesh morph. The Reincarnation Centre pillar rising. A stone head or totem rising or sinking, every 32 turns. Also the overflow shout id for enemy spell type 21. |
 | 0xA1 | blast5..blast [101-105] | 0xB4 | 127 | - | Blast whoosh. Default blast effect init. A spell launches a class-8 type-4 shot (only Blast). Firewarrior fire-bolt launched (shot type 6 init). |
 | 0xA2 | Lghtng..Lghtng2 [187-188] | 0xB4 | 127 | - | Thunder ('Lghtng'). Lightning strike effect created. Also a tribe is eliminated (after turn 32): plays twice (2D) during the 20-turn sky flash. |
 | 0xA3 | Wind_01..Wind_04 [352-355] | 0xB4 | 127 | - | Whirlwind wind loop (flags 0x40), restarted every tick; stopped when fewer than 12 ticks remain. |
