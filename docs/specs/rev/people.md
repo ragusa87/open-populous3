@@ -484,8 +484,8 @@ traced (previously just "neither traced" placeholders in "Command groups"):
     the same offset reused by a totally different state.
   The gather-wood state handler (`0x495D70`, "Chopping") takes `&unit+0x83` as a transient 2-byte scratch buffer
     for an internal helper call, never persisting a meaningful value there across turns - also unrelated.
-  A handful of other sites (`0x4DAB60`, `0x4DDB30`, `0x4E5FD0`, `0x4E66E0`) read/write `+0x83` too and were not
-    chased this session; `find_formation_for_unit`'s own read of a SIGNED BYTE at `+0x83` is a different struct
+  A handful of other sites (`0x4DAB60`, `0x4DDB30`, `0x4E5FD0`) read/write `+0x83` too and were not
+    chased this session (`0x4E66E0`'s is a byte of an AI task slot, not of a person); `find_formation_for_unit`'s own read of a SIGNED BYTE at `+0x83` is a different struct
     entirely (a formation CONTROLLER, class 10, not a person) and is unrelated by construction.
   ```
   So: no, this is not "go fetch wood to grow a building" in the sense of a dedicated wood-gathering AI - the

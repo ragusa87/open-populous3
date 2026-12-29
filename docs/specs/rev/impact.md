@@ -3,6 +3,9 @@
 Part of the original engine analysis ([index](README.md)).
 
 ## Impact on our specs
+- **`MARKER_ENTRIES` and `PRAY_AT_HEAD` fill up to a number, ours adds that number** [exe]: people already on guard or
+  praying there count, so repeating the command does not pile more on (`ai_guard.rs`, `GameMap::ai_pray_at_head`;
+  [ai.md "PopScript's marker/guard commands, confirmed as task 24"](ai.md), [ai.md "PRAY_AT_HEAD (task 26)"](ai.md)).
 - **Hover highlight is mostly the reverse of ours** [exe]: the player's own things are highlighted, enemy ones only with
   people selected or a spell aimed; people get corner brackets, wildmen nothing ([camera.md "Object face shading"](camera.md)).
 - **Footprints are a trail, not steps** [exe]: one blot a turn at the walker's own position, none for shamans

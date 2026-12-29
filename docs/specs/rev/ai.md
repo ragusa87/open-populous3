@@ -89,10 +89,8 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   convert at a marker (tasks 25, 11, 2)" below).
 - **The attack task** (task 20): the only task type EVER enqueued from `DO ATTACK` and the only task type NEVER
   enqueued autonomously - see above.
-- **Train people** (task 26) and a closely related training-quota sibling (task 28): computes how many of each
-  follower type the tribe wants (as literal percentages of its training capacity), trims the request fairly if
-  capacity is short, and assigns workers to the matching training buildings - directly implements the "preferred
-  people" attributes PopScript already exposes.
+- **Pray at a head** (task 26): `PRAY_AT_HEAD`'s errand, "PRAY_AT_HEAD (task 26)" below (corrected 2026-12-29: it was
+  read as training people). Task 28 has the same shares per type and is `DEFEND_SHAMEN`'s.
 - **Execute a scripted patrol group** (task 24): the native runtime behind a script's own patrol-marker command -
   confirms that command really does drive ordinary units through this same task-queue mechanism, not a separate
   patrol subsystem. This is PopScript's `SET_MARKER_ENTRY`/`MARKER_ENTRIES`/`GUARD_AT_MARKER`/
@@ -109,17 +107,13 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   25, 11, 2)" below) - each confirmed as a distinct, real behaviour. Tasks 7, 19, 20 and 27: "ATTACK,
   PUT_PERSON_IN_DT and the vehicle tasks" below.
 
-**Two PopScript-side contradictions, not resolved this session** (`ai-scripts.md`'s own opcode-to-task notes
-under "States"): the script interpreter's call sites appear to enqueue task 26 from both the identity above
-(`TRAIN_PEOPLE_NOW`) and separately from `PRAY_AT_HEAD`; and task 28 from both the training-quota sibling above
-and separately from `DEFEND_SHAMEN`. Both need a future session's tracing to settle which call site is
-misidentified, rather than guessed either way here. **Task 28 settled 2026-12-13**: it is `DEFEND_SHAMEN`'s errand (the
-command's handler queues type 28 itself, and the "quotas" are the `AWAY_*` shares it copies in; see "Shaman
-targeting, guards and the base marker" below).
+**Tasks 26 and 28 are not training** (they were read as `TRAIN_PEOPLE_NOW`'s, from their quotas per type). Task 28 is
+`DEFEND_SHAMEN`'s errand (settled 2026-12-13, "Shaman targeting, guards and the base marker" below). Task 26 is
+`PRAY_AT_HEAD`'s (settled 2026-12-29 by listing every call that queues a task: a single one queues 26, that command's).
+The quotas of both are the `AWAY_*` shares, copied in when the command runs.
 
-**Open for a future session**: finishing the handful of tasks whose handler interleaves multiple distinct jobs,
-and the task-26 contradiction above (task 28 is settled). The worker search and the site search are traced in
-"Worker selection and building sites" below.
+**Open for a future session**: finishing the handful of tasks whose handler interleaves multiple distinct jobs. The worker
+search and the site search are traced in "Worker selection and building sites" below.
 
 ### Worker selection and building sites [exe]
 Traced 2026-12-23 (static; settles pop3-rev for-open-populous §6k and corrects it on the metric, the 18 and the
@@ -234,13 +228,27 @@ Chasing `ai-scripts.md`'s "Markers, guards and the base" commands inside the tas
   `SET_MARKER_ENTRY`/`MARKER_ENTRIES` above (same task type, same per-tick handler, same record shape), just
   invoked directly with no persistent entry slot - `GUARD_AT_MARKER` is literally `GUARD_BETWEEN_MARKERS` with the
   second marker left absent, not a separate one-off system as this doc previously left open (see
-  `guard_control_units` above). The `GUARD_NORMAL`/`GUARD_WITH_GHOSTS` token is parsed but never forwarded into
-  the native call that starts the task on this path - no behavioural difference between the two was found this
-  session, not independently live-tested.
-  - No death/replacement mechanism was found: once a group is dispatched, nothing in the task handler re-gathers
-    or tops it up - inferred from the total absence of any code path back into the gathering step for an
-    already-dispatched group, not live-confirmed, so implement as the default (no auto-replace) without treating
-    it as fully settled.
+  `guard_control_units` above). The last token goes into the task (corrected 2026-12-29, it was read as dropped):
+  `GUARD_NORMAL` 0, `GUARD_WITH_GHOSTS` 1, `MARKER_ENTRIES` always 0. It picks who is recruited (below).
+- **What one entry does** [exe] (read 2026-12-29, static):
+```text
+present = the tribe's people already on guard at m1, or at m2 when there is one (same 2x2-cell block; the test
+          CLEAR_GUARDING_FROM uses)
+wanted  = braves + warriors + firewarriors + preachers
+present >= wanted: nothing to do, next entry
+otherwise present is taken off the counts, whatever the kind of those there: braves first, then warriors,
+          firewarriors, preachers
+recruit, GUARD_NORMAL     : each kind up to what is left of its count, the nearest free ones to m1
+         GUARD_WITH_GHOSTS: the tribe's ghosts in a state that can be interrupted, of any kind and in list order,
+                            up to the sum of what is left
+nobody found: next entry, the errand does not wait; fewer than wanted: those found are sent
+```
+  - So nothing replaces a loss by itself, but **activating an entry again tops its group up** to its counts, and does
+    nothing while the group is whole. A script that repeats `MARKER_ENTRIES` keeps its guards at strength.
+  - Only people holding a guard ring count as present (`0x4DF1C0`: carrying out an order of kind 11 or 25). Those of an
+    `ONLY_STAND_AT_MARKERS` entry were given a plain move or a building to enter, so they are not seen: activating
+    such an entry again sends a full group again.
+  - Ghosts can hold a guard ring (order kind 11 allows them).
   - **Resolved 2026-12-08** ("Formations, guard posts and sidestepping"): the orders go out through the AI
     template queue as guard rings. Older note: the actual walk/circle order for a gathered group was not found
     inside the task handler itself (no call shaped like the player's own "patrol points" order-setter, units.md
@@ -255,6 +263,27 @@ This resolves the `guard_control_units` entry's own open question above about wh
 equivalent: they call into task 24's own handler, a parallel mechanism, not `0x4BA9B0` and not `guard_control_units`
 itself. See `ai-scripts.md`'s "Markers, guards and the base" for the PopScript-level command reference this
 confirms.
+
+### PRAY_AT_HEAD (task 26) [exe]
+Read 2026-12-29 (static): `PRAY_AT_HEAD n marker` (case `0x48D1BF`, helper `0x4E66E0`, task 26 `0x4CF4C0`).
+```text
+enqueue: a free task slot -> task 26 {n, marker} and a copy of AWAY_BRAVE, _WARRIOR, _RELIGIOUS, _SPY, _FIREWARRIOR
+         and AWAY_SHAMAN. No check for the same errand already queued.
+task 26:
+  head = the first prayer head (scenery 9) on the 3 x 3 blocks of 2 x 2 cells round the marker (0x4F34A0)
+  no head, or its trigger has flag +0x6D bit 0x1 clear: end
+  praying = the tribe's people already praying there (trigger +0x86, 0x4F3560); praying >= n: end
+  quota per kind = n x share / 100, and the shaman when AWAY_SHAMAN is not 0
+  n -= praying; praying is taken off the quotas: shaman, braves, spies, preachers, firewarriors, warriors
+  hold the free people of each kind nearest the marker up to its quota, the shaman if she is free,
+     then any kind for what is still missing
+  nobody: start again; otherwise wait, then all held get one order of kind 27 on the head and are released
+  still short: start again with n = what is missing; otherwise end
+```
+- **n is the number that should be praying, not a number to add**: repeated while n pray, the command does nothing.
+- An odd effect of the restart: what is missing is then compared with everyone praying there, so a group that came
+  in short ends as soon as that many have arrived.
+- Ghosts are refused by order kind 27.
 
 ### A standing guard stays claimed [exe, measured]
 Traced 2026-12-25 (task 24's gather step, `0x4CF06A`) and read live on level 1, turns 0-738 (pop3-rev

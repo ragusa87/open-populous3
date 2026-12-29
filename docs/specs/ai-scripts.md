@@ -522,10 +522,8 @@ its own dedicated `DO` command that enqueues that exact task type directly, with
 all - exactly like `DO ATTACK` already enqueues its own task type (20) directly:
 `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` -> task 24 (shared with `SET_MARKER_ENTRY`/`MARKER_ENTRIES`, see
 "Markers, guards and the base"), `SEND_ALL_PEOPLE_TO_MARKER` -> task 25, `VEHICLE_PATROL` -> task 27,
-`DEFEND_SHAMEN` -> task 28 (confirmed 2026-12-13: its "training quotas" were the `AWAY_*` shares). **One
-unresolved contradiction** [contradicted]: `PRAY_AT_HEAD`'s own call site also appears to enqueue task 26,
-independently identified elsewhere as `TRAIN_PEOPLE`'s own task - left open for a future pop3-rev session (rev/ai.md
-"Native AI").
+`DEFEND_SHAMEN` -> task 28 (confirmed 2026-12-13: its "training quotas" were the `AWAY_*` shares) and
+`PRAY_AT_HEAD` -> task 26 (settled 2026-12-29: nothing else queues it; rev/ai.md "PRAY_AT_HEAD (task 26)").
 
 Other ON/OFF switches:
 - `SET_REINCARNATION`: this AI gets a reincarnation site at the start. `SET_NO_BLUE_REINC` is the human
@@ -754,10 +752,12 @@ confirmed as task 24").
   same native mechanism as `SET_MARKER_ENTRY`/`MARKER_ENTRIES` above (same task type, same per-tick handler, same
   record shape), just invoked directly with no persistent entry slot - `GUARD_AT_MARKER` is literally
   `GUARD_BETWEEN_MARKERS` with the second marker left absent, not a separate "one-off" system. The
-  `GUARD_NORMAL`/`GUARD_WITH_GHOSTS` token is parsed but, on this call path, never forwarded into the native call
-  that starts the task - no behavioural difference between the two was found (not independently live-tested).
-  - No death/replacement mechanism was found: once a group has been gathered and dispatched, nothing re-gathers
-    or tops it up - losses are not replaced. Implement as the default (no auto-replace), not fully settled.
+  last token picks who is recruited [exe]: `GUARD_NORMAL` the nearest free people of each kind, `GUARD_WITH_GHOSTS`
+  the tribe's ghosts of any kind, up to the sum of the four counts (no shipped script uses it). Ours ignores it.
+  - A group is topped up, not doubled [exe] (rev/ai.md "PopScript's marker/guard commands, confirmed as task 24"): those already
+    on guard at the entry's markers are taken off its counts, and a group that is whole is skipped. Nothing replaces
+    a loss until the script activates the entry again. With nobody free the entry is skipped, it does not wait. Ours
+    sends the full counts every time, and waits.
   - The orders (rev/orders.md "Formations, guard posts and sidestepping"): with two markers a guard ring at
     each, which never reports done, so the group holds the first; with one, preachers move there, then a guard
     ring for all; with the stand flag, into the building on the marker's cell, else a move there.
@@ -765,8 +765,8 @@ confirmed as task 24").
     waiting groups per tribe, the front one sent each turn; `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` join the
     same queue [ours: the original runs each call's task alongside the others; ours sends them one after
     another, a turn each]. The troops are the free people of each kind nearest the first marker (not working,
-    aboard, guarding or attacking), as many as there are up to each count [guess: what the gathering waits for
-    is not traced]; with nobody free the group waits. The guard ring (`campfire::GuardRing`, `GameMap::guard_cells`) is a
+    aboard, guarding or attacking), as many as there are up to each count; with nobody free the group waits
+    [ours: the original skips it]. The guard ring (`campfire::GuardRing`, `GameMap::guard_cells`) is a
     camp fire's own (buildings.md "Camp fire") with no fire shown, one for each tribe and marker cell, held as a
     patrol point (`PatrolAction::Ring`): its guards go back to it after a fight, and take the second marker's only
     once the first one's cell can no longer be guarded (a building or plan on it, steep, wet). The preachers go
@@ -807,9 +807,11 @@ confirmed as task 24").
 
 ### People, buildings and orders
 - `TRAIN_PEOPLE_NOW n model` sends `n` braves to train, e.g. `5 INT_RELIGIOUS`.
-- `PRAY_AT_HEAD n marker`: `n` followers pray at the stone head on the marker until it fires. The level needs a
+- `PRAY_AT_HEAD n marker`: brings the tribe's people praying at the stone head by the marker up to `n` [exe]
+  (rev/ai.md "PRAY_AT_HEAD (task 26)"): those already there count, each kind by its `AWAY_*` share, then anyone. The level needs a
   head, a trigger linked to the effect, and a marker on the same spot. Ours (`GameMap::ai_pray_at_head`): the `n`
-  of the tribe's people nearest the head that may pray there and are not already praying at it; at a shaman-only
+  of the tribe's people nearest the head that may pray there and are not already praying at it, so a repeated
+  command adds `n` more, and no shares; at a shaman-only
   head that is the shaman [guess].
 - `PREACH_AT_MARKER m`, `CONVERT_AT_MARKER m` and `SEND_ALL_PEOPLE_TO_MARKER m` [exe] (rev/ai.md "Rally, preach
   and convert at a marker (tasks 25, 11, 2)"). None gives an order at once: each hands the job to the native task

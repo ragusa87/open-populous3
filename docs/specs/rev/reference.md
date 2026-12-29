@@ -92,6 +92,9 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4D479E | auto-attack, the shaman's branch: 0x51E7B0 only while her cached order kind is 4, 19 or 28, never the melee scan |
 | 0x436B90 | "order_kind_allowed(unit, kind)": type mask at order record +4 (0x5A7DC4 + kind*22), ghosts use +0xD bit 0x4 |
 | 0x4B9CC0 | "plan_add_worker(person, companion)": roster +0x6A / count +0x9A, cap building type +0x14; false when full - "Repairs: who rebuilds a damaged building" |
+| 0x4E66E0 / 0x4CF4C0 | `PRAY_AT_HEAD`: queue task 26 {n, marker, AWAY_* shares} / task 26 - "PRAY_AT_HEAD (task 26)" |
+| 0x4F34A0 / 0x4F3590 / 0x4F3560 | prayer head by a marker / its trigger's flag +0x6D bit 0x1 / how many of the tribe pray there |
+| 0x4F3880 | how many of the tribe's people already guard a marker (task 24) |
 | 0x4CF2E0 | AI task 25, `SEND_ALL_PEOPLE_TO_MARKER`'s rally - "Rally, preach and convert at a marker (tasks 25, 11, 2)" |
 | 0x4C8C50 | AI task 11, preach (`PREACH_AT_MARKER`, task 9's preacher spawn) - same section |
 | 0x4C7370 | AI task 2, get wildmen (`MED_MAN_GET_WILD_PEEPS`, `CONVERT_AT_MARKER`'s target) - same section |
