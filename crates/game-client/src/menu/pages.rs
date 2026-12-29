@@ -66,7 +66,10 @@ impl Page {
     }
 
     pub fn lists_saves(self) -> bool {
-        matches!(self, Page::LoadGame | Page::SaveGame | Page::DeleteSave)
+        matches!(
+            self,
+            Page::Main | Page::LoadGame | Page::SaveGame | Page::DeleteSave
+        )
     }
 }
 
@@ -162,6 +165,8 @@ pub struct Context {
     pub saves: Vec<Listed>,
     /// The first save listed, a multiple of `SAVES_SHOWN`.
     pub saves_from: usize,
+    /// The main menu opens with the last save: our look only, the original's menu has no such entry.
+    pub continues: bool,
     pub levels: Vec<LevelEntry>,
     pub filter: LevelFilter,
     /// The generated map the level page ends with, without the original's levels: its index past `LevelList::files`.
@@ -176,6 +181,13 @@ pub struct Context {
 impl Context {
     pub fn has_levels(&self) -> bool {
         !self.levels.is_empty() || self.generated.is_some()
+    }
+
+    /// The save the main menu's Continue loads: the newest one.
+    pub fn last_save(&self) -> Option<&Listed> {
+        self.saves
+            .first()
+            .filter(|s| self.continues && s.loadable())
     }
 
     /// Whether both the original's levels and ours are there to choose between.
@@ -301,7 +313,9 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
     let turn = turn.into_iter().flatten();
     match page {
         Page::Main => {
-            let mut out = vec![line("New game", Action::NewGame)];
+            let mut out = Vec::new();
+            out.extend(ctx.last_save().map(|_| line("Continue", Action::Load(0))));
+            out.push(line("New game", Action::NewGame));
             out.extend(ctx.tutorial.map(|_| line("Tutorial", Action::Tutorial)));
             out.extend([
                 line("Load game", Action::Open(Page::LoadGame)),
@@ -702,6 +716,22 @@ mod tests {
                 Err("other version".into())
             },
         }
+    }
+
+    #[test]
+    fn the_main_menu_opens_with_the_last_save() {
+        let mut ctx = Context {
+            saves: vec![listed("mine", true)],
+            continues: true,
+            ..Context::default()
+        };
+        let first = |ctx: &Context| entries(Page::Main, ctx).remove(0);
+        assert_eq!(first(&ctx), ("Continue".into(), Action::Load(0)));
+        ctx.continues = false;
+        assert_eq!(first(&ctx).1, Action::NewGame, "not in the original's look");
+        ctx.continues = true;
+        ctx.saves = vec![listed("old", false)];
+        assert_eq!(first(&ctx).1, Action::NewGame, "none this version can load");
     }
 
     #[test]

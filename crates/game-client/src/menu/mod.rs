@@ -620,11 +620,20 @@ fn apply(
     }
 }
 
-/// Opening a save page lists the saves again; any other page change clears the note.
-fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
+/// Opening a page showing saves, or the menu on one, lists them again; any other page change clears the note.
+fn refresh_saves(
+    mut nav: ResMut<MenuNav>,
+    look: Res<original_view::OriginalLook>,
+    state: Res<State<AppState>>,
+    mut last: Local<Option<Page>>,
+) {
+    let continues = !look.draws(Page::Main);
+    if nav.ctx.continues != continues {
+        nav.ctx.continues = continues;
+    }
     let page = nav.page();
     let before = last.replace(page);
-    if before == Some(page) {
+    if before == Some(page) && !state.is_changed() {
         return;
     }
     if page.lists_saves() {
@@ -635,7 +644,7 @@ fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
         let last = nav.ctx.saves.len().saturating_sub(1) / page * page;
         nav.ctx.saves_from = nav.ctx.saves_from.min(last);
     }
-    if before.is_some() && page != Page::NameSave && page != Page::DeleteSave {
+    if before.is_some_and(|b| b != page) && page != Page::NameSave && page != Page::DeleteSave {
         nav.note = None;
     }
 }

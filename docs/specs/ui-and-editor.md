@@ -532,8 +532,9 @@ just enough never to show an edge; clouds, river and waterfall flow as two copie
 under a fixed mask; the hand floats and dips when a page opens; the tree sways; lightning strikes about 8 times a
 minute; five rays breathe. Over it 45 motes and 6 falling leaves, as UI nodes (`menu/air.rs`).
 The interface (`menu/bevy_view.rs`) is in the same pixels, scaled so that the mock-up fits the window (0.65 at
-least). The title and the entries are on the left: New game, Tutorial, Load game and Sandbox as tall cards with an icon and a hint,
-the others as short ones under a rule. The highlighted card fills with orange, moves 6 pixels right and glows, its
+least). The title and the entries are on the left: Continue (only with a save this version can load: the newest one, its level
+and time as its hint, `Context::last_save`; not in the original look, whose menu has no such entry), New game, Tutorial, Load game and Sandbox as tall cards with an icon and a hint,
+the others as short ones under a rule, all a little lower when the eight of them are there. The highlighted card fills with orange, moves 6 pixels right and glows, its
 glow breathing. The other pages are a panel at the same place, their entries thinner when there are many
 (`line_height`), a setting's value at the right end of its card, the options' tabs side by side, the levels in a
 grid, the locked ones faint; the shortcuts fill the window. Keys at the bottom left, the version line at the bottom

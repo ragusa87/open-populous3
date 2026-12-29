@@ -142,6 +142,12 @@ impl Listed {
         self.header.is_ok()
     }
 
+    /// The level and when, for one that can be loaded.
+    pub fn level_and_time(&self) -> Option<String> {
+        let h = self.header.as_ref().ok()?;
+        Some(format!("{}, {}", h.level, utc_time(h.saved_at_secs)))
+    }
+
     /// Its line in the menus: the name, then the level and when, or why it cannot be loaded.
     pub fn line(&self) -> String {
         let name = if self.name == QUICK {
@@ -149,9 +155,9 @@ impl Listed {
         } else {
             &self.name
         };
-        match &self.header {
-            Ok(h) => format!("{name}  -  {}, {}", h.level, utc_time(h.saved_at_secs)),
-            Err(why) => format!("{name}  ({why})"),
+        match (&self.header, self.level_and_time()) {
+            (Err(why), _) => format!("{name}  ({why})"),
+            (_, about) => format!("{name}  -  {}", about.unwrap_or_default()),
         }
     }
 }

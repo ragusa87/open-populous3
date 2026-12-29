@@ -107,7 +107,8 @@ struct MenuIcons {
 }
 
 impl MenuIcons {
-    const NAMES: [&'static str; 7] = [
+    const NAMES: [&'static str; 8] = [
+        "continue",
         "new-game",
         "tutorial",
         "load-game",
@@ -132,18 +133,27 @@ impl MenuIcons {
     }
 }
 
-/// A main menu entry's icon, and for the ways into a game a line about it.
-fn main_card(action: Action) -> Option<(&'static str, Option<&'static str>)> {
+/// A main menu entry's icon, and for the ways into a game a line about it (`last`: about the last save).
+type Card = (&'static str, Option<String>);
+
+fn main_card(action: Action, last: Option<&str>) -> Option<Card> {
+    let hint = |text: &str| Some(text.to_string());
     Some(match action {
-        Action::NewGame => ("new-game", Some("Begin a new journey as a god")),
-        Action::Tutorial => ("tutorial", Some("Learn the basics of being a god")),
-        Action::Open(Page::LoadGame) => ("load-game", Some("Continue a saved world")),
-        Action::Open(Page::Sandbox) => ("sandbox", Some("Build and experiment freely")),
+        Action::Load(_) => ("continue", last.map(str::to_string)),
+        Action::NewGame => ("new-game", hint("Begin a new journey as a god")),
+        Action::Tutorial => ("tutorial", hint("Learn the basics of being a god")),
+        Action::Open(Page::LoadGame) => ("load-game", hint("Continue a saved world")),
+        Action::Open(Page::Sandbox) => ("sandbox", hint("Build and experiment freely")),
         Action::Open(Page::OptionsSound) => ("options", None),
         Action::Open(Page::Credits) => ("credits", None),
         Action::Open(Page::ConfirmQuit) => ("quit", None),
         _ => return None,
     })
+}
+
+/// How tall the main menu's tall and short cards are, `n` entries of them: with all eight they leave the keys their room.
+fn card_heights(n: usize) -> (f32, f32) {
+    if n > 7 { (69.0, 53.0) } else { (82.0, 61.0) }
 }
 
 pub struct BevyMenuView;
@@ -236,6 +246,8 @@ struct Drawn {
     shown: Shown,
     entries: Vec<(String, Action)>,
     note: Option<String>,
+    /// About the save the main menu continues.
+    last_save: Option<String>,
     /// Room for a level's briefing.
     briefings: bool,
     paused: bool,
@@ -341,6 +353,7 @@ fn rebuild_page(
         },
         entries: nav.entries(),
         note: nav.note.clone(),
+        last_save: nav.ctx.last_save().and_then(|s| s.level_and_time()),
         briefings: nav.page() == Page::Levels
             && nav
                 .entries()
@@ -450,17 +463,18 @@ fn spawn_main(root: &mut ChildSpawnerCommands, look: &Look, now: &Drawn) {
         if let Some(note) = &now.note {
             menu.spawn(look.text(note, 18.0, ACCENT));
         }
+        let heights = card_heights(now.entries.len());
         let mut tall_before = true;
         for (i, entry) in now.entries.iter().enumerate() {
-            let card = main_card(entry.1);
-            let tall = card.is_some_and(|(_, hint)| hint.is_some());
+            let card = main_card(entry.1, now.last_save.as_deref());
+            let tall = card.as_ref().is_some_and(|(_, hint)| hint.is_some());
             if tall_before && !tall {
                 menu.spawn((look.rule(12.0), look.slide(i)));
             }
             tall_before = tall;
             let size = CardSize {
                 width: percent(100),
-                height: if tall { 82.0 } else { 61.0 },
+                height: if tall { heights.0 } else { heights.1 },
                 font: if tall { 26.0 } else { 23.0 },
                 pad: 26.0,
             };
@@ -669,7 +683,7 @@ fn spawn_entry(
     shown: &Shown,
     size: CardSize,
     shape: Shape,
-    card: Option<(&'static str, Option<&'static str>)>,
+    card: Option<Card>,
 ) {
     let s = look.scale;
     let style = ItemStyle {
@@ -707,7 +721,7 @@ fn spawn_entry(
             lit_shadow(s, 0.0, 0.0),
         ))
         .with_children(|b| {
-            if let Some((icon, hint)) = card {
+            if let Some((icon, hint)) = &card {
                 let side = if hint.is_some() { 43.0 } else { 34.0 };
                 b.spawn((
                     ItemIcon(i),
@@ -742,7 +756,7 @@ fn spawn_entry(
                 }
                 if let Some((_, Some(hint))) = card {
                     texts.spawn((
-                        look.text(hint, 14.0, TEXT_SOFT),
+                        look.text(&hint, 14.0, TEXT_SOFT),
                         bevy::text::LetterSpacing::Px(-0.7 * s.0),
                     ));
                 }
@@ -999,15 +1013,29 @@ mod tests {
 
     #[test]
     fn every_main_menu_entry_has_a_card_and_a_picture() {
+        let save = crate::savegame::Listed {
+            name: "mine".into(),
+            path: "mine.opsave".into(),
+            header: Ok(crate::savegame::Header {
+                level: "Level".into(),
+                level_file: None,
+                tick: 0,
+                saved_at_secs: 0,
+                checksum: 0,
+                progress: default(),
+            }),
+        };
         let ctx = Context {
             tutorial: Some(0),
+            continues: true,
+            saves: vec![save],
             ..Context::default()
         };
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/menu");
         let mut used: Vec<_> = entries(Page::Main, &ctx)
             .iter()
             .map(|e| {
-                main_card(e.1)
+                main_card(e.1, None)
                     .unwrap_or_else(|| panic!("{} has no card", e.0))
                     .0
             })
