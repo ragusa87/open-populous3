@@ -1,11 +1,17 @@
 # Our own campaign
 
-**Status (2026-12-28):** the tools are there: levels from code, scripts from source, levels played in order, the skill and the
-design pages (steps 1, 2, 5). Next, both with the user: the trends (step 3) and the brainstorm (step 4). The story and the list
-of levels are **not decided**: they come from a brainstorm with the user, "Suggestions" being its starting point.
+**Status (2026-12-29):** the tools are there: levels from code, scripts from source, levels played in order, the skill and the
+design pages (steps 1, 2, 5). The story, the 12 levels and the rules for attacks are agreed (step 4), in
+[campaign/README.md](../campaign/README.md). **No level is to be made yet** (the user, 2026-12-29). Next: a spec session answers the three
+questions below (step 3); then, on the user's word, a page for each level with its map and numbers, level 1 first (step 6).
+
+Waiting on a spec session (`just spec-queue`):
+- the statistics of the original's levels ([level-data.md](../todo/level-data.md)): the numbers of every level;
+- the smoking holes of a lava level ([triggers.md](../todo/triggers.md)): level 5;
+- what Magical Shield protects from ([spells.md](../todo/spells.md)): level 5, and whether the shield has a use in 8.
 
 ## Decided
-- 8 to 10 levels, playable with `--no-original`.
+- 12 levels (8 to 10 at first), playable with `--no-original`.
 - Our own scenarios, not remakes of the original's.
 - The basic idea: a tutorial, about one new spell or building per level, then a few special solo levels (a prison, a
   village that drowns, the shaman alone).
@@ -67,7 +73,7 @@ Only if that proves too slow, not planned: a dev key opening a text field on the
 with its cell to a text file the session reads. No chat inside the game.
 
 ## Trends of the original's levels
-Wanted by the user, not started: numbers showing what works and how hard the levels feel, to give ours the same curve.
+Wanted by the user, asked of a spec session ([level-data.md](../todo/level-data.md)): numbers showing what works and how hard the levels feel, to give ours the same curve.
 To do before the levels are designed in detail.
 - **At the start of a level:** tribes and alliances; people of each kind, the player's and the enemies'; wildmen;
   buildings standing; trees; land area, islands, distance to the nearest enemy; spells and buildings available, new ones
@@ -79,21 +85,24 @@ To do before the levels are designed in detail.
   `ATTACK`, its numbers, and the tribe's attributes. An attack waiting on something else than the turn (enough people,
   a building, a variable) has no fixed time: count it apart, with its condition, and give the earliest turn it could be.
   An install is needed, so this runs on the user's machine.
+- **Then:** the rules for attacks (campaign/README.md "How the enemies attack") get their numbers.
 - **What is committed:** trends only, as ranges by part of the campaign (first levels, middle, last), in a new
   docs/specs/level-design.md that the skill reads. No table per level, no map, position, script or name: the
   per-level output stays in a scratch folder (AGENTS.md "Licence and original data").
 - **Use:** each level's design file gives its own numbers beside the range for its place in our campaign, and why when it
-  is outside. The ranges guide, they are not rules: ours has 8 to 10 levels, so its curve is steeper.
+  is outside. The ranges guide, they are not rules: ours has 12 levels, so its curve is steeper.
 
 ## Order of work
 - [x] 1. Custom levels, done first (left: the user playing Two shores, docs/todo/level-data.md).
 - [x] 2. The skill and the empty design files; the line for docs/campaign/ in AGENTS.md "Where things go".
-- [ ] 3. The trends, with an install, on the user's machine.
-- [ ] 4. The brainstorm with the user: the story, the list of levels.
+- [ ] 3. The trends and the two other questions, by a spec session with an install, on the user's machine.
+- [x] 4. The brainstorm with the user: the story, the list of levels.
 - [x] 5. The script writer (`pop3_ai_script::source`, `Made::script`), and playing the levels in order (`campaign.txt`).
-- [ ] 6. The levels, one at a time, by the loop above. Then archive this plan.
+- [ ] 6. On hold until the user says so: the levels, one at a time, by the loop above. Then archive this plan.
 
 ## Suggestions, to discuss
+The first ideas; the list agreed since is in [campaign/README.md](../campaign/README.md).
+
 | # | Idea | New | Goal |
 |---|---|---|---|
 | 1 | Tutorial: the tribe lands on an empty island | moving, huts, wood, Convert | reach a population |

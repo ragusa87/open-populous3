@@ -8,6 +8,15 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 ## Our own levels
 - [ ] Human check: Two shores played from start to end with `just run two-shores --no-original`, then with an install to
   compare (level-format.md "Making a level").
+- [ ] [spec] Statistics of the original's levels, to size ours [player]: read from the level files and scripts with an install, no game run
+  (docs/plans/campaign.md "Trends of the original's levels" has the full list and how). Wanted first:
+  - People at the start, the player's and each enemy's, by kind; wildmen; huts and housing places; trees; land area; distance to the nearest
+    enemy. Also as ratios, player to enemy, and people to land area.
+  - Attacks: the first one's turn, the time between two, their size and kinds, the score they withdraw at (`ATTACK`'s `damage`), the spells
+    with them. What starts them: the turn, the tribe's own number of people, or something the player did; how often each is used.
+  - Growth aimed for: `HOUSE_PERCENTAGE`, `PREF_*_PEOPLE`, `PREF_*_TRAINS`, and the attributes that change most along the campaign.
+  - Out: ranges (lowest, middle, highest) for the first, middle and last levels, in a new docs/specs/level-design.md. No table per level, no
+    script, name, map or position there: the per-level output stays in a scratch folder.
 
 ## Level flags
 - [ ] Shaman omni (0x02, level 25; rev/levels.md "Level header tribes, level 54 and level names"): her site
