@@ -290,7 +290,8 @@ there, it is not a separate thing in the file).
   | 0x20 | no reincarnation time [editor]; no effect in the game: never read (rev/people.md "Shaman reincarnation timing") | |
 
   Ours: 0x01 drives fog of war (fog-of-war.md); 0x02 sets `GameMap::shaman_omni` (spells start from the view and
-  have no range; the rest of god mode is not known); 0x10 and 0x20 are read but unused
+  have no range; each human tribe's shaman is gone once her site is built, `GameMap::dismiss_gods_shamans`, so they start
+  at once, with no cast jump; rev/levels.md "Level header tribes, level 54 and level names"); 0x10 and 0x20 are read but unused
   ([todo/level-data.md](../todo/level-data.md) "Level flags").
 
 - **Markers and start position**: one byte per axis, **low byte = x * 2, high byte = z * 2** (both bytes always

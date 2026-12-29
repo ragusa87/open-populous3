@@ -14,9 +14,8 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   (docs/campaign/the-middle-of-the-world.md).
 
 ## Level flags
-- [ ] Shaman omni (0x02, level 25; rev/levels.md "Level header tribes, level 54 and level names"): her site
-  is built, then the shaman is removed; casts always pass the gate, start at once with a 2D shout, have no range
-  (only while she is gone), and Land Bridge is valid on any land cell. Where such a spell starts is untraced.
+- [ ] Shaman omni (0x02, level 25), what is left (level-format.md "Level flags"): the shout as a 2D sound, and a cast's shot
+  falling from the sky behind the viewer (rev/spells.md "Shaman-less cast"). Human check: level 25 plays through.
 - [ ] No guest spells (0x10): read by `pop3-format`, unused by the game (level-format.md "Level flags"). No
   reincarnation time (0x20) needs nothing: the original never reads it (rev/people.md "Shaman reincarnation
   timing").

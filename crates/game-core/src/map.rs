@@ -1748,6 +1748,29 @@ impl GameMap {
         }
     }
 
+    /// On a level where the player is a god (`shaman_omni`) each human tribe's shaman is taken off the map once her site
+    /// is built, never to come back (rev/levels.md "Level header tribes, level 54 and level names" [exe]): not when she
+    /// is the last of her tribe [ours], which would lose the game there and then.
+    fn dismiss_gods_shamans(&mut self) {
+        if !self.shaman_omni {
+            return;
+        }
+        let dismissed: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Shaman && !u.statuses.ghost)
+            .filter(|u| !matches!(u.action, Action::BuildingSite(_)))
+            .filter(|u| u.owner.tribe().is_some_and(|t| !self.tribes.is_computer(t)))
+            .filter(|her| {
+                self.units
+                    .iter()
+                    .any(|u| u.owner == her.owner && u.kind != UnitKind::Shaman && u.is_alive())
+            })
+            .map(|u| u.id)
+            .collect();
+        self.units.retain(|u| !dismissed.contains(&u.id));
+    }
+
     /// Whether the player's shaman is still taking her seat: the last one aboard a vehicle in its boarding wait.
     fn shaman_climbing_aboard(&self, player: TribeId) -> bool {
         self.shaman_of(player).is_some_and(|u| {
@@ -3136,6 +3159,7 @@ impl GameMap {
         for at in risen {
             self.respawn_wildman(at);
         }
+        self.dismiss_gods_shamans();
         self.check_elimination();
         self.tend_bonus();
         self.decay_gone_tribes();
@@ -5109,6 +5133,54 @@ mod tests {
             map.sites[0].pillars.iter().all(Option::is_none),
             "never built"
         );
+    }
+
+    #[test]
+    fn a_god_plays_without_a_shaman_casting_at_once_anywhere() {
+        let mut map = GameMap::sandbox_units();
+        map.tribe_state[0].spells.learn(SpellKind::Swamp);
+        map.tribe_state[0].spells.fill();
+        map.shaman_omni = true;
+        map.spawn(TribeId::Blue, UnitKind::Brave, (64 * 512, 64 * 512));
+        map.tick();
+        assert!(map.shaman_of(TribeId::Blue).is_none());
+        map.run(Ticks::new(40));
+        assert_eq!(map.outcome, None, "her tribe plays on");
+        let far = (20 * 512, 20 * 512);
+        assert!(map.in_cast_range(TribeId::Blue, SpellKind::Swamp, far));
+        let at = (map.sites[0].x, map.sites[0].z);
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::Swamp { at },
+            on: None,
+        });
+        assert!(
+            map.effects
+                .iter()
+                .any(|(_, e)| matches!(e.kind, EffectKind::Swamp(_))),
+            "no cast jump to wait for"
+        );
+    }
+
+    #[test]
+    fn a_gods_shaman_builds_her_site_first_and_stays_when_she_is_alone() {
+        let mut map = GameMap::sandbox_units();
+        map.shaman_omni = true;
+        let i = map
+            .units
+            .iter()
+            .position(|u| u.owner == TribeId::Blue && u.kind == UnitKind::Shaman)
+            .unwrap();
+        map.units[i].action = Action::BuildingSite(crate::site::SiteBuildState::Settling(
+            Countdown::new(Ticks::new(9)),
+        ));
+        map.dismiss_gods_shamans();
+        assert!(map.shaman_of(TribeId::Blue).is_some(), "still building");
+        map.units[i].action = Action::Idle;
+        let her = map.units[i].clone();
+        map.units = vec![her];
+        map.dismiss_gods_shamans();
+        assert!(map.shaman_of(TribeId::Blue).is_some(), "all her tribe is");
     }
 
     #[test]
