@@ -1,5 +1,5 @@
 //! A level of ours' own texts (docs/specs/level-format.md "Making a level"): `lang/<language>.ftl` in its folder,
-//! Fluent files with the keys `name`, `briefing` and `message-<n>` for message `n` of its scripts. A key the player's
+//! Fluent files with the keys `name`, `briefing`, `ending` and `message-<n>` for message `n` of its scripts. A key the player's
 //! language lacks is read in English.
 
 use bevy::log::warn;
@@ -10,6 +10,8 @@ use std::path::Path;
 
 pub const NAME: &str = "name";
 pub const BRIEFING: &str = "briefing";
+/// Told once the level is won, however it was.
+pub const ENDING: &str = "ending";
 /// The language every level is written in first.
 pub const ENGLISH: &str = "en";
 

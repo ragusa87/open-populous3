@@ -9,9 +9,7 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 - [ ] Human check: Two shores played from start to end with `just run two-shores --no-original`, then with an install to
   compare (level-format.md "Making a level"); its new land (2026-12-29) as well: natural enough, or `roughen` and `weather` to change?
 - [ ] Human check: the campaign's 12 levels played in order with `--no-original`, notes in each page's "Tests" (docs/campaign/). So far only a
-  simulated player has: 1 to 3 may be too short, 6 too long; are the warnings in time, the texts clear, the French natural?
-- [ ] A closing text for the campaign's end: the last message goes unread when Yellow falls last, as the level is won at once
-  (docs/campaign/the-middle-of-the-world.md).
+  simulated player has: 1 to 3 may be too short, 6 too long; are the warnings in time, the texts clear, the ending too, the French natural?
 
 ## Level flags
 - [ ] Shaman omni (0x02, level 25), what is left (level-format.md "Level flags"): the shout as a 2D sound, and a cast's shot

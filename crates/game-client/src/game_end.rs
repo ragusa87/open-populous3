@@ -258,6 +258,12 @@ fn spawn_end_root(
             root.spawn((
                 EndSubtext,
                 Text::new(""),
+                // A level's ending is several lines.
+                Node {
+                    max_width: px(620),
+                    ..default()
+                },
+                TextLayout::justify(Justify::Center),
                 TextFont {
                     font_size: FontSize::Px(16.0),
                     ..default()
@@ -304,6 +310,8 @@ fn show_ended(
     mut subtext: Query<&mut Text, (With<EndSubtext>, Without<EndHeadline>, Without<EndStats>)>,
     mut stats: Query<&mut Text, (With<EndStats>, Without<EndHeadline>, Without<EndSubtext>)>,
     leave: Res<LeaveAtOnce>,
+    levels: Res<LevelList>,
+    target: Res<LoadTarget>,
 ) {
     let Ok(mut vis) = root.single_mut() else {
         return;
@@ -326,7 +334,8 @@ fn show_ended(
         t.0 = view.headline;
     }
     if let Ok(mut t) = subtext.single_mut() {
-        t.0 = view.subtext;
+        let ending = ending(&map, &levels, &target).map(str::to_string);
+        t.0 = ending.unwrap_or(view.subtext);
     }
     if let Ok(mut t) = stats.single_mut() {
         let rows = crate::status_screen::visible_rows(
@@ -378,6 +387,13 @@ fn won_custom<'a>(map: &CurrentMap, levels: &'a LevelList, target: &LoadTarget) 
     };
     let won = verdict(outcome.winner, Some(PLAYER), |t| map.0.on_winning_side(t));
     playing_custom(levels, Some(*start)).filter(|_| won == Verdict::Victory)
+}
+
+/// What the level of ours just won says at its end, if it does.
+fn ending<'a>(map: &CurrentMap, levels: &'a LevelList, target: &LoadTarget) -> Option<&'a str> {
+    won_custom(map, levels, target)?;
+    let level = levels.custom_at(levels.index)?;
+    level.texts.get(crate::level_texts::ENDING)
 }
 
 /// A level of ours won: marked so. A campaign level won: the levels it leads to open (`levels::Progress::win`, kept by `levels::CampaignPlugin`);

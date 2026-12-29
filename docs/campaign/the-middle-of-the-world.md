@@ -31,12 +31,14 @@ The texts are in `assets/levels/the-middle-of-the-world/lang/`; this table is wh
 | 5 | Green has nobody left | Green is defeated, and a totem stands in her circle. Pray there, and the ground will open under Yellow. |
 | 6 | Yellow has nobody left | Yellow is defeated, and a totem stands in her circle. The dead she loved will rise there for whoever prays. I know what I did, that day. I will not do it again. |
 
+On the end screen (`ending`): Three times today a shaman fell, and three times she gave me back something of my own. I had come to take the rest by force. But it was one of us, long ago, who burned the world and then chose to forget it, and we were four pieces of her. So I asked them back, all three, and we told each other what we knew. It is a heavy thing to remember. Four can carry it.
+
 ## Numbers
 - 84 wild people, 68 trees.
 - Simulated medium player: won at 31 to 39 minutes.
 
 ## Decisions
-- The end of the story is only told by message 6, and not at all when Yellow is the last to fall: a closing text is in the backlog ([level-data.md](../todo/level-data.md)).
+- The end of the story is told on the end screen of the level won (`ending`), whichever tribe falls last: message 6 goes unread when that is Yellow, as the level is won at once. It says what the README's story ends with: the four share their memories.
 
 ## Tests
 None by the user yet.
