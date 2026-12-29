@@ -74,6 +74,7 @@ mod ground_material;
 mod ground_shake;
 mod grounded;
 mod hover;
+mod hover_cursor;
 mod hud;
 mod input_lock;
 mod keymap;
@@ -243,7 +244,7 @@ fn main() {
             ),
             units::UnitsPlugin,
             (wood::WoodPlugin, plants::PlantsPlugin),
-            hover::HoverPlugin,
+            (hover::HoverPlugin, hover_cursor::HoverCursorPlugin),
             editor::EditorPlugin,
             hud::HudPlugin,
             (

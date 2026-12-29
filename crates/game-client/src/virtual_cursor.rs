@@ -65,6 +65,8 @@ pub enum CursorLook {
     Building { plan: Plan, valid: bool },
     /// Over another tribe's spy whose disguise has settled: a click reveals it (`spy.rs`).
     RevealSpy,
+    /// Over one of the player's camp fires, people selected: a click sends them round it.
+    Gather,
 }
 
 /// Whether the mouse is captured by the game (Esc toggles outside the game), and the in-game cursor position.
@@ -179,23 +181,52 @@ const FIST: [&str; 9] = [
     "  #####  ",
 ];
 
+/// Our own camp fire badge, without the original's: `#` outline, `o` flame, `.` its heart, `=` logs.
+const FIRE: [&str; 13] = [
+    "     #     ",
+    "    #o#    ",
+    "    #oo#   ",
+    "   #ooo#   ",
+    "  #oooo##  ",
+    "  #oo.oo#  ",
+    " #oo..oo#  ",
+    " #oo...oo# ",
+    " #oo...oo# ",
+    "  #oo.oo#  ",
+    "###########",
+    "#=========#",
+    "###########",
+];
+
 /// The generated punch badge.
 pub fn fist() -> PointerImage {
-    let width = FIST[0].len();
-    let rgba = FIST
+    badge(&FIST, [240, 190, 140, 255])
+}
+
+/// The generated camp fire badge.
+fn fire() -> PointerImage {
+    badge(&FIRE, [255, 230, 120, 255])
+}
+
+/// A badge drawn in characters, `.` in the colour `light`.
+fn badge(rows: &[&str], light: [u8; 4]) -> PointerImage {
+    let width = rows[0].len();
+    let rgba = rows
         .iter()
         .flat_map(|row| row.bytes())
         .flat_map(|c| match c {
             b'#' => [40, 20, 5, 255],
-            b'.' => [240, 190, 140, 255],
+            b'.' => light,
+            b'o' => [240, 130, 30, 255],
+            b'=' => [130, 80, 40, 255],
             _ => [0, 0, 0, 0],
         })
         .collect();
     PointerImage {
         width,
-        height: FIST.len(),
+        height: rows.len(),
         rgba,
-        tip: (width / 2, FIST.len() / 2),
+        tip: (width / 2, rows.len() / 2),
     }
 }
 
@@ -366,6 +397,15 @@ impl PointerSource {
         if valid { p } else { dimmed(&p) }
     }
 
+    /// The icon of what is being placed.
+    fn plan(&self, plan: Plan, valid: bool) -> PointerImage {
+        let sprite = plan_sprite(plan);
+        if plan == Plan::Campfire && sprite.and_then(|s| self.sprite(s, true)).is_none() {
+            return if valid { fire() } else { dimmed(&fire()) };
+        }
+        self.icon(sprite, valid)
+    }
+
     fn image(&self, look: CursorLook, frame: usize) -> PointerImage {
         let arrow = || {
             self.sprite(pop3_format::sprites::POINTER_ARROW, false)
@@ -378,9 +418,8 @@ impl PointerSource {
                 &self.gold(frame),
                 &self.icon(Some(spell_sprite(kind)), valid),
             ),
-            CursorLook::Building { plan, valid } => {
-                with_badge(&arrow(), &self.icon(plan_sprite(plan), valid))
-            }
+            CursorLook::Building { plan, valid } => with_badge(&arrow(), &self.plan(plan, valid)),
+            CursorLook::Gather => with_badge(&arrow(), &self.plan(Plan::Campfire, true)),
             CursorLook::RevealSpy => with_badge(&arrow(), &fist()),
         }
     }
@@ -390,7 +429,10 @@ impl PointerSource {
 pub fn look_frames(look: CursorLook) -> usize {
     match look {
         CursorLook::Menu | CursorLook::Spell { .. } => POINTER_GOLD_ARROW.len(),
-        CursorLook::Arrow | CursorLook::Building { .. } | CursorLook::RevealSpy => 1,
+        CursorLook::Arrow
+        | CursorLook::Building { .. }
+        | CursorLook::RevealSpy
+        | CursorLook::Gather => 1,
     }
 }
 

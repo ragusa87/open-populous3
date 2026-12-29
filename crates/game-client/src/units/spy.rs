@@ -1,10 +1,7 @@
 //! Spies on the player's side (docs/specs/units.md "Spies"): disguising the selected spies as another tribe, and
-//! spotting other tribes' spies passing as the player's own people - the reveal cursor over one, a click unmasking it.
+//! spotting other tribes' spies passing as the player's own people - the reveal cursor over one (`hover_cursor.rs`), a click unmasking it.
 
-use crate::hover::{HoverTarget, Hovered};
-use crate::virtual_cursor::CursorLook;
-use crate::world::CurrentMap;
-use bevy::prelude::*;
+use crate::hover::HoverTarget;
 use game_core::command::Command;
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
@@ -68,24 +65,6 @@ pub fn reveal_click(
     player: TribeId,
 ) -> Option<Command> {
     hinted_spy(map, hovered, player).map(|unit| Command::RevealSpy { player, unit })
-}
-
-pub struct SpyPlugin;
-
-impl Plugin for SpyPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(Update, reveal_cursor.in_set(crate::menu::Gameplay));
-    }
-}
-
-/// The reveal cursor while over a hinted spy, back to the arrow off it; never over another look (a spell, a plan).
-fn reveal_cursor(map: Res<CurrentMap>, hovered: Res<Hovered>, mut look: ResMut<CursorLook>) {
-    let hint = hinted_spy(&map.0, hovered.0, super::PLAYER).is_some();
-    match *look {
-        CursorLook::Arrow if hint => look.set_if_neq(CursorLook::RevealSpy),
-        CursorLook::RevealSpy if !hint => look.set_if_neq(CursorLook::Arrow),
-        _ => false,
-    };
 }
 
 #[cfg(test)]

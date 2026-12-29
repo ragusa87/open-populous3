@@ -426,7 +426,6 @@ impl Plugin for UnitsPlugin {
             .add_plugins(sprite_material::UnitSpriteMaterialPlugin)
             .add_plugins((
                 selection::SelectionPlugin,
-                spy::SpyPlugin,
                 dust::DustPlugin,
                 shadow::ShadowPlugin,
                 markers::MarkersPlugin,

@@ -788,7 +788,8 @@ Pointer image: original arrow (`POINT0-0.DAT` sprite 14, see sprites.md, drawn x
 when original files are allowed, else a generated black-and-white arrow. `CursorLook` picks it each frame: while
 a spell is aimed, its gold icon (`spell_sprite`, sprites 39-57, sprites.md; while a blueprint is out, the arrow with its building's teal icon at the
 same scale on its right, `building_sprite`, 58-65, grey when it cannot stand there), click
-point at the centre, or a generated gold ring; grayed and see-through (`dimmed`) where the spell cannot apply.
+point at the centre, or a generated gold ring; grayed and see-through (`dimmed`) where the spell cannot apply. Over one of the player's camp fires with people selected,
+the arrow carries the camp fire's icon (sprite 66, or our own drawing) [ours]: a click sends them round it (`hover_cursor.rs`).
 
 View presets: F2 opens a menu (`hud/view_menu.rs`) of camera/terrain presets applied live (distance, tilt,
 relief, curvature; the terrain is rebuilt); the chosen values are logged. Esc closes it when open (and is
