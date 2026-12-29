@@ -31,9 +31,15 @@ fn fresh<T: PartialEq + Copy>(now: Option<T>, seen: &mut Option<T>) -> Option<T>
     new
 }
 
-/// Where a script zoom puts the camera's focus, in cells. Its angle is not used, as for a message's zoom.
-fn zoom_focus(zoom: MessageZoom) -> Vec2 {
+/// Where a script zoom, or a message's, puts the camera's focus, in cells.
+pub fn zoom_focus(zoom: MessageZoom) -> Vec2 {
     Vec2::new(zoom.at.0 as f32, zoom.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32
+}
+
+/// The camera's render yaw for a script's angle, read like the other angles of the scripts (a flyby's, the start
+/// camera's).
+pub fn zoom_yaw(zoom: MessageZoom) -> f32 {
+    crate::nature::angle_yaw(zoom.angle).render()
 }
 
 fn zoom(
@@ -42,7 +48,7 @@ fn zoom(
     mut seen: Local<Option<Stamped<MessageZoom>>>,
 ) {
     if let Some(z) = fresh(map.0.script_ui.zoom, &mut seen) {
-        rig.fly_to(zoom_focus(z.value));
+        rig.fly_to_view(zoom_focus(z.value), zoom_yaw(z.value));
     }
 }
 

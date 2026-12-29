@@ -981,7 +981,8 @@ confirmed as task 24").
     (`armageddon::input_locked`), instead of each call site chaining its own `.run_if(not(...))` per case.
   - `TURN_PANEL_ON` 0 followers, 1 spells, 2 buildings.
   - **Implemented** (`game_core::script_ui`, `GameMap::script_ui`): `ZOOM_TO` (its point read like a message
-    zoom's, the camera flies there; the angle is not used yet), `TURN_PANEL_ON` (opens that tab), `FLASH_BUTTON`
+    zoom's, the camera flies there and turns to its angle, the short way round; an information message's zoom too, turned back
+    on OK) [guess: read like a flyby's angle], `TURN_PANEL_ON` (opens that tab), `FLASH_BUTTON`
     (a blinking outline, `hud/script_flash.rs`, both panel looks; the spells as 16 + model [guess]: the range 18-35
     fits models 2-19) and `DESELECT_ALL_BLUE_PEOPLE` (the player's selection dropped). A one-off request carries
     the tick it was made, and the client (`script_ui.rs`) acts on it once.

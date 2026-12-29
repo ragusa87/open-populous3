@@ -16,7 +16,7 @@ use crate::units::{GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::command::Command;
-use game_core::message::{Dialog, Message, MessageId};
+use game_core::message::{Dialog, Message, MessageId, MessageKind};
 use stack::Stack;
 
 pub struct MessagesPlugin;
@@ -71,8 +71,7 @@ impl Falling {
 
 /// Where a message's zoom looks, cells.
 fn place(m: &Message) -> Option<Vec2> {
-    m.zoom
-        .map(|z| Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32)
+    m.zoom.map(crate::script_ui::zoom_focus)
 }
 
 /// Where an alert's click takes a camera that looks at `focus` or is on its way there: to its place, or, already there,
@@ -87,9 +86,9 @@ fn alert_view(m: &Message, back: Option<(MessageId, Vec2)>, focus: Vec2) -> Opti
 /// How near its place (cells) counts as looking at it.
 const IN_SIGHT: f32 = 8.0;
 
-/// Where the camera was before a message zoomed it, for `return_on_ok` and an alert's second click.
+/// Where the camera was, and its yaw, before a message zoomed it, for `return_on_ok` and an alert's second click.
 #[derive(Resource, Default)]
-struct ReturnPoint(Option<(MessageId, Vec2)>);
+struct ReturnPoint(Option<(MessageId, Vec2, f32)>);
 
 /// Whether a battle alert just made is about a place already in sight, within 8 cells of the camera's look point
 /// `focus`: it never shows, deleted before its icon falls (rev/ui.md "Alerts, group numbers and tower coverage").
@@ -266,11 +265,15 @@ fn icon_clicks(
         });
     }
     if action.zoom
-        && let Some(to) = alert_view(m, back.0, rig.bound_for())
+        && let Some(to) = alert_view(m, back.0.map(|(id, at, _)| (id, at)), rig.bound_for())
     {
         // Gone back: the next click looks at the place again.
-        back.0 = (Some(to) == place(m)).then_some((m.id, rig.focus));
-        rig.fly_to(to);
+        back.0 = (Some(to) == place(m)).then_some((m.id, rig.focus, rig.yaw));
+        // Only a script's message says which way to look; an alert keeps the camera's.
+        match m.zoom.filter(|_| m.kind == MessageKind::Information) {
+            Some(z) => rig.fly_to_view(to, crate::script_ui::zoom_yaw(z)),
+            None => rig.fly_to(to),
+        }
     }
 }
 
@@ -344,10 +347,10 @@ fn close(
 ) {
     if let Some(Dialog::Message(id)) = map.0.messages.dialog()
         && map.0.messages.get(id).is_some_and(|m| m.return_on_ok)
-        && let Some((was, at)) = back.0
+        && let Some((was, at, yaw)) = back.0
         && was == id
     {
-        rig.fly_to(at);
+        rig.fly_to_view(at, yaw);
         back.0 = None;
     }
     schedule.0.issue(Command::CloseMessage {

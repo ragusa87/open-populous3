@@ -23,7 +23,7 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   a chain of Erosions over the first minutes.
 - [ ] Queries still answering nothing: the remaining human-watching queries; the rest of `headcount`/`housing` as
   internal variables.
-- [ ] Camera commands: `ZOOM_TO`'s angle, `TRACK_TO_MARKER`, `TRACK_SHAMAN_TO_ANGLE`, `CAMERA_ROTATION`/
+- [ ] Camera commands left (unused by the shipped levels): `TRACK_TO_MARKER`, `TRACK_SHAMAN_TO_ANGLE`, `CAMERA_ROTATION`/
   `STOP_CAMERA_ROTATION`.
 - [ ] Message commands left (unused by the shipped levels): `SET_MSG_DELETE_ON_RMB_ZOOM`,
   `_CREATE_RETURN_MSG_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_DELETE`, `SET_MSG_ID`.

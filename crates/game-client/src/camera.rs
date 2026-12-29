@@ -82,7 +82,15 @@ pub struct CameraRig {
 struct Flight {
     from: Vec2,
     to: Vec2,
+    /// The yaw it turns from and by, for a flight that turns.
+    turn: Option<(f32, f32)>,
     elapsed: f32,
+}
+
+/// The short way round from yaw `from` to `to`, radians in `[-PI, PI)`.
+fn yaw_delta(from: f32, to: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    (to - from + PI).rem_euclid(TAU) - PI
 }
 
 /// Focus `t` (0..1) of the way from `from` to `to`, the short way around the torus, easing in and
@@ -268,8 +276,17 @@ impl CameraRig {
         self.flight = Some(Flight {
             from: self.focus,
             to: to.rem_euclid(Vec2::splat(MAP)),
+            turn: None,
             elapsed: 0.0,
         });
+    }
+
+    /// `fly_to`, turning to `yaw` (render radians) on the way.
+    pub fn fly_to_view(&mut self, to: Vec2, yaw: f32) {
+        self.fly_to(to);
+        if let Some(f) = &mut self.flight {
+            f.turn = Some((self.yaw, yaw_delta(self.yaw, yaw)));
+        }
     }
 
     /// Where it looks, or will once the flight under way is over.
@@ -281,7 +298,11 @@ impl CameraRig {
     pub fn advance_flight(&mut self, dt: f32) {
         let Some(mut f) = self.flight else { return };
         f.elapsed += dt;
-        self.focus = flight_point(f.from, f.to, f.elapsed / FLIGHT_SECS);
+        let t = (f.elapsed / FLIGHT_SECS).clamp(0.0, 1.0);
+        self.focus = flight_point(f.from, f.to, t);
+        if let Some((from, by)) = f.turn {
+            self.yaw = from + by * t * t * (3.0 - 2.0 * t);
+        }
         self.flight = (f.elapsed < FLIGHT_SECS).then_some(f);
     }
 
@@ -803,6 +824,23 @@ mod tests {
         rig.fly_to(Vec2::new(50.0, 50.0));
         rig.move_by(1.0, 0.0);
         assert_eq!(rig.flight, None, "pushing the camera cancels the flight");
+    }
+
+    #[test]
+    fn a_flight_to_a_view_turns_the_short_way_round() {
+        use std::f32::consts::{PI, TAU};
+        assert!((yaw_delta(0.1, TAU - 0.1) + 0.2).abs() < 1e-5);
+        assert!((yaw_delta(-PI + 0.1, PI - 0.1) + 0.2).abs() < 1e-5);
+        let mut rig = CameraRig::default();
+        rig.yaw = 0.1;
+        rig.fly_to_view(Vec2::new(20.0, 30.0), TAU - 0.1);
+        rig.advance_flight(FLIGHT_SECS / 2.0);
+        assert!(rig.yaw.abs() < 1e-5, "half way");
+        rig.advance_flight(FLIGHT_SECS);
+        assert!((rig.yaw + 0.1).abs() < 1e-5);
+        rig.fly_to(Vec2::new(50.0, 50.0));
+        rig.advance_flight(FLIGHT_SECS);
+        assert!((rig.yaw + 0.1).abs() < 1e-5, "a plain flight keeps the yaw");
     }
 
     #[test]
