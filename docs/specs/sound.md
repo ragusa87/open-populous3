@@ -255,11 +255,11 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   at weight/255. Seagulls when every near cell is sea (not in hell) and a wildlife call of the theme while a tree is
   near, at the original's 1 in 256 and 1 in 128 per frame counted at 30 frames a second (ours: its frame rate is
   not in the docs). No space layer (no special view here).
-- Not done yet ([../todo/sound.md](../todo/sound.md)): the battle cries, CC0 sounds for `--no-original`, the clips' own loop
+- Not done yet ([../todo/sound.md](../todo/sound.md)): the battle cries, voices and music for `--no-original`, the clips' own loop
   points (`fire`, `warloop`...), work sounds on their sync frame, reverb, the original's fight flag for the drums, and the triggers with no client-side
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
-  clicks of the panel, discoveries, the soul swirls). With `--no-original` nothing is loaded and the game is
-  silent: no CC0 or own sound assets exist yet.
+  clicks of the panel, discoveries, the soul swirls). With `--no-original` our own effects play ("Our own
+  sounds"), without voices, music or drums.
 
 ## Our own sounds
 Without an install (or with `--no-original`) `audio_ours.rs` fills the library from `assets/sounds/`; with one the
@@ -293,7 +293,18 @@ What is needed: a file (WAV or any other), the role (`chop`, or "chopping wood")
 5. `just test`, then `just sprites` and check in `target/audio.html` that the role is done.
 6. Commit the file and its credit together.
 
-All files are to be made equally loud, the record makes a faint one faint; how loud is to be settled with the first ones.
+All files are equally loud, the record makes a faint one faint: the loudest fifth of a second at -17 dB under full scale,
+weighted for the ear (`loudness` in `tools/make_sounds.py`), no peak over 0.89. A recording is brought to the same level.
+
+### Sounds made by code
+`tools/make_sounds.py` makes most of the effects from tones and noise alone, one function a role: `just make-sounds [role...]`
+writes them (the same bytes each time), `just make-sounds --preview out.wav [role...]` puts them one after the other in one file to
+listen to, and prints when each starts. `[ours]`, none is modelled on the original's. Loops of a role share the sound of their ends, so any
+variant follows any other without a seam. `tools/test_make_sounds.py` checks what can be without ears: loudness, no cut peak,
+no silence at the start, enough above 100 Hz for small speakers, no seam. How they sound is for a person to judge; a
+recording that replaces one takes its file's name, its function goes, and the credits say so.
+Human voices close by (deaths, screams, battle cries, sermons, "huh?") are left out: made this way they sound like machines.
+The angel, the stone heads, the hummed prayer and the far battle are made. No music and no drums.
 
 ## PopSoundEditor discrepancies
 The editor works on its own exports but misreads parts of the format. Do not copy these:
