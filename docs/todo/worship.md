@@ -9,7 +9,6 @@ undone.
 - [ ] Scenery 9 looks: the totem pole's swing (188/189) while active and prayed at; the stone head's morph between
   key frames 83/84 (ours turns the head); its sound 0xC1 per nod; the scales (150 head, 160 others).
 - [ ] Effect 39's look: hfx 1108 and its light (ours draws Blast's own burst for 12 turns), sound 0xB2.
-- [ ] Client `TotemView` keyed by `TotemId` instead of the `Vec` index (cleanup, with the building/unit views).
 
 ## Pyramids and rewards
 - [ ] Reward icon over a vault: the dynamic ground light under the glow ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).

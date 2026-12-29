@@ -64,9 +64,23 @@ Frame: `u32 LE` length + payload. Payload tag byte:
   - kind 10 `PauseSpell`: `u8` spell as kind 9, `u8` paused (1) or resumed (0).
   - kind 11 `MoveVehicle`: `u32` vehicle id, `u16` x, z in world units.
   - kind 12 `Unload`: `u32` vehicle id.
-  - kind 20 `CancelFlyby`: no extra payload (Space, skips the current flyby if interruptible,
-    ai-scripts.md). Kinds 13-19 (`ClearSwamp`/the patrol/formation commands) aren't documented here yet,
-    a pre-existing gap.
+  - A unit list below is a `u8` count, then that many `u32` unit ids; a target is a `u8` (0 a unit, 1 a building), then
+    its `u32` id.
+  - kind 13 `ClearSwamp`: `u32` swamp (effect) id.
+  - kind 14 `SetPatrol`: a unit list, `u16` x, z in world units.
+  - kind 15 `SetPatrolTarget`: a unit list, a target.
+  - kind 16 `AddPatrolPoint`: as kind 14.
+  - kind 17 `AddPatrolTargetPoint`: as kind 15.
+  - kind 18 `ReleasePatrol`: a unit list. Kind 19 is unused.
+  - kind 20 `CancelFlyby`: no extra payload (Space, skips the current flyby if interruptible, ai-scripts.md).
+  - kind 21 `CancelGuard`: no extra payload.
+  - kind 22 `PlaceTree`: `u16` x, z in world units.
+  - kind 23 `Eject`: `u32` building id.
+  - kind 24 `RevealSpy`: `u32` unit id.
+  - kind 25 `OpenMessage`: `u32` message id.
+  - kind 26 `CloseMessage`: `u8` delete (1) or keep (0).
+  - kind 27 `DeleteMessage`: `u32` message id, `u8` by hand (1) or not (0).
+  - kind 28 `SetWorldView`: `u8` on (1) or off (0).
   - kind 29 `GetOffOne`: `u32` vehicle id (its lowest-id passenger gets off, Shift + left click on it).
   - kind 30 `CallToArms`: no extra payload (`B`).
 - `4 Checksum { tick: u32, hash: u64 }`: a peer's `GameMap::checksum` after running that tick.
