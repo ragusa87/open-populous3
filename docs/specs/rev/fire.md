@@ -305,8 +305,10 @@ turn 1 : strike 7/0x1E + flash 7/0x20 (state 36) at the bolt; then, at the TARGE
            radius 5 cells (1280), push 140, up 98, 3 turns, no panic flag (see "Blast push and flight")
          8 strands 7/0x2A (state 39) from the strike down to the target, 128 apart in height, for 3 turns
 person state 44, one sub-state a turn (0x4D3A80):
-  sub 2  : carbonized pose (per-type table 0x5A6F36: wildman..spy object 0xA6 = VSTART 97, shaman 0xA7 =
-           VSTART 98, firewarrior 0x1A) - shown for that one turn
+  sub 2  : carbonized pose (per-type table 0x5A6F36), shown for that one turn: brave, warrior, preacher, spy,
+           firewarrior VSTART 97; wildman VSTART 1 (standing); shaman object 0x1A = VSTART 77, her walk, so
+           not carbonized. VSTART 98 sits in the angel's column, and an angel is never struck: never shown
+           (corrected 2026-12-29: the row was read one type off)
   sub 3+ : nothing of its own; the companion blast throws the body like any blasted person (BLOWN,
            VSTART 19 tumbling). The blast's +0x7D flag gives every tribe person it pushes a trail counter
            +0xA4 = 16 + rand(0..15) (0x50BA89): a smoke 7/3 every turn and, while the counter is above 8, an
@@ -348,6 +350,28 @@ new position's cell has flags 0x80200 (0x200 = building) and the unit is not exe
   (state 2, dead 16 turns later), a hard landing (700) killed 4 of 12, the other 3 on land stood up again.
   Lightning therefore kills well beyond its cell in practice.
 - No terrain height changes. One smoke puff from the ground fire every ~10 turns.
+
+**The look** [exe] (read 2026-12-29):
+```text
+sparks : one 7/0x04 each 70 units of the shot's flight, x and z each off by -7..+8; the line ends at the BOLT's
+         start (the shot's destination, within 108 units per axis), not at the target
+         a spark does not fall: it has no speed and no gravity, it hangs where it was laid
+         hfx 322-325 for 4 turns, then 326-329 for 3 turns, gone; one sprite per drawn frame, looping, each
+         spark starting on one of the 4 at its birth
+flash  : hfx 1361-1368 at the bolt's start, 8 turns
+strands: every one of the 3 turns a new chain of 9 points, i = 0..8:
+           on the straight line from the bolt to the target, i / 8 of the way horizontally,
+           height = ground under the bolt + 1024 - 128 i
+           moved aside by exactly 200 - 25 i units at a random angle (all 2048), so less and less downwards;
+           point 0 is put back on the bolt itself, point 8 has no offset: both ends are fixed
+         8 lines join them: white, alpha 200, 8 px wide
+forks  : at the upper end of EACH strand, redrawn at random on every drawn frame, screen pixels:
+           fork(size 100, alpha 128): n = size / 2; length = n + rand % n; side = left or right, once per fork
+             alpha = alpha x 7 / 8
+             (length + 11) / 12 lines, each 12 px down and 0..11 px to that side, white, 4 px wide
+             after each line, 1 chance in 4 of a fork(n, alpha) starting there; none from size 4 down
+```
+So there is no burst of sparks at the bolt's start: what flickers there, and all down the bolt, are the forks.
 - On a building (run 2, the cursor over red's warrior hut): bolt inside the footprint, hut burning (state 4) at
   once with 6 ground fires 5/0x0A within 1-1.5 cells of its centre; nobody killed (people inside are not in the
   cell list); stage 4 → 3 (−100 wood, a wood stock 9/1 with 700 appears) at +47 turns; back to state 1 (needs

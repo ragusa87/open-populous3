@@ -41,8 +41,8 @@ hfx 589 (a red "no" circle) over the badge; out of range adds a walking figure (
 "will walk"). Order cursors advance 12 steps a second of real time.
 
 **Panel icons:** Shield hfx 408/409/410 (castable/faded/held), Bloodlust 411/412/413. **Lightning's bolt** has no
-sprites: it is screen lines (white, alpha 200) between strand points, plus a spark burst at the start and the
-flash hfx 1361. **Tints** (D3D: one vertex colour per table): shield rings blue #333FCB, red #FF2500, yellow
+sprites: it is screen lines (white, alpha 200) between strand points, plus random forks down from each strand and the
+flash hfx 1361 (rev/fire.md "Lightning, from cast to corpse", "The look"). **Tints** (D3D: one vertex colour per table): shield rings blue #333FCB, red #FF2500, yellow
 #DB8707, green #2FAB63; low-health sparkles, bloodlust bubbles and the hypnosis halo gold #E7B33F (computed from
 the tables, not measured). These values hold for the rig's fallback table only; with the level's `al0-X` see
 "Alpha tables and colour classes".
@@ -79,7 +79,7 @@ loops, except the one-shot ones, which end on a blank sprite; life counts in tur
 | 0x55 | swamp mist | 1574-1583 | 10 | |
 | 0x39 | tumbling branch | 1584-1592 | 9 | |
 
-Smoke puffs (7/3) and building smoke (7/0x37) use 314-317 then 318-321; falling sparks 322-325; swamp reeds
+Smoke puffs (7/3) and building smoke (7/0x37) use 314-317 then 318-321; sparks (7/4) 322-325 then 326-329; swamp reeds
 537 + rand % 12. Outside the effects: shots 1433-1440, hut breeding 1441-1448, discovery glow 1417-1430.
 
 **Animated tiles.** `data/anibl0-0.dat` (25 records of 20 bytes: original tile, up to 12 frame tiles, target tile,
