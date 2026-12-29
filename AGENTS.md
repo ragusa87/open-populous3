@@ -124,6 +124,9 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - Releasing: the version lives only in the root `Cargo.toml` (`[workspace.package] version`). Bump it, run
   `cargo update --workspace` (the release builds `--locked`), merge to main, then run the Release workflow by hand
   (`gh workflow run release.yml --ref main`): it tags `v<version>` and publishes. No tag is pushed by hand.
+- `cargo run -p game-core --example soak -- [seeds] [ticks] [level.dat...]`: random commands on every sandbox, two
+  generated maps and the levels given; checks for panics, replays that differ and saves that do not go on the same. Run it
+  after a change to the simulation (12 seeds of 6000 ticks: about a minute).
 - `just spec-queue`: every open `[spec]` backlog item in full, grouped by file (`tools/spec_queue.py`).
 - `just run [levl.dat|dir]`: windowed game. Avoid it as an agent: it opens a window and steals focus.
 - `just pilot [level]`: the windowed game inside a headless mutter (no window on the desktop, always focused), driven
