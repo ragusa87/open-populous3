@@ -9,6 +9,7 @@ mod stack;
 mod view;
 
 pub use book::MessageBook;
+pub(crate) use view::{CARD, CARD_TEXT};
 
 use crate::audio::{PlaySound, SoundCue};
 use crate::camera::CameraRig;

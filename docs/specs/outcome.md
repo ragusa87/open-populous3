@@ -22,7 +22,8 @@ Client-side, the original's flow (rev/ui.md "Player input: the keymap and HUD cl
 game plays on, a line at the top saying how it ended and that Space goes on (`game_end::hint_line`), until Space
 (with no plan held and no flyby to skip, `game_end::end_step`) opens the win/lose dialog, the level's status screen
 (`game_end.rs`, `AppState::Ended`: headline, reason, the time played and every tribe's people, built buildings and
-mana, `status_screen::status_rows`; wording and art our own, the original's screen's contents not traced; dev
+mana, `status_screen::status_rows`; wording and art our own, the original's screen's contents not traced; both on the message
+dialog's dark card, `messages::CARD`; dev
 hooks `GAME_END=victory|defeat|draw`, straight to the dialog, and `GAME_END=eliminate:<tribe>` with
 `GAME_END_TICKS` of at least 16, the tribe-out check's rhythm). Only Space (or a click on its button) closes it,
 leaving the level. In the tutorial Space leaves at once, with no dialog (rev/levels.md "Campaign progress and the

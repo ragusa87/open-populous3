@@ -10,6 +10,7 @@ use crate::boot::LoadTarget;
 use crate::credits_roll::{RollCredits, ends_campaign};
 use crate::levels::{CustomWon, Progress, playing_campaign, playing_custom};
 use crate::menu::{AppState, DIM, GameSetup, HIGHLIGHT, ITEM, MenuNav, TEXT, leave_to_menu};
+use crate::messages::{CARD, CARD_TEXT};
 use crate::texts::{t, t_name, t_with, translated};
 use crate::ui_button::Interaction;
 use crate::units::PLAYER;
@@ -218,7 +219,12 @@ fn spawn_hint(mut commands: Commands, overlay: Single<Entity, With<crate::camera
                 ..default()
             },
             TextColor(TEXT),
-            TextShadow::default(),
+            Node {
+                padding: UiRect::axes(px(18), px(8)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(CARD),
             Visibility::Hidden,
         ));
 }
@@ -234,72 +240,86 @@ fn spawn_end_root(
                 position_type: PositionType::Absolute,
                 width: percent(100),
                 height: percent(100),
-                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: px(14),
                 ..default()
             },
-            // Darker than the menus: a level's ending is several lines to read over the game.
-            BackgroundColor(DIM.with_alpha(0.75)),
+            BackgroundColor(DIM),
             GlobalZIndex(i32::MAX - 10),
             UiTargetCamera(*overlay),
             Visibility::Hidden,
         ))
         .with_children(|root| {
+            // The message dialog's card: the text is read on it, not over the game.
             root.spawn((
-                EndHeadline,
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(44.0),
-                    ..default()
-                },
-                TextColor(TEXT),
-            ));
-            root.spawn((
-                EndSubtext,
-                Text::new(""),
-                // A level's ending is several lines.
                 Node {
-                    max_width: px(620),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(32), px(22)),
+                    row_gap: px(14),
+                    border: UiRect::top(px(4)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                TextLayout::justify(Justify::Center),
-                TextFont {
-                    font_size: FontSize::Px(16.0),
-                    ..default()
-                },
-                TextColor(TEXT.with_alpha(0.8)),
-            ));
-            root.spawn((
-                EndStats,
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(15.0),
-                    ..default()
-                },
-                TextColor(TEXT),
-            ));
-            root.spawn((
-                DismissButton,
-                crate::ui_button::button(),
-                Node {
-                    margin: UiRect::top(px(10)),
-                    padding: UiRect::axes(px(16), px(8)),
-                    border: UiRect::all(px(2)),
-                    ..default()
-                },
-                BackgroundColor(ITEM),
+                BackgroundColor(CARD),
                 BorderColor::all(HIGHLIGHT),
+                BoxShadow::default(),
             ))
-            .with_child((
-                translated("end-continue"),
-                TextFont {
-                    font_size: FontSize::Px(13.0),
-                    ..default()
-                },
-                TextColor(TEXT),
-            ));
+            .with_children(|card| {
+                card.spawn((
+                    EndHeadline,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(44.0),
+                        ..default()
+                    },
+                    TextColor(TEXT),
+                ));
+                card.spawn((
+                    EndSubtext,
+                    Text::new(""),
+                    // A level's ending is several lines.
+                    Node {
+                        max_width: px(620),
+                        ..default()
+                    },
+                    TextLayout::justify(Justify::Center),
+                    TextFont {
+                        font_size: FontSize::Px(16.0),
+                        ..default()
+                    },
+                    TextColor(CARD_TEXT),
+                ));
+                card.spawn((
+                    EndStats,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(15.0),
+                        ..default()
+                    },
+                    TextColor(CARD_TEXT),
+                ));
+                card.spawn((
+                    DismissButton,
+                    crate::ui_button::button(),
+                    Node {
+                        margin: UiRect::top(px(10)),
+                        padding: UiRect::axes(px(16), px(8)),
+                        border: UiRect::all(px(2)),
+                        ..default()
+                    },
+                    BackgroundColor(ITEM),
+                    BorderColor::all(HIGHLIGHT),
+                ))
+                .with_child((
+                    translated("end-continue"),
+                    TextFont {
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    TextColor(TEXT),
+                ));
+            });
         });
 }
 

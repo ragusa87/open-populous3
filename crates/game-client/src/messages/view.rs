@@ -597,8 +597,9 @@ fn spawn_original(
     });
 }
 
-const CARD: Color = Color::srgba(0.09, 0.11, 0.15, 0.96);
-const CARD_TEXT: Color = Color::srgb(0.92, 0.93, 0.95);
+/// Our dialog card's fill, the end dialog's too (`game_end.rs`).
+pub(crate) const CARD: Color = Color::srgba(0.09, 0.11, 0.15, 0.96);
+pub(crate) const CARD_TEXT: Color = Color::srgb(0.92, 0.93, 0.95);
 const CARD_BUTTON: Color = Color::srgb(0.2, 0.24, 0.32);
 
 fn spawn_ours(
