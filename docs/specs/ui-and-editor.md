@@ -88,7 +88,8 @@ when the widget's size changes.
   [guess: the original's second tribe shade is not read], never icons (those are the planet view's; the user's choice), people 2 x 2 in it, wildmen 1 (tan [ours: palette
   0xBF not resolved]), the shaman a 5-pixel disc ringed near-black, the fights' swords (our planet view's,
   `shapes::swords`) blinking 4 turns on, 4 off; nothing on cells the player has not explored under fog, nothing
-  for vehicles, trees, scenery or effects. At the centre a ring of radius w/16 + 2 in the player's colour and a
+  for vehicles, trees, scenery or effects. Each mark is on its own cell [ours, the user's choice: the original draws them
+  3 cells off toward +z]. At the centre a ring of radius w/16 + 2 in the player's colour and a
   white needle (tip at r + 4, base on r, 0x50 of 2048 each side) pointing to the map's +z, turning with the map.
   Ours leaves out the marks' 3-cell +z offset (a `[spec]` question: whether the base image has it too) and the
   discoveries' 1-pixel dots. Redrawn every tick. Our own panel (`--no-original`) has the same window, 100 x 96,
