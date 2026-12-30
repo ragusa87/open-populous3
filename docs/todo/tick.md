@@ -9,11 +9,12 @@ that does it; add what you leave undone.
 - [ ] Order model: ours is one FIFO `Unit::queue`; the original has one primary slot (autonomous behaviour only,
   outranking without erasing) and 8 secondary slots ([units.md "Order slots"](../specs/units.md#order-slots-in-the-original)).
   Left: whether a model closer to that is needed at all (solo play lines up already).
-- [ ] Patrol points (rev/orders.md "Formations, guard posts and sidestepping"): the original's 8-slot queue
-  is only for queued building plans (braves) and guard posts (kind 11 ring at a cell, never a building,
-  scan 6 x 6);
-  engagement is reactive only, and a guard-post order never completes, so units hold the first post. Revisit our
-  `units.md` "Patrol orders" (Ctrl+Alt patrol points have no counterpart found).
+- [ ] [spec] Patrol points (rev/orders.md "Formations, guard posts and sidestepping", units.md "Patrol orders"): players
+  use Ctrl+Alt + click for a cycle of up to 8 points and a double-click to jog on one spot, which the analysis does not
+  explain (guard-post orders found never done, so units would hold the first). Find: what a Ctrl+Alt click on open
+  ground sends; what moves a unit on to its next point (arrival, a number of turns, a lap of the ring?); whether one
+  point is circled; what the double-click does; whether a point may be a person or a building.
+- [ ] Then follow it: one point circled rather than stood on, jogging on a double-clicked one.
 - [ ] [spec] Formation edge cases, live (rev/orders.md "Formation membership: exact type match, never mixed"; the
   mixed-type rule is confirmed live): (1) wildman: sample every wildman's state and formation flag for minutes on a
   level with wildmen, through a Blast/Swamp push, a failed and a successful Convert and an AI Convert; record any

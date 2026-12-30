@@ -288,12 +288,13 @@ debug overlay (`F4`) draws a patrolling unit's route and points.
   to fight whoever was clicked when the circuit reaches it — not a passive escort or follow. A
   failed attempt (target unreachable, gone, etc.) does not give up and move on: it keeps retrying
   every tick for as long as the circuit sits on that point.
-  **The original has no such points [exe]** (rev/orders.md "Formations, guard posts and sidestepping", which
-  corrects an earlier reading of the same code): its 8-slot queue is filled only by queued building plans (braves
-  given kind 6 "work on target", in turn) and by guard posts (a kind-11 ring at the clicked cell; a cell holding a
-  building or plan is refused, so no point ever targets a building). Engagement on the way is the ordinary
-  reactive scan. So this whole section is [ours]; what a player-set attack point would do to a building is moot
-  ([tick backlog](../todo/tick.md) "Patrol points").
+  **The original has them too** [community: https://wiki.popre.net/Patrolling "Quick Patrol", its Hotkeys page, and
+  the user]: followers selected, Ctrl+Alt held, a click for each of up to 8 points, which they go round in a cycle; a
+  Ctrl+Alt double-click keeps them on that spot, jogging in place; one click makes them circle the point (told by a strategy guide, seen in a search summary only). Clicks on several guard posts chain the same way. The analysis
+  (rev/orders.md "Formations, guard posts and sidestepping") found the 8-slot queue filled only by building plans and
+  guard posts, the latter never done so that units hold the first: how the Ctrl+Alt click reaches it, and what moves
+  them on, is not found yet ([tick backlog](../todo/tick.md) "Patrol points"). Ours: they cycle, stand on a single
+  point, and stay on a double-clicked one [ours: standing, not jogging]. An attack point is [ours].
 - **Points set on a group of selected units are shared, not copied — and this isn't special to
   patrol points.** Every order the game issues, to one unit or a hundred, is always a reference to
   one shared, reference-counted record — ordering one unit alone still creates one of these records

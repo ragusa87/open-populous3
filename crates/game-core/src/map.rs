@@ -8956,6 +8956,31 @@ mod tests {
     }
 
     #[test]
+    fn a_double_clicked_patrol_point_keeps_them_on_the_spot() {
+        let mut m = GameMap::sandbox_walk();
+        m.trees.clear();
+        let c = MAP_SIZE as i32 / 2;
+        let id = m
+            .spawn(TribeId::Blue, UnitKind::Brave, slots::cell_centre((c, c)))
+            .id;
+        let (player, units) = (TribeId::Blue, vec![id]);
+        let at = slots::cell_centre((c + 3, c));
+        m.apply(&Command::SetPatrol {
+            player,
+            units: units.clone(),
+            at,
+        });
+        m.apply(&Command::AddPatrolPoint { player, units, at });
+        for _ in 0..200 {
+            m.tick();
+        }
+        for _ in 0..200 {
+            m.tick();
+            assert_eq!(m.unit(id).unwrap().cell(), (c + 3, c));
+        }
+    }
+
+    #[test]
     fn patrolling_warriors_go_back_and_forth_and_kill_an_enemy_crossing_their_path() {
         let mut m = GameMap::sandbox_walk();
         m.trees.clear();
