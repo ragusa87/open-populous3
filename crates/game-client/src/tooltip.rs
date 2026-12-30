@@ -1323,7 +1323,7 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps, fires, woods, rig, people, assets): (
+    (vehicles, curve, swamps, fires, woods, rig, people, assets, sizes): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
@@ -1332,6 +1332,7 @@ fn show_tooltip(
         Res<crate::camera::CameraRig>,
         Query<(&crate::units::UnitView, &GlobalTransform)>,
         Res<AssetServer>,
+        Res<crate::object_scale::ObjectScale>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
@@ -1393,7 +1394,8 @@ fn show_tooltip(
         let top = match t {
             Target::Unit(id) => {
                 let (_, gt) = people.iter().find(|(v, _)| v.0 == id)?;
-                gt.translation() + gt.up() * crate::units::health_bar::HEIGHT
+                let scale = sizes.get(crate::object_scale::ObjectGroup::Units);
+                gt.translation() + gt.up() * crate::units::health_bar::HEIGHT * scale
             }
             Target::Building(id) => {
                 let b = map.0.building(id)?;
