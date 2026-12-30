@@ -4188,6 +4188,7 @@ impl GameMap {
         {
             cells.extend(b.walled_cells(size).into_iter().map(|c| (c, b.id)));
         }
+        let before = self.walls.clone();
         if self.walls.set(cells) {
             for u in self
                 .units
@@ -4197,6 +4198,11 @@ impl GameMap {
                 let Some(id) = self.walls.at(u.cell()) else {
                     continue;
                 };
+                // Not someone who was already within those walls: an attacker knocked down in the middle of the
+                // building it broke into is not one of its people.
+                if before.at(u.cell()) == Some(id) {
+                    continue;
+                }
                 if let Ok(i) = self.buildings.binary_search_by_key(&id, |b| b.id) {
                     u.inside = Some(crate::unit::Inside {
                         building: id,

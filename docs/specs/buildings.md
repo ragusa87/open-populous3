@@ -584,7 +584,8 @@ centre its footprint covers (`Building::walled_cells`). `path::Ground` is what m
 cross a wall (A*, straight legs, steps, standing spots, teleport landing), boats and balloons ignore walls, plans
 and the reincarnation site are not walled. A wall change makes no one replan: a walker whose route a
 new wall crosses replans when its step into it is refused (units.md "Pathfinding"). A unit
-standing in a newly walled cell is inside that building (`Unit::inside`, with its door). A unit inside going
+standing in a newly walled cell is inside that building (`Unit::inside`, with its door), but not an attacker knocked
+down in the middle of one it had already broken into. A unit inside going
 anywhere first walks straight to the door, then plans its route; if the door is blocked it stays inside, idle, and
 keeps retrying the door, never another way out, however often it is given a new order - fine for a block that
 clears (someone else steps off the door cell), a dead end for one that never does (a second building's wall on the

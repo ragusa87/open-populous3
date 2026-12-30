@@ -649,6 +649,25 @@ mod tests {
     }
 
     #[test]
+    fn an_attacker_idle_in_the_middle_is_not_one_of_the_people_when_another_building_goes_up() {
+        let (mut map, hut, a) = siege(UnitKind::Warrior);
+        map.update_walls();
+        let middle = map.building(hut).unwrap().middle();
+        let u = map.unit_mut(a).unwrap();
+        (u.x, u.z) = middle;
+        u.action = Action::Idle;
+        map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            90 * 512,
+            90 * 512,
+            0,
+        ));
+        map.update_walls();
+        assert!(map.unit(a).unwrap().inside.is_none());
+    }
+
+    #[test]
     fn an_attacker_64_turns_on_its_way_goes_for_whoever_stands_by_the_door() {
         let (mut map, hut, a) = siege(UnitKind::Warrior);
         let door = map.building(hut).unwrap().door();
