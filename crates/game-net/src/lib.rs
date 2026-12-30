@@ -339,6 +339,12 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::SetWorldView { player, on } => {
             b.extend([28, player.as_u8(), u8::from(*on)]);
         }
+        Command::Look { player, view } => {
+            b.extend([31, player.as_u8()]);
+            for v in [view.at.0, view.at.1, view.look.steps() as u16] {
+                b.extend(v.to_le_bytes());
+            }
+        }
         Command::GetOffOne { player, vehicle } => {
             b.extend([29, player.as_u8()]);
             put_id(b, *vehicle);
@@ -639,6 +645,13 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         20 => Some(Command::CancelFlyby { player }),
         21 => Some(Command::CancelGuard { player }),
         30 => Some(Command::CallToArms { player }),
+        31 => Some(Command::Look {
+            player,
+            view: game_core::angel_of_death::Viewpoint {
+                at: (c.u16()?, c.u16()?),
+                look: game_core::angle::Angle::new(c.u16()? as u32 % game_core::angle::TURN),
+            },
+        }),
         22 => Some(Command::PlaceTree {
             player,
             at: (c.u16()?, c.u16()?),
@@ -1155,6 +1168,13 @@ mod tests {
                 Command::SetWorldView {
                     player: TribeId::Blue,
                     on: false,
+                },
+                Command::Look {
+                    player: TribeId::Blue,
+                    view: game_core::angel_of_death::Viewpoint {
+                        at: (300, 65000),
+                        look: game_core::angle::Angle::new(2047),
+                    },
                 },
                 Command::GetOffOne {
                     player: TribeId::Red,

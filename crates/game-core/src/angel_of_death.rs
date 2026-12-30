@@ -5,7 +5,8 @@
 //! (`GameMap::tend_angels_of_death`), never through `Command`: nobody ever selects or orders it
 //! (`Action::can_take_orders`'s own exclusion list keeps it, and whoever it grabs, out of reach).
 //!
-//! It takes `APPEAR_TURNS` to rise, then hunts a rival angel first, else the nearest eligible enemy anywhere on the
+//! It takes `APPEAR_TURNS` to rise, shows itself to the player if it is not too far from where they look (`Viewpoint`,
+//! "Scripted approach"), then hunts a rival angel first, else the nearest eligible enemy anywhere on the
 //! map; waits `ENGAGE_WAIT` on a plain victim, frightens whoever stands round it (`angel_panic`), swoops down onto it
 //! (`dive_step`, turning twice as fast), grabs it within `GRAB_REACH` (inside a building too, pulled out at its centre
 //! or its tower post, the building worn; a passenger taken off its vehicle), climbs `CARRY_CLIMB` curving to one side
@@ -20,8 +21,7 @@
 //! Not from the trace, tagged here rather than silently guessed at:
 //! - The slow-down far off course chasing a rival is `[ours]`. The victim is held at the angel's own x/z, not at its
 //!   mesh's mouth point (the simulation has no mesh); only the drop under it, `HOLD_DROP`, is kept.
-//! - Its tilt (`Flight::pitch`/`bank`, drawn only) is traced but for the bank's rate back to level. The scripted
-//!   approach (which needs the local player's camera) doesn't exist here.
+//! - Its tilt (`Flight::pitch`/`bank`, drawn only) is traced but for the bank's rate back to level.
 //! - The dive aims at the victim's own standing height; a drum tower's platform (`TOWER_PLATFORM`) and the building
 //!   and tree tops it clears when not swooping (`BUILDING_TOP`/`TREE_TOP`) are ours: the simulation keeps no object
 //!   heights.
@@ -77,6 +77,34 @@ pub const RETIRE_CLIMB: i32 = 12;
 /// How long it takes to appear, and to leave.
 pub const APPEAR_TURNS: u32 = 36;
 pub const RETIRE_TURNS: u32 = 16;
+/// The scripted approach (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive" "Scripted approach"
+/// [exe]): it flies up to `SHOW_HEIGHT` at a point of the player's view, at most `SHOW_TURNS` and unless `SHOW_FAR` or
+/// more away on an axis or the camera moves; once within `SHOW_REACH` it faces the camera `FACE_TURNS` at `FACE_SPEED`, tipped
+/// `FACE_PITCH`, roaring on turns `FACE_ROAR`; then it turns away for `LEAVE_TURNS`, `LEAVE_ASIDE` to a side, down
+/// to `LEAVE_HEIGHT`, and hunts.
+/// Over the sea, as the camera's eye is, and never under `CRUISE_HEIGHT` over the ground. [ours] The original's is 2816,
+/// just over the top of our view, whose opening is not its own.
+pub const SHOW_HEIGHT: i32 = 2200;
+pub const SHOW_START_SPEED: i32 = 56;
+pub const SHOW_TURNS: u32 = 120;
+pub const SHOW_REACH: i32 = 568;
+pub const SHOW_FAR: i32 = 12288;
+pub const FACE_TURNS: u32 = 32;
+pub const FACE_SPEED: i32 = 8;
+pub const FACE_PITCH: i32 = -256;
+pub const FACE_PITCH_RATE: i32 = 34;
+pub const FACE_ROAR: std::ops::RangeInclusive<u32> = 14..=22;
+/// It has reached its height within this much.
+pub const FACE_SETTLED: i32 = 32;
+pub const LEAVE_TURNS: u32 = 32;
+pub const LEAVE_ASIDE: i32 = 341;
+pub const LEAVE_HEIGHT: i32 = 768;
+pub const LEAVE_START_SPEED: i32 = 32;
+/// How far before the point looked at it shows itself, towards the camera: close up, at about the height of its eye (12190
+/// back, 2265 / 256 cells up; rev/camera.md).
+pub const SHOW_BEFORE: i32 = 6656;
+/// Its climb and descent meanwhile, a turn: a guess, not traced.
+pub const SHOW_CLIMB: i32 = 48;
 /// Found below its floor, `MIN_CLEARANCE` over what stands under it (the bare ground, closing in or carrying), it rises
 /// `FLOOR_RISE` a tick.
 pub const MIN_CLEARANCE: i32 = 100;
@@ -125,6 +153,44 @@ pub const PANIC_SPREAD: i32 = 455;
 /// How far a rival angel it hits is pushed along its heading, and up, world units.
 pub const FIGHT_KNOCKBACK: i32 = 800;
 pub const FIGHT_UP: i32 = 138;
+
+/// Where the player looks (`Command::Look`): the point their camera is centred on (world units), and which way it faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Viewpoint {
+    pub at: (u16, u16),
+    pub look: Angle,
+}
+
+impl Viewpoint {
+    /// Whether the camera has moved since `before`: over half a cell, or 5 degrees [ours: how much counts is not traced].
+    pub fn moved_from(&self, before: &Viewpoint) -> bool {
+        let half = WORLD_UNITS_PER_CELL as i32 / 2;
+        let turn =
+            Angle::new(self.look.steps().wrapping_sub(before.look.steps()) % crate::angle::TURN);
+        torus_delta(before.at.0, self.at.0).abs() > half
+            || torus_delta(before.at.1, self.at.1).abs() > half
+            || turn.signed().abs() > crate::angle::TURN as i32 / 72
+    }
+
+    /// The way to the camera, seen from what it looks at.
+    fn back(&self) -> Angle {
+        self.look.turned(angle::TURN as i32 / 2)
+    }
+
+    /// Where an angel shows itself to it.
+    fn stage(&self) -> (u16, u16) {
+        let (dx, dz) = angle::rotate((SHOW_BEFORE, 0), self.back().steps());
+        (
+            self.at.0.wrapping_add(dx as u16),
+            self.at.1.wrapping_add(dz as u16),
+        )
+    }
+}
+
+/// The heading from `from` to `to`.
+fn heading_to(from: (u16, u16), to: (u16, u16)) -> Angle {
+    angle::atan2(torus_delta(from.1, to.1), torus_delta(from.0, to.0))
+}
 
 /// An Angel of Death's own flight: never through the generic `Motion`/physics (no gravity, no touchdown — it
 /// never lands).
@@ -275,6 +341,12 @@ pub enum Phase {
     Hunt,
     /// Just come, `left` turns more: rising, before it hunts.
     Appear { left: u32 },
+    /// Flying up to where the player looks (`view`), to show itself, `left` turns at most.
+    Show { left: u32, view: Viewpoint },
+    /// Facing the player's camera, `turn` turns in.
+    Face { turn: u32, view: Viewpoint },
+    /// Turning away to `heading`, `left` turns, then the hunt.
+    Leave { left: u32, heading: Angle },
     /// Its time or its kills used up, `left` turns more: flying on, then gone.
     Retire { left: u32 },
     /// Held over its statue, which sets its heading.
@@ -817,10 +889,72 @@ impl GameMap {
             Phase::Hunt | Phase::Statue | Phase::Escort => {}
             Phase::Appear { left } => {
                 a.flight.height = ease(a.flight.height, ground + CRUISE_HEIGHT, APPEAR_CLIMB);
+                a.phase = match self.viewpoint {
+                    _ if left > 1 => Phase::Appear { left: left - 1 },
+                    Some(view) => {
+                        a.flight.speed = SHOW_START_SPEED;
+                        Phase::Show {
+                            left: SHOW_TURNS,
+                            view,
+                        }
+                    }
+                    None => Phase::Hunt,
+                };
+            }
+            Phase::Show { left, view } => {
+                a.flight.speed = accelerate(speed, SPEED);
+                let stage = view.stage();
+                let height = SHOW_HEIGHT.max(ground + CRUISE_HEIGHT);
+                let off = |at: (u16, u16)| {
+                    torus_delta(at.0, stage.0)
+                        .abs()
+                        .max(torus_delta(at.1, stage.1).abs())
+                };
+                let at = (self.units[i].x, self.units[i].z);
+                let want = heading_to(at, stage);
+                self.glide(i, &mut a.flight, want, height);
+                let off = off((self.units[i].x, self.units[i].z));
+                let moved = self.viewpoint.is_none_or(|v| v.moved_from(&view));
+                a.phase = if off < SHOW_REACH {
+                    Phase::Face { turn: 0, view }
+                } else if left <= 1 || off > SHOW_FAR || moved {
+                    self.leave(i, &mut a.flight)
+                } else {
+                    Phase::Show {
+                        left: left - 1,
+                        view,
+                    }
+                };
+            }
+            Phase::Face { turn, view } => {
+                a.flight.speed = accelerate(speed, FACE_SPEED);
+                let pitch = a.flight.pitch;
+                let height = SHOW_HEIGHT.max(ground + CRUISE_HEIGHT);
+                self.glide(i, &mut a.flight, view.back(), height);
+                a.flight.pitch = step_angle(pitch, FACE_PITCH, FACE_PITCH_RATE);
+                if FACE_ROAR.contains(&turn) {
+                    a.roar = 1;
+                }
+                let settled = (height - a.flight.height).abs() < FACE_SETTLED;
+                a.phase = if turn + 1 >= FACE_TURNS && settled {
+                    self.leave(i, &mut a.flight)
+                } else {
+                    Phase::Face {
+                        turn: turn + 1,
+                        view,
+                    }
+                };
+            }
+            Phase::Leave { left, heading } => {
+                a.flight.speed = accelerate(speed, SPEED);
+                self.glide(i, &mut a.flight, heading, ground + LEAVE_HEIGHT);
                 a.phase = if left <= 1 {
                     Phase::Hunt
                 } else {
-                    Phase::Appear { left: left - 1 }
+                    Phase::Leave {
+                        left: left - 1,
+                        heading,
+                    }
                 };
             }
             Phase::Retire { left } => {
@@ -905,6 +1039,30 @@ impl GameMap {
             }
         }
         self.units[i].angel = Some(a);
+    }
+
+    /// Angel `i` turns away: about, and to one side or the other by its id.
+    fn leave(&self, i: usize, flight: &mut Flight) -> Phase {
+        let aside = if self.units[i].id.raw().is_multiple_of(2) {
+            LEAVE_ASIDE
+        } else {
+            -LEAVE_ASIDE
+        };
+        flight.speed = LEAVE_START_SPEED;
+        Phase::Leave {
+            left: LEAVE_TURNS,
+            heading: flight.heading.turned(angle::TURN as i32 / 2 + aside),
+        }
+    }
+
+    /// One turn of angel `i` flying at its speed towards heading `want` and `height`, tilted as it does.
+    fn glide(&mut self, i: usize, flight: &mut Flight, want: Angle, height: i32) {
+        let error =
+            Angle::new(want.steps().wrapping_sub(flight.heading.steps()) % angle::TURN).signed();
+        flight.heading = steer(flight.heading, want, TURN_RATE);
+        flight.height = ease(flight.height, height, SHOW_CLIMB);
+        self.fly_on(i, flight);
+        tilt(flight, Action::Hunting, error, 0);
     }
 
     /// A wingman off angel `parent` (its whole state copied: the time it has left and its kills), escorting.
@@ -1346,6 +1504,78 @@ mod tests {
         let a = angel_state(&map, id);
         assert_eq!(a.phase, Phase::Hunt);
         assert!(a.flight.height > low + 200, "risen: {}", a.flight.height);
+    }
+
+    #[test]
+    fn it_shows_itself_to_the_player_before_it_hunts() {
+        let mut map = bare();
+        let view = Viewpoint {
+            at: (AT.0.wrapping_add(6 * 512), AT.1),
+            look: Angle::ZERO,
+        };
+        map.viewpoint = Some(view);
+        map.add_effect(cast(TribeId::Blue, AT));
+        map.run(FALL_TICKS + Ticks::new(1 + APPEAR_TURNS));
+        let id = map
+            .units
+            .iter()
+            .find(|u| u.kind == UnitKind::AngelOfDeath)
+            .unwrap()
+            .id;
+        assert!(matches!(angel_state(&map, id).phase, Phase::Show { .. }));
+        let mut turns = 0;
+        while matches!(angel_state(&map, id).phase, Phase::Show { .. }) {
+            map.tick();
+            turns += 1;
+            assert!(turns < SHOW_TURNS);
+        }
+        assert!(matches!(angel_state(&map, id).phase, Phase::Face { .. }));
+        let mut roared = 0;
+        while matches!(angel_state(&map, id).phase, Phase::Face { .. }) {
+            map.tick();
+            roared += u32::from(angel_state(&map, id).roar > 0);
+        }
+        assert_eq!(roared, 9, "turns 14 to 22");
+        let a = angel_state(&map, id);
+        assert_eq!(a.flight.pitch, FACE_PITCH);
+        let off = a.flight.heading.steps() as i32 - 1024;
+        assert!(off.abs() < 64, "faces the camera: {off}");
+        assert!(matches!(a.phase, Phase::Leave { .. }));
+        map.run(Ticks::new(LEAVE_TURNS));
+        assert_eq!(angel_state(&map, id).phase, Phase::Hunt);
+    }
+
+    #[test]
+    fn it_does_not_go_and_show_itself_far_off_or_to_a_camera_that_moves() {
+        let start = |dx: u16| {
+            let mut map = bare();
+            map.viewpoint = Some(Viewpoint {
+                at: (AT.0.wrapping_add(dx), AT.1),
+                look: Angle::ZERO,
+            });
+            map.add_effect(cast(TribeId::Blue, AT));
+            map.run(FALL_TICKS + Ticks::new(1 + APPEAR_TURNS));
+            map
+        };
+        let phase = |map: &GameMap| {
+            let angel = |u: &&Unit| u.kind == UnitKind::AngelOfDeath;
+            map.units.iter().find(angel).unwrap().angel.unwrap().phase
+        };
+        let mut far = start(40 * 512);
+        far.tick();
+        assert!(matches!(phase(&far), Phase::Leave { .. }));
+        let mut near = start(0);
+        near.tick();
+        assert!(matches!(phase(&near), Phase::Show { .. }));
+        near.apply(&crate::command::Command::Look {
+            player: TribeId::Blue,
+            view: Viewpoint {
+                at: AT,
+                look: Angle::new(512),
+            },
+        });
+        near.tick();
+        assert!(matches!(phase(&near), Phase::Leave { .. }));
     }
 
     #[test]

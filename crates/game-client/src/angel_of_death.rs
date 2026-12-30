@@ -23,7 +23,7 @@ use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use game_core::angel_of_death::Flight;
-use game_core::angel_of_death::Phase;
+use game_core::angel_of_death::{Phase, Viewpoint};
 use game_core::angle::{Angle, TURN};
 use game_core::map::GameMap;
 use game_core::time::{Tick, Ticks};
@@ -656,6 +656,52 @@ struct Breath {
 const APPEAR_REACH: f32 = 640.0 / WORLD_UNITS_PER_CELL as f32;
 const APPEAR_PUFFS: u32 = 2;
 
+/// Whether an Angel of Death is on its way to show itself, or soon will be: the simulation then needs to know where the
+/// player looks.
+fn wants_viewpoint(map: &GameMap) -> bool {
+    use game_core::effect::EffectKind;
+    !map.multiplayer
+        && (map
+            .effects
+            .entries()
+            .any(|(_, e)| matches!(e.kind, EffectKind::AngelOfDeath(_)))
+            || map.units.iter().any(|u| {
+                u.angel
+                    .is_some_and(|a| matches!(a.phase, Phase::Appear { .. } | Phase::Show { .. }))
+            }))
+}
+
+/// Where the camera looks, as the simulation takes it.
+fn viewpoint(rig: &crate::camera::CameraRig) -> Viewpoint {
+    let ahead = rig.forward();
+    let steps = ahead.y.atan2(ahead.x) / std::f32::consts::TAU * TURN as f32;
+    Viewpoint {
+        at: crate::units::world_units(rig.focus),
+        look: Angle::new((steps.round() as i32).rem_euclid(TURN as i32) as u32),
+    }
+}
+
+/// Tells the simulation where the player looks (`Command::Look`) while an angel needs it, each time the camera moves.
+fn tell_viewpoint(
+    map: Res<CurrentMap>,
+    rig: Res<crate::camera::CameraRig>,
+    mut schedule: ResMut<crate::units::GameSchedule>,
+    mut told: Local<Option<Viewpoint>>,
+) {
+    if !wants_viewpoint(&map.0) {
+        *told = None;
+        return;
+    }
+    let view = viewpoint(&rig);
+    if told.is_none_or(|t| view.moved_from(&t)) {
+        *told = Some(view);
+        schedule.issue(game_core::command::Command::Look {
+            player: crate::units::PLAYER,
+            view,
+        });
+    }
+}
+
 /// Where the angel `u` gives off a puff of smoke this turn (`now`): offset over the ground (cells) and place in its
 /// view, its `mouth` a turn it roars, `APPEAR_PUFFS` random spots about it a turn it appears.
 fn puffs_out(u: &Unit, mouth: Vec3, now: Tick) -> Vec<(Vec2, Vec3)> {
@@ -770,6 +816,7 @@ impl Plugin for AngelOfDeathPlugin {
         app.init_resource::<AngelLook>().add_systems(
             Update,
             (
+                tell_viewpoint.before(crate::units::run_ticks),
                 sync_views::<AngelOfDeathView>.after(crate::units::run_ticks),
                 flap_sounds.in_set(crate::menu::Gameplay),
                 breathe.after(sync_views::<AngelOfDeathView>),

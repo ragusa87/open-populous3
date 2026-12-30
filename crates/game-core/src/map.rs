@@ -227,6 +227,10 @@ pub struct GameMap {
     /// Per player, whether its camera is in the planet view (`Command::SetWorldView`; ours: the aerial view), read
     /// by the script query `IS_PLAYER_IN_WORLD_VIEW`.
     pub world_view: [bool; TRIBES],
+    /// Where the one player looks (`Command::Look`), for an Angel of Death to show itself there; None in a multiplayer
+    /// game, where it goes straight to its hunt [guess].
+    #[serde(default)]
+    pub viewpoint: Option<crate::angel_of_death::Viewpoint>,
     /// Game-wide, every tribe at once (rev/ai.md "Global idle and push switches"): whether idle braves join plans
     /// on their own (`tend_auto_work`) and huts pull in braves idle by their doors (`tend_hut_doors`); any script's
     /// `SET_AUTO_BUILD`/`SET_AUTO_HOUSE` turn them off and on. A computer brave's own hut search ignores both.
@@ -400,6 +404,7 @@ impl GameMap {
             active_flyby: None,
             user_inputs_disabled: false,
             world_view: [false; TRIBES],
+            viewpoint: None,
             auto_work: true,
             auto_housing: true,
             no_push: false,
@@ -517,6 +522,7 @@ impl GameMap {
             tower_alert: None,
             user_inputs_disabled: false,
             world_view: [false; TRIBES],
+            viewpoint: None,
             auto_work: true,
             auto_housing: true,
             no_push: false,
@@ -2540,6 +2546,10 @@ impl GameMap {
             }
             Command::SetWorldView { player, on } => {
                 self.world_view[player as usize] = on;
+                None
+            }
+            Command::Look { view, .. } => {
+                self.viewpoint = (!self.multiplayer).then_some(view);
                 None
             }
             Command::RevealSpy { player, unit } => {

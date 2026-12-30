@@ -83,6 +83,8 @@ Frame: `u32 LE` length + payload. Payload tag byte:
   - kind 28 `SetWorldView`: `u8` on (1) or off (0).
   - kind 29 `GetOffOne`: `u32` vehicle id (its lowest-id passenger gets off, Shift + left click on it).
   - kind 30 `CallToArms`: no extra payload (`B`).
+  - kind 31 `Look`: `u16` x, z in world units, `u16` heading (2048 a turn): where the player looks, for an Angel of Death
+    to show itself (spells.md); never sent in a multiplayer game.
 - `4 Checksum { tick: u32, hash: u64 }`: a peer's `GameMap::checksum` after running that tick.
 - `3 Handshake { constants_hash: u64 }`: a peer's own `SpellBook::constants_hash()` (spells.md "Mana") - its
   `cost`/`max_charges` for every spell, the two `SpellStats` fields that feed simulation state, resolved from

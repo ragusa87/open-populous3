@@ -63,10 +63,9 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   platform (`TOWER_PLATFORM` 250) - the simulation keeps no object heights; the bank's rate back to level (56).
 - [ ] The carry look-ahead skips the original's per-cell map bitmap (its meaning not traced, same section "Not
   traced").
-- [ ] The scripted approach (same section): before its first scan the original angel flies to a point 6656 units
-  off the local player's camera at height 2816, slows facing the camera 32 turns (roaring, pitched -45° at 34 a
-  turn), then turns away and descends to 768; skipped in cheat mode, after 120 turns, beyond 12288 units or if the
-  camera moves. Needs the caster's camera carried in the cast `Command` (a design choice).
+- [ ] [spec] The scripted approach (same section): its climb rate a turn (`SHOW_CLIMB` 48), whether its height 2816 is over the sea or
+  the ground, what counts as the camera moving,
+  and whether a multiplayer game has it (ours not).
 - [ ] The wing loop's and transition's rate: 12 a second of game time `[ours]` until the original's draw rate is
   measured; whether it interpolates positions between turns (ours glides).
 - [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics" and "Angel of Death: end, kills, rivals,

@@ -165,6 +165,11 @@ pub enum Command {
     },
     /// The player's camera enters (`on`) or leaves the planet view (`GameMap::world_view`).
     SetWorldView { player: TribeId, on: bool },
+    /// Where the player looks, told while an Angel of Death is about to show itself to them (`GameMap::viewpoint`).
+    Look {
+        player: TribeId,
+        view: crate::angel_of_death::Viewpoint,
+    },
 }
 
 impl Command {
@@ -172,7 +177,7 @@ impl Command {
     pub fn while_held(&self) -> bool {
         matches!(
             self,
-            Command::CloseMessage { .. } | Command::SetWorldView { .. }
+            Command::CloseMessage { .. } | Command::SetWorldView { .. } | Command::Look { .. }
         )
     }
 }
