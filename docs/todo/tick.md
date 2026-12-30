@@ -21,6 +21,9 @@ that does it; add what you leave undone.
   scan; board 2+ braves into a parked boat, walk 3+ braves of the tribe on one move order past it within 3 cells,
   and record whether a passenger is enlisted (controller member lists), then dropped; repeat with the passengers
   themselves given a move order. Then decide whether ours should let a seated passenger be swept in.
+- [ ] [spec] Formations and routes (units.md "Formations", our guess): what keeps walkers whose route goes round a bay
+  or a cliff from being led straight at their target, back into it: is the heading compared the walker's current one,
+  the one to its next route point or to its target; does a member dropped by a refused step join again?
 
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns

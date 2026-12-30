@@ -227,6 +227,9 @@ Ours where the trace is silent or ours lacks the piece:
 - In practice the block peels off from the front as each leader comes within 568 of its target (seen live).
 - Live (rev/orders.md "Formation membership: exact type match, never mixed" [measured]): braves and warriors sent
   together made two formations on the same turn, one per kind, 23 turns after the order (the 24-turn walk gate).
+- **[guess]** A walker whose route leads elsewhere first (its next point more than 113 off the way to its target: round
+  a bay, a cliff) joins none and makes none (`formation::on_course`). A formation marches straight at the target, so
+  it led such walkers back into the bay, let them go there, and took them again as they came round, for good.
 - **[ours]** Ours has no sidestep search: a led step refused (a building, a cliff, the sea) lets the member go, and
   it plans its own route from there.
 - **[ours]** A formation tells each member how to move every turn (`WorldEvent::Led`, a `formation::Lead`), used

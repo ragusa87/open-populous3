@@ -138,7 +138,8 @@ pub fn same_heading(a: u32, b: u32) -> bool {
 }
 
 /// Whether `u` may be in a formation at all: a tribe's person (not a wildman or an angel) walking on a plain move
-/// order (the original's "wants formation" order kinds: ours, the plain move only), out in the open, on the ground.
+/// order (the original's "wants formation" order kinds: ours, the plain move only), out in the open, on the ground,
+/// its way there not leading elsewhere first (`on_course`).
 pub fn may_march(u: &Unit) -> bool {
     u.owner.tribe().is_some()
         && !matches!(u.kind, UnitKind::Wildman | UnitKind::AngelOfDeath)
@@ -147,7 +148,18 @@ pub fn may_march(u: &Unit) -> bool {
         && u.inside.is_none()
         && u.aboard.is_none()
         && !u.motion.airborne()
-        && heading_of(u).is_some()
+        && on_course(u)
+}
+
+/// Whether `u` walks towards its target now: the next point of its route lies the same way. A formation marches
+/// straight, so one going round a bay or a cliff would be led back into it (units.md "Formations", a guess).
+fn on_course(u: &Unit) -> bool {
+    heading_of(u).is_some_and(|heading| {
+        u.next_waypoint().is_none_or(|next| {
+            let (dx, dz) = delta((u.x, u.z), next);
+            (dx, dz) == (0, 0) || same_heading(heading, angle::atan2(dz, dx).steps())
+        })
+    })
 }
 
 /// The `(dx, dz)` distance on the torus from `a` to `b`, both axes.
@@ -454,6 +466,32 @@ mod tests {
             assert!(f.enlist(id));
         }
         f
+    }
+
+    #[test]
+    fn walkers_going_round_a_bay_are_not_led_back_into_it() {
+        let (mut map, ids) = walkers(3, C + 1, (C + 16, C + 1));
+        // The sea before them and on both sides: a dead end 16 cells long, open behind them.
+        let size = map.terrain.size() as i32;
+        for z in 0..size {
+            for x in 0..size {
+                let wall = (C + 5..C + 11).contains(&x) && (C - 9..C + 12).contains(&z);
+                let sides = (C - 11..C + 11).contains(&x)
+                    && ((C - 9..C - 3).contains(&z) || (C + 6..C + 12).contains(&z));
+                let height = if wall || sides { 0 } else { 40 };
+                map.terrain.set(x, z, height);
+            }
+        }
+        let mut blocks = 0;
+        for _ in 0..1200 {
+            map.tick();
+            blocks += map.formations.len();
+        }
+        for id in ids {
+            let u = map.unit(id).unwrap();
+            assert_eq!(u.action, Action::Idle, "there, at {:?}", u.cell());
+        }
+        assert!(blocks > 0, "they march together where the way is straight");
     }
 
     #[test]

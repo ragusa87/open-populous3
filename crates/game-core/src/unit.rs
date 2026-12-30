@@ -3364,6 +3364,11 @@ impl Unit {
         }
     }
 
+    /// The next point of its route, if it has planned one.
+    pub(crate) fn next_waypoint(&self) -> Option<(u16, u16)> {
+        self.route.last().copied()
+    }
+
     /// Turns before it may try to join a formation again (formation.rs), for the debug overlay.
     pub fn formation_cooldown(&self) -> u8 {
         self.formation_cooldown
