@@ -2,8 +2,8 @@
 //! (camera-facing, bottom-centred, width `512 / (index + 1)` 256ths, tinted by their colour class), its dust puffs
 //! (`EffectKind::WhirlwindDust`, 8 frames over their 8 turns) and the debris it carries or throws
 //! (`GameMap::debris`: a branch with its own sprites, a piece of wood as it lies on the ground, `wood::wood_frame`).
-//! With the original files: `hfx0-0.dat`'s alpha sprites, tint 2 in the gold `data/alpha.dat`
-//! gives it (rev/spell-effects.md "Whirlwind mechanics"). Without them (`--no-original`): our own rings, puffs and
+//! With the original files: `hfx0-0.dat`'s alpha sprites, coloured through the level's table: brown over land,
+//! cyan-grey over sea (rev/spell-art.md "Alpha tables and colour classes"). Without them (`--no-original`): our own rings, puffs and
 //! twigs (`[ours]`).
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
@@ -21,10 +21,9 @@ use game_core::id::Id;
 use game_core::map::GameMap;
 use game_core::time::Tick;
 use game_core::whirlwind::{Debris, SEGMENTS, Tint};
-use pop3_format::blend::{AlphaTable, STRENGTHS};
+use pop3_format::blend::{AlphaTable, STRENGTHS, TINTS};
 use pop3_format::catalog::{
     EFFECT_SPRITE_FILE, WHIRLWIND_BRANCH_SPRITES, WHIRLWIND_DUST_SPRITES, WHIRLWIND_FUNNEL_SPRITES,
-    WHIRLWIND_GOLD, WHIRLWIND_ORANGE, WHIRLWIND_RED,
 };
 use pop3_format::{Picture, SpriteBank, Theme, WORLD_UNITS_PER_CELL};
 use std::f32::consts::TAU;
@@ -34,8 +33,7 @@ use std::path::Path;
 const GOLD_TINT: usize = 2;
 /// Our own colours without the original files (`[ours]`).
 const OUR_GOLD: [u8; 3] = [226, 178, 70];
-/// Over the sea, the funnel and its dust are drawn in this instead of the gold, original files or not (`[ours]`,
-/// reported: the trace's Direct3D build keeps the gold there).
+/// Over the sea, ours.
 const WATER: [u8; 3] = [168, 214, 240];
 const OUR_RED: Color = Color::srgb(1.0, 0.3, 0.1);
 const OUR_ORANGE: Color = Color::srgb(0.9, 0.55, 0.1);
@@ -56,13 +54,41 @@ pub fn dust_frame(secs: f32, frames: usize) -> usize {
     ((secs / TICK_SECS).max(0.0) as usize).min(frames.saturating_sub(1))
 }
 
-/// `AlphaTable::rgba`, with tint 2 in `gold` instead of the level's own cream.
-fn gold_lut(mut rgba: [[u8; 4]; 256], gold: [u8; 3]) -> [[u8; 4]; 256] {
+/// The colour classes of the ground under them (rev/spell-effects.md "Whirlwind mechanics" [exe]): plain land, sea, and
+/// the two bright land bands.
+const LAND: i8 = 4;
+const SEA: i8 = 5;
+const RED: i8 = -2;
+const ORANGE: i8 = -1;
+
+/// The sprites' tint drawn in colour class `class`: times the tint of row `class + 2` of the level's table
+/// (rev/spell-art.md "Alpha tables and colour classes" [exe]).
+fn class_colour(tints: &[[u8; 3]; TINTS], class: i8) -> [u8; 3] {
+    let row = tints[(class + 2) as usize];
+    std::array::from_fn(|k| (tints[GOLD_TINT][k] as u32 * row[k] as u32 / 255) as u8)
+}
+
+/// What a material drawn in `base` is multiplied by to come out in `colour`.
+fn over(colour: [u8; 3], base: [u8; 3]) -> Color {
+    let [r, g, b] = std::array::from_fn(|k| {
+        let linear = |c: u8| (c as f32 / 255.0).powf(2.2);
+        linear(colour[k]) / linear(base[k].max(1))
+    });
+    Color::linear_rgb(r, g, b)
+}
+
+/// `AlphaTable::rgba`, with tint 2 in `colour` instead of the level's own cream.
+fn tint_lut(mut rgba: [[u8; 4]; 256], colour: [u8; 3]) -> [[u8; 4]; 256] {
     for (s, px) in rgba[GOLD_TINT * STRENGTHS..(GOLD_TINT + 1) * STRENGTHS]
         .iter_mut()
         .enumerate()
     {
-        *px = [gold[0], gold[1], gold[2], (s * 255 / (STRENGTHS - 1)) as u8];
+        *px = [
+            colour[0],
+            colour[1],
+            colour[2],
+            (s * 255 / (STRENGTHS - 1)) as u8,
+        ];
     }
     rgba
 }
@@ -81,17 +107,10 @@ fn original_frames(data_dir: &Path) -> Result<Looks, String> {
     let err = |e: pop3_format::LevelError| e.to_string();
     let bank = SpriteBank::load(data_dir, EFFECT_SPRITE_FILE).map_err(err)?;
     let palette = Theme::load(data_dir, 0).map_err(err)?.palette;
-    let colour = |i: usize| {
-        palette
-            .get(i)
-            .copied()
-            .ok_or(format!("no palette entry {i}"))
-    };
-    let rgba = AlphaTable::load(data_dir, 0).map_err(err)?.rgba(&palette);
-    let (gold, water) = (
-        gold_lut(rgba, colour(WHIRLWIND_GOLD)?),
-        gold_lut(rgba, WATER),
-    );
+    let table = AlphaTable::load(data_dir, 0).map_err(err)?;
+    let (rgba, tints) = (table.rgba(&palette), table.tints(&palette));
+    let [land, sea, red, orange] = [LAND, SEA, RED, ORANGE].map(|c| class_colour(&tints, c));
+    let (gold, water) = (tint_lut(rgba, land), tint_lut(rgba, sea));
     let frames = |range: std::ops::RangeInclusive<usize>, centred: bool, lut: &[[u8; 4]; 256]| {
         range
             .map(|i| {
@@ -117,7 +136,6 @@ fn original_frames(data_dir: &Path) -> Result<Looks, String> {
             })
             .collect::<Result<Vec<_>, String>>()
     };
-    let tint = |i: usize| colour(i).map(|[r, g, b]| Color::srgb_u8(r, g, b));
     Ok(Looks {
         funnel: [
             frames(WHIRLWIND_FUNNEL_SPRITES, false, &gold)?,
@@ -127,8 +145,8 @@ fn original_frames(data_dir: &Path) -> Result<Looks, String> {
             frames(WHIRLWIND_DUST_SPRITES, false, &gold)?,
             frames(WHIRLWIND_DUST_SPRITES, false, &water)?,
         ],
-        branch: frames(WHIRLWIND_BRANCH_SPRITES, true, &gold)?,
-        tints: [tint(WHIRLWIND_RED)?, tint(WHIRLWIND_ORANGE)?],
+        branch: frames(WHIRLWIND_BRANCH_SPRITES, true, &rgba)?,
+        tints: [red, orange].map(|c| over(c, land)),
     })
 }
 
@@ -620,7 +638,7 @@ mod tests {
 
     #[test]
     fn tint_2_is_drawn_gold_by_its_strength_the_rest_untouched() {
-        let lut = gold_lut([[1, 2, 3, 4]; 256], [200, 150, 50]);
+        let lut = tint_lut([[1, 2, 3, 4]; 256], [200, 150, 50]);
         assert_eq!(lut[0x2F], [200, 150, 50, 255]);
         assert_eq!(lut[0x20], [200, 150, 50, 0]);
         assert_eq!(lut[0x1F], [1, 2, 3, 4]);
@@ -655,6 +673,18 @@ mod tests {
             our_ring(0, WATER).rgba,
             "water-coloured over the sea"
         );
+    }
+
+    #[test]
+    fn a_colour_class_tints_the_cream_with_its_row_of_the_table() {
+        let mut tints = [[0; 3]; TINTS];
+        tints[GOLD_TINT] = [0xE5, 0xDC, 0xD6];
+        tints[6] = [0x93, 0x6F, 0x50];
+        assert_eq!(class_colour(&tints, LAND), [132, 95, 67], "land, brown");
+        let [r, g, b, _] = over([100, 50, 200], [100, 50, 200])
+            .to_linear()
+            .to_f32_array();
+        assert_eq!([r, g, b], [1.0; 3]);
     }
 
     #[test]

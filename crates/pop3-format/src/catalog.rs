@@ -38,11 +38,6 @@ pub const GROUND_DUST_SPRITES: std::ops::RangeInclusive<usize> = 1160..=1179;
 pub const WHIRLWIND_FUNNEL_SPRITES: std::ops::RangeInclusive<usize> = 1136..=1151;
 pub const WHIRLWIND_DUST_SPRITES: std::ops::RangeInclusive<usize> = 1152..=1159;
 pub const WHIRLWIND_BRANCH_SPRITES: std::ops::RangeInclusive<usize> = 1584..=1592;
-/// Palette entries `data/alpha.dat` gives a whirlwind's tint 2 (gold) and its colour classes −2 (red-orange) and −1
-/// (orange) in the Direct3D build (rev/spell-effects.md "Whirlwind mechanics").
-pub const WHIRLWIND_GOLD: usize = 155;
-pub const WHIRLWIND_RED: usize = 139;
-pub const WHIRLWIND_ORANGE: usize = 153;
 /// A small smoke puff (opaque, 16 x 16): 4 animated frames while it lives, then 4 thinning out
 /// (rev/spell-effects.md "Land bridge smoke").
 pub const PUFF_SPRITES: std::ops::RangeInclusive<usize> = 314..=321;

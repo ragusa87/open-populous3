@@ -11,10 +11,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   ours comes in range right on a check (the original 3 turns before one, so 0.45 cell inside); ours hits 10 turns
   after the cast, the original 12 (a 7-turn cast pose, the shot about 6 turns in: ours jumps 10 turns, releasing at
   6); the shaman is lifted 48 as the spell leaves (not drawn).
-- [ ] Clicking with something highlighted (rev/spells.md "Range", target point): the original replaces the
-  ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
-  units, vehicles, trees, wood piles and buildings (their middle, `hovered_aim_point`). Still different: an own
-  person inside a building or vehicle stands for that building or vehicle there.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
   castable) if a level or AI script is found that actually grants burn (1) or teleport (21): `from_model` drops both.
 - [ ] Permanent vs this-level spell discoveries both resolve to `Known` (spells.md "Spell book"): make them differ
@@ -35,8 +31,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Armageddon
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.
 
-## Earthquake and lava
-
 ## Blast
 - [ ] Re-check in play whether Blast still feels inconsistent ("sometimes too powerful, sometimes not enough",
   reported before building wear and the fireball flight were in). If it does, first audit `blast::effect` turn by
@@ -46,17 +40,10 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Whirlwind
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
   (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).
-- [ ] Alpha colours (rev/spell-art.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
-  included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
-  it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like
-  `units/dust.rs` and `units/markers.rs`; apply each draw class's default colour class and the funnel/dust
-  overrides by ground (brown over land, cyan-grey over sea).
+
 ## Ghost Army
 - [ ] With an install, the mist burst's and the ghost's flash sprites (ours: 20 puffs of `units/dust.rs`, where the
   original scatters 81; its flash is the one lightning's bolt also uses, 0.67 s).
-## Convert
-- [ ] The converted person gets a new id in the original (ours keeps the wildman's; also the site levelling's).
-
 ## Angel of Death
 - [ ] Visual guesses to confirm (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive"): the
   building and tree tops it clears when not swooping (`BUILDING_TOP` 400, `TREE_TOP` 300) and a drum tower's
