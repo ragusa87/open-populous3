@@ -1,10 +1,11 @@
 //! Smoke effects (`game_core::smoke`), a world view (`views::WorldView`) of each: dark puffs (`effects::DAMAGE`) over
-//! where it stands, one after another every `GAP`, each with its own material as they fade on their own; posed from
+//! where it stands, one after another every `GAP`, or thinner ones over ashes for as long as they smoke
+//! (`effects::ASHES`), each with its own material as they fade on their own; posed from
 //! simulation time since the effect started.
 
-use crate::effects::{DAMAGE, Puff};
+use crate::effects::{ASHES, DAMAGE, Puff, Puffs};
 use crate::grounded::Grounded;
-use crate::sim_time::{SimNow, seed};
+use crate::sim_time::{SimNow, TICK_SECS, seed};
 use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParamItem;
@@ -25,6 +26,28 @@ pub const COLOUR: Color = Color::srgba(0.22, 0.2, 0.19, 0.75);
 /// Seconds into its own puff of puff `k`, `secs` after the smoke started.
 pub fn puff_secs(secs: f32, k: usize) -> f32 {
     secs - k as f32 * GAP
+}
+
+/// Over ashes: paler, to be seen against the charred ground [ours].
+const ASHES_COLOUR: Color = Color::srgba(0.5, 0.48, 0.46, 0.65);
+
+/// The puffs of a smoke of this `kind`, their colour and the height they come out at; None for any other effect.
+fn puffs_of(kind: &EffectKind) -> Option<(Puffs, Color, f32)> {
+    match kind {
+        EffectKind::Smoke => Some((DAMAGE, COLOUR, ORIGIN)),
+        EffectKind::AshSmoke => Some((ASHES, ASHES_COLOUR, 0.0)),
+        _ => None,
+    }
+}
+
+/// Whether puff `k` over ashes is out, `secs` into a smoke of `total`: the first ones come one after another, and
+/// none starts that would not be gone by the end.
+fn smouldering(k: usize, secs: f32, total: f32) -> bool {
+    let Some(age) = ASHES.age(k, secs) else {
+        return false;
+    };
+    let born = secs - age * ASHES.life;
+    born >= 0.0 && born + ASHES.life <= total
 }
 
 #[derive(Resource)]
@@ -48,7 +71,7 @@ impl WorldView for SmokeView {
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
         map.effects
             .entries()
-            .filter(|(_, e)| e.kind == EffectKind::Smoke)
+            .filter(|(_, e)| puffs_of(&e.kind).is_some())
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
@@ -60,6 +83,7 @@ impl WorldView for SmokeView {
         view: &mut EntityCommands,
         (_, ball, mats, _): &mut SystemParamItem<Self::Params>,
     ) -> Option<Self> {
+        let (pattern, colour, height) = puffs_of(&e.kind)?;
         let cell = WORLD_UNITS_PER_CELL as f32;
         let turn = Quat::from_rotation_y(seed(id.raw()) * std::f32::consts::TAU);
         view.insert((
@@ -72,15 +96,15 @@ impl WorldView for SmokeView {
         ));
         let mut puffs = Vec::new();
         view.with_children(|v| {
-            for k in 0..DAMAGE.count {
+            for k in 0..pattern.count {
                 let material = mats.add(StandardMaterial {
-                    base_color: COLOUR,
+                    base_color: colour,
                     alpha_mode: AlphaMode::Blend,
                     unlit: true,
                     ..default()
                 });
                 let puff = (
-                    Puff::new(DAMAGE, k, Vec3::Y * ORIGIN),
+                    Puff::new(pattern, k, Vec3::Y * height),
                     Mesh3d(ball.0.clone()),
                     MeshMaterial3d(material),
                     NotShadowCaster,
@@ -103,9 +127,13 @@ impl WorldView for SmokeView {
     ) {
         let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
         let secs = now.secs_since(start);
+        let total = (e.left.done() + e.left.left()).get() as f32 * TICK_SECS;
         for (k, &p) in self.puffs.iter().enumerate() {
             if let Ok(mut puff) = puffs.get_mut(p) {
-                (puff.secs, puff.on) = (puff_secs(secs, k), true);
+                (puff.secs, puff.on) = match e.kind {
+                    EffectKind::AshSmoke => (secs, smouldering(k, secs, total)),
+                    _ => (puff_secs(secs, k), true),
+                };
             }
         }
     }
@@ -142,5 +170,20 @@ mod tests {
         assert!(DAMAGE.pose(1, puff_secs(GAP + 0.05, 1)).is_some());
         let end = DAMAGE_TICKS.get() as f32 * crate::sim_time::TICK_SECS;
         assert!((0..DAMAGE.count).all(|k| DAMAGE.pose(k, puff_secs(end, k)).is_none()));
+    }
+
+    #[test]
+    fn ashes_smoke_from_nothing_to_nothing() {
+        let total = 60.0;
+        let out = |secs: f32| {
+            (0..ASHES.count)
+                .filter(|&k| smouldering(k, secs, total))
+                .count()
+        };
+        assert!(out(0.01) <= 1, "one after another");
+        assert_eq!(out(ASHES.life + 0.1), ASHES.count);
+        assert_eq!(out(total / 2.0), ASHES.count);
+        assert!(out(total - 0.5) < ASHES.count, "thinning out");
+        assert_eq!(out(total + 0.1), 0);
     }
 }

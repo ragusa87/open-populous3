@@ -214,6 +214,7 @@ fn draw(
             | EffectKind::WhirlwindDust(_)
             | EffectKind::Lava(_)
             | EffectKind::Smoke
+            | EffectKind::AshSmoke
             | EffectKind::GroundFire
             | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion

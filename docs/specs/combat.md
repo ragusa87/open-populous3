@@ -249,7 +249,8 @@ one removed any other way (a plan cancelled) leaves none.
   Volcano's flowing lava, its whole footprint in one shot once fading ends; Earthquake's static fissure, all its
   cells at once (they share one blend clock) once they drop below `GONE_BLEND`.
 - The pointer resting on ashes shows a tooltip saying that nothing can be built there yet (`HoverTarget::Ashes`).
-- Not yet: the long damage smoke at the ashes; the whirlwind's destruction.
+- They smoke while dark (`smoke::ashes`, `EffectKind::AshSmoke`): 6000 turns and up to 255 more, over where the building
+  stood; thin grey puffs [ours] (`effects::ASHES`). Lava's and an earthquake's marks do not.
 
 ## Spotting
 `crate::spotting` ("Auto-attack" [exe]): people who see an enemy attack it on their own, before the attacks are

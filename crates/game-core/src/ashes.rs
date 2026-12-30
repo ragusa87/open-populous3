@@ -92,13 +92,16 @@ impl Ashes {
 }
 
 impl crate::map::GameMap {
-    /// The building `id` lost its last piece of wood: removed, its footprint left in ashes. The ground to draw again.
+    /// The building `id` lost its last piece of wood: removed, its footprint left in smoking ashes. The ground to draw again.
     pub(crate) fn burn_down(&mut self, id: crate::building::BuildingId) -> Vec<DirtyRect> {
         let Some(i) = self.building_index(id) else {
             return Vec::new();
         };
-        let cells = self.buildings[i].walled_cells(self.terrain.size() as i32);
+        let b = &self.buildings[i];
+        let cells = b.walled_cells(self.terrain.size() as i32);
+        let smoke = crate::smoke::ashes(b.owner, b.centre(), &mut self.rng);
         self.remove_building(i);
+        self.add_effect(smoke);
         self.ashes.add(cells)
     }
 }
@@ -135,6 +138,27 @@ mod tests {
         }
         assert_eq!(steps, 18);
         assert!(ashes.patches.is_empty());
+    }
+
+    #[test]
+    fn ashes_smoke_while_they_are_dark() {
+        use crate::building::{Building, BuildingKind};
+        let mut map = crate::map::GameMap::sandbox_units();
+        let at = 70 * 512;
+        let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, at, at, 0);
+        let hut = map.add_building(hut);
+        let centre = map.building(hut).unwrap().centre();
+        map.burn_down(hut);
+        let smoke = |map: &crate::map::GameMap| {
+            let kind = crate::effect::EffectKind::AshSmoke;
+            let mut smokes = map.effects.iter().filter(|(_, e)| e.kind == kind);
+            smokes
+                .next()
+                .map(|(_, e)| ((e.x, e.z), e.left.left().get()))
+        };
+        let (stands, left) = smoke(&map).expect("smoking");
+        assert_eq!(stands, centre);
+        assert!((ASHES_FULL_TICKS..ASHES_FULL_TICKS + 256).contains(&left));
     }
 
     #[test]

@@ -33,6 +33,8 @@ pub enum EffectKind {
     Erode(crate::erode::Erode),
     /// Only seen (`smoke`).
     Smoke,
+    /// Only seen (`smoke::ashes`): a destroyed building's ashes smoking.
+    AshSmoke,
     /// Only seen (`ground_fire`).
     GroundFire,
     /// Only seen (`fire::building_fire`): one of a burning building's fires, its flame `size` (32 a spell fire's).
@@ -260,6 +262,7 @@ impl Effect {
                 Vec::new()
             }
             EffectKind::Smoke
+            | EffectKind::AshSmoke
             | EffectKind::GroundFire
             | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion
@@ -290,6 +293,7 @@ impl Effect {
             | EffectKind::PanickingBlast(_)
             | EffectKind::Lightning(_)
             | EffectKind::Smoke
+            | EffectKind::AshSmoke
             | EffectKind::GroundFire
             | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion

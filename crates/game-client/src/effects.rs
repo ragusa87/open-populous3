@@ -114,6 +114,22 @@ pub const DAMAGE: Puffs = Puffs {
     angle: (0.0, 2.4),
 };
 
+/// The smoke over a destroyed building's ashes (`smoke::SmokeView`), for minutes: thin grey puffs, one after another,
+/// climbing slowly and fading [ours].
+pub const ASHES: Puffs = Puffs {
+    count: 9,
+    life: 4.2,
+    emit: Emit::Loop,
+    spread: (0.1, 0.45),
+    spread_curve: Curve::Linear,
+    rise: (0.05, 1.9),
+    size: (0.16, 0.6),
+    opacity: (0.65, 0.0),
+    curve: Curve::Linear,
+    shrink: 0.0,
+    angle: (0.0, 2.4),
+};
+
 /// One puff of smoke out of a roaring angel's mouth (`angel_of_death::breathe`), left where it came out: rising a
 /// little, growing and fading.
 pub const ROAR: Puffs = Puffs {
