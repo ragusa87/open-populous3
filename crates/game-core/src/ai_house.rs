@@ -43,15 +43,16 @@ pub fn pick_hut(huts: &[HutRoom]) -> Option<BuildingId> {
 }
 
 impl GameMap {
-    /// The tribe's finished huts with room, as seen from `cell`, a walk away from it [ours: the original's check, if any,
+    /// The tribe's finished huts with room, as seen from `at`, a walk away from it [ours: the original's check, if any,
     /// is not traced].
-    fn huts_with_room(&self, owner: TribeId, cell: (i32, i32)) -> Vec<HutRoom> {
+    fn huts_with_room(&self, owner: TribeId, at: (u16, u16)) -> Vec<HutRoom> {
+        let cell = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
         let size = self.terrain.size() as i32;
         let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
         self.buildings
             .iter()
             .filter(|b| b.owner == owner && b.stage() == Stage::Built)
-            .filter(|b| matches!(b.kind, BuildingKind::Hut { .. }) && self.walk_leads_in(cell, b))
+            .filter(|b| matches!(b.kind, BuildingKind::Hut { .. }) && self.walk_leads_in(at, b))
             .filter_map(|b| {
                 let BuildingKind::Hut { size: s } = b.kind else {
                     return None;
@@ -72,11 +73,14 @@ impl GameMap {
             .collect()
     }
 
-    /// Whether a walk leads from `cell` to the door of `b`.
-    pub(crate) fn walk_leads_in(&self, cell: (i32, i32), b: &crate::building::Building) -> bool {
-        let (x, z) = b.door();
-        let door = (crate::unit::cell_of(x), crate::unit::cell_of(z));
-        cell == door || self.walk_leads(cell, door)
+    /// Whether a walk leads from `from` to the very door of `b`.
+    pub(crate) fn walk_leads_in(&self, from: (u16, u16), b: &crate::building::Building) -> bool {
+        self.regions.points_joined(&self.ground(), from, b.door())
+    }
+
+    /// Where `u` sets off from: its place, or the door of the building it is in.
+    pub(crate) fn sets_off_from(u: &Unit) -> (u16, u16) {
+        u.inside.map_or((u.x, u.z), |i| i.door)
     }
 
     /// Task 3's person: the first homeless one at rest with a hut to walk to (not the shaman, a ghost, someone at work or aboard, or a standing guard); with
@@ -94,7 +98,7 @@ impl GameMap {
                     && u.work.is_none()
                     && u.post().is_none()
                     && u.is_free()
-                    && !self.huts_with_room(owner, u.cell()).is_empty()
+                    && !self.huts_with_room(owner, (u.x, u.z)).is_empty()
             })
             .or_else(|| {
                 self.units.iter().find(|u| {
@@ -125,16 +129,8 @@ impl GameMap {
         let Some(u) = self.unit(id) else {
             return false;
         };
-        let (cell, current) = (
-            u.inside.map_or(u.cell(), |i| {
-                (
-                    crate::unit::cell_of(i.door.0),
-                    crate::unit::cell_of(i.door.1),
-                )
-            }),
-            u.inside.map(|i| i.building),
-        );
-        let Some(hut) = pick_hut(&self.huts_with_room(owner, cell)) else {
+        let (from, current) = (Self::sets_off_from(u), u.inside.map(|i| i.building));
+        let Some(hut) = pick_hut(&self.huts_with_room(owner, from)) else {
             return false;
         };
         if current == Some(hut) {

@@ -659,6 +659,17 @@ impl SharedRegions {
         self.ask(ground, |r| r.reach(from, to))
     }
 
+    /// Whether a walker gets from point `from` to the very half cell of point `to` over `ground`.
+    pub(crate) fn points_joined(
+        &self,
+        ground: &impl Ground,
+        from: (u16, u16),
+        to: (u16, u16),
+    ) -> bool {
+        let half = |p: (u16, u16)| ((p.0 >> 8) as i32, (p.1 >> 8) as i32);
+        half(from) == half(to) || self.halves_joined(ground, half(from), half(to))
+    }
+
     /// Whether a walker gets from one half cell to another over `ground`, stepping off one too steep to stand on first.
     fn halves_joined(&self, ground: &impl Ground, from: (i32, i32), to: (i32, i32)) -> bool {
         self.ask(ground, |r| {

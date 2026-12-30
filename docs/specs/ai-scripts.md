@@ -881,7 +881,11 @@ confirmed as task 24").
   (`ai_site.rs`): the site is the first cell on a fixed square spiral out from the home point (its rotation random
   only with `INT_ATTR_RANDOM_BUILD_SIDE`) on the allowed side where the plan fits and a route leads from home, up to
   2000 cells (3500 for a boat hut, trying the four facings), 40 cells (10) and 5 route tests a call [ours: a boat
-  hut's 100-water-cell launch test is left to `placement::can_plan`].
+  hut's 100-water-cell launch test is left to `placement::can_plan`; a way must lead to the plan's very door too, not
+  only its middle, or a door on a cliff's edge keeps its builders stranded].
+- Whoever cannot walk to the task is passed over [ours: whether the original checks is not traced]: builders and
+  those sent into a hut or tower need a way to its door, an attack's recruits (on foot or by vehicle) one to the home
+  point (`walk_leads_in`, `ai_attack_recruits`).
 - `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
   variable written, a `var_field`, as `$v` says, not a plain field).
@@ -1589,7 +1593,9 @@ end
     `mana` is read and dropped: the book's cost and charges already gate casting.
   - Counter-attack (`STATE_DEFEND`/`STATE_DEFEND_BASE`, `ai_defend_base`/`tend_ai_defense`): on the same rhythm, one
     idle fighter from anywhere in the tribe goes for the nearest intruder within the base watch: whoever is out
-    already first, else someone at home in a hut, who comes out for it (tower garrisons and trainees stay) - distinct
+    already first, else someone at home in a hut, who comes out for it (tower garrisons and trainees stay).
+    An intruder none of them can get at is left for the next nearest [ours]: no walk leads there, or it is in a
+    vehicle and none of them throws (they stood stranded on the shore under every passing balloon) - distinct
     from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
   - Garrisons (`ai_garrison.rs`), vehicle building and attacks by vehicle (`ai_vehicles.rs`) are guesses (the
     `POPULATE_DRUM_TOWER` and `BUILD_VEHICLE` rows, `ATTACK`'s `attack_type`, `VEHICLE_PATROL`). Not modelled: the

@@ -146,6 +146,7 @@ impl GameMap {
                 false,
             )
             .is_none()
+                || !self.ai_door_in_reach(owner, kind, at, facing * 2, home)
             {
                 continue;
             }
@@ -157,6 +158,24 @@ impl GameMap {
         self.ai[i].site_search =
             (found.is_none() && index < budget).then_some(SiteSearch { index, ..search });
         found.and_then(|id| self.building_index(id))
+    }
+
+    /// Whether a walk leads from `from` to the door a plan there would have [ours: the original only tries the way to
+    /// the site's middle, and a door on a cliff's edge kept its builders stranded].
+    fn ai_door_in_reach(
+        &self,
+        owner: TribeId,
+        kind: BuildingKind,
+        at: (u16, u16),
+        facing: u8,
+        from: (u16, u16),
+    ) -> bool {
+        let terrain = &self.terrain;
+        let mut b = crate::building::Building::placed(kind, owner, at.0, at.1, facing, terrain);
+        if let Some(shapes) = &self.shapes {
+            b.entry = shapes.entry_of(&b);
+        }
+        self.walk_leads_in(from, &b)
     }
 }
 
@@ -198,5 +217,32 @@ mod tests {
         assert!(direction_allows(4, (-2, 9)) && !direction_allows(4, (1, 0)));
         assert!(direction_allows(5, (1, 2)) && !direction_allows(5, (2, 1)));
         assert!(!direction_allows(9, (0, 0)), "other values: nowhere");
+    }
+
+    #[test]
+    fn a_site_whose_door_is_out_of_reach_is_passed_over() {
+        let mut terrain = crate::terrain::Heightmap::new(64);
+        for z in 0..64 {
+            for x in 0..64 {
+                // Flat land north of a cliff across the map, low land south of it.
+                terrain.set(x, z, if z < 30 { 500 } else { 60 });
+            }
+        }
+        let map = GameMap::bare("t", terrain, Vec::new());
+        let hut = BuildingKind::Hut { size: 1 };
+        let reach = |z: u16, facing| {
+            map.ai_door_in_reach(
+                TribeId::Red,
+                hut,
+                (30 * 512, z * 512),
+                facing,
+                (30 * 512, 10 * 512),
+            )
+        };
+        for facing in [0, 2, 4, 6] {
+            assert!(reach(20, facing), "on the flat");
+        }
+        let doors = [0, 2, 4, 6].map(|facing| reach(28, facing));
+        assert!(doors.contains(&true) && doors.contains(&false), "{doors:?}");
     }
 }

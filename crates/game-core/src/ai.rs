@@ -1298,11 +1298,19 @@ impl GameMap {
 
     /// The enemy nearest the middle of `owner`'s base watch and within it, if its defence is on.
     pub(crate) fn ai_intruder(&self, owner: TribeId) -> Option<UnitId> {
+        self.ai_intruders(owner).first().copied()
+    }
+
+    /// The enemies within `owner`'s base watch, the nearest to its middle first, if its defence is on.
+    fn ai_intruders(&self, owner: TribeId) -> Vec<UnitId> {
         if !self.ai_state(owner, state::DEFEND) && !self.ai_state(owner, state::DEFEND_BASE) {
-            return None;
+            return Vec::new();
         }
-        let (base, _) = self.ai_base_watch(owner)?;
-        self.units
+        let Some((base, _)) = self.ai_base_watch(owner) else {
+            return Vec::new();
+        };
+        let mut intruders: Vec<&crate::unit::Unit> = self
+            .units
             .iter()
             .filter(|u| {
                 u.is_alive()
@@ -1310,15 +1318,33 @@ impl GameMap {
                     && !u.fools(owner)
                     && self.in_base_watch(owner, (u.x, u.z))
             })
-            .min_by_key(|u| torus_dist2(base, (u.x, u.z)))
-            .map(|u| u.id)
+            .collect();
+        intruders.sort_by_key(|u| torus_dist2(base, (u.x, u.z)));
+        intruders.into_iter().map(|u| u.id).collect()
+    }
+
+    /// Whether `u` can get at `intruder`: a walk leads there (to the door of the building it is in), and only who
+    /// throws goes for someone in a vehicle [ours: whoever else is sent stands stranded under a passing balloon].
+    fn ai_can_go_at(&self, u: &crate::unit::Unit, intruder: &crate::unit::Unit) -> bool {
+        let cell = |p: (u16, u16)| (crate::unit::cell_of(p.0), crate::unit::cell_of(p.1));
+        if intruder.aboard.is_some() && !u.kind.stats().throws {
+            return false;
+        }
+        let from = u.inside.map_or(u.cell(), |i| cell(i.door));
+        let to = self
+            .walls
+            .at(intruder.cell())
+            .and_then(|b| self.building(b))
+            .map_or(intruder.cell(), |b| cell(b.door()));
+        from == to || self.walk_leads(from, to)
     }
 
     fn ai_defend_base(&mut self, owner: TribeId) -> bool {
-        let Some(intruder) = self.ai_intruder(owner) else {
+        let intruders = self.ai_intruders(owner);
+        let Some(&nearest) = intruders.first() else {
             return false;
         };
-        self.ai_blast_intruder(owner, intruder);
+        self.ai_blast_intruder(owner, nearest);
         let ready = |u: &&crate::unit::Unit| {
             u.owner == owner
                 && u.is_alive()
@@ -1329,11 +1355,16 @@ impl GameMap {
                 && u.queued_patrol().is_empty()
         };
         // Whoever is out already, else someone at home in a hut; a garrison and those in training stay.
-        let out = |u: &&crate::unit::Unit| ready(u) && u.in_the_open();
-        let Some(defender) = (self.units.iter().find(out))
-            .or_else(|| self.units.iter().find(|u| ready(u) && self.housed(u)))
-            .map(|u| u.id)
-        else {
+        let (out, housed): (Vec<_>, Vec<_>) = (self.units.iter())
+            .filter(|u| ready(u) && (u.in_the_open() || self.housed(u)))
+            .partition(|u| u.in_the_open());
+        let sent = intruders.iter().find_map(|&t| {
+            let intruder = self.unit(t)?;
+            (out.iter().chain(&housed))
+                .find(|u| self.ai_can_go_at(u, intruder))
+                .map(|u| (u.id, t))
+        });
+        let Some((defender, intruder)) = sent else {
             return false;
         };
         self.ai_bring_out(defender);
@@ -1433,6 +1464,7 @@ impl GameMap {
                 && u.kind == UnitKind::Brave
                 && u.aboard.is_none()
                 && u.work != Some(id)
+                && self.walk_leads_in(Self::sets_off_from(u), &self.buildings[site])
                 && u.queued_patrol().is_empty()
                 && (u.is_free() || u.inside.is_some())
         });
@@ -1725,6 +1757,17 @@ impl GameMap {
         except: &[UnitId],
     ) -> Vec<UnitId> {
         let anchor = self.ai_home(owner).unwrap_or((0, 0));
+        let home = (
+            crate::unit::cell_of(anchor.0),
+            crate::unit::cell_of(anchor.1),
+        );
+        // Not those on another island [ours]: they would stand stranded, never at the boats or the rally point.
+        use crate::path::Ground;
+        let cut_off = |u: &crate::unit::Unit| {
+            self.ground().passable(crate::path::Mobility::Walk, home)
+                && u.cell() != home
+                && !self.walk_leads(u.cell(), home)
+        };
         self.ai_recruit(owner, anchor, count, |u| {
             u.kind != UnitKind::Shaman
                 && u.kind.stats().fights
@@ -1733,6 +1776,7 @@ impl GameMap {
                 && u.aboard.is_none()
                 && u.queued_patrol().is_empty()
                 && !except.contains(&u.id)
+                && !cut_off(u)
         })
     }
 
@@ -3022,5 +3066,52 @@ mod tests {
         assert!(map.ai_defend_base(TribeId::Blue));
         assert!(goes(&map, housed));
         assert!(map.unit(housed).unwrap().in_the_open(), "out by the door");
+    }
+
+    #[test]
+    fn a_defender_on_foot_leaves_the_nearest_intruder_in_a_balloon_for_one_it_can_get_at() {
+        let mut map = map_with_ai(TribeId::Blue);
+        for dz in -14..=14 {
+            for dx in -14..=14 {
+                map.terrain.set(32 + dx, 32 + dz, 100);
+            }
+        }
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (44, 32),
+            100,
+        ));
+        map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
+        let mut spawn = |tribe, kind, x: u16| map.spawn(tribe, kind, (x * 512, 34 * 512)).id;
+        let warrior = spawn(TribeId::Blue, UnitKind::Warrior, 30);
+        let flying = spawn(TribeId::Red, UnitKind::Warrior, 33);
+        let walking = spawn(TribeId::Red, UnitKind::Warrior, 37);
+        map.unit_mut(flying).unwrap().aboard = Some(crate::vehicle::VehicleId::from_raw(9999));
+        assert_eq!(map.ai_intruder(TribeId::Blue), Some(flying));
+        assert!(map.ai_defend_base(TribeId::Blue));
+        let after = |map: &GameMap, u, t| map.unit(u).unwrap().attacks(Target::Unit(t));
+        assert!(after(&map, warrior, walking));
+        let thrower = map
+            .spawn(TribeId::Blue, UnitKind::Firewarrior, (30 * 512, 30 * 512))
+            .id;
+        assert!(map.ai_defend_base(TribeId::Blue));
+        assert!(after(&map, thrower, flying));
+    }
+
+    #[test]
+    fn fighters_on_another_island_are_not_recruited_for_an_attack() {
+        let mut map = map_with_ai(TribeId::Blue);
+        for z in 22..42 {
+            for x in 4..14 {
+                map.terrain.set(x, z, 100);
+            }
+        }
+        let mut warrior = |x: u16| {
+            map.spawn(TribeId::Blue, UnitKind::Warrior, (x * 512, 34 * 512))
+                .id
+        };
+        let (_away, home) = (warrior(9), warrior(30));
+        map.ai_note_site(TribeId::Blue, (34 * 512, 32 * 512));
+        assert_eq!(map.ai_attack_recruits(TribeId::Blue, 5, &[]), vec![home]);
     }
 }
