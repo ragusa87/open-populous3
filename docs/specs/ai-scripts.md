@@ -884,7 +884,8 @@ confirmed as task 24").
   hut's 100-water-cell launch test is left to `placement::can_plan`; a way must lead to the plan's very door too, not
   only its middle, or a door on a cliff's edge keeps its builders stranded].
 - Whoever cannot walk to the task is passed over [ours: whether the original checks is not traced]: builders and
-  those sent into a hut or tower need a way to its door, an attack's recruits (on foot or by vehicle) one to the home
+  those sent into a hut or tower need a way to its door, preachers and spare defenders one to the point drawn for
+  them (which must have one from home), an attack's recruits (on foot or by vehicle) one to the home
   point (`walk_leads_in`, `ai_attack_recruits`).
 - `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the

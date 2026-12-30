@@ -1660,7 +1660,11 @@ impl GameMap {
                     (centre.1 + z).rem_euclid(size),
                 )
             })
-            .find(|&c| self.rally_ground(c) && self.in_settlement(owner, c))
+            .find(|&c| {
+                self.rally_ground(c)
+                    && self.in_settlement(owner, c)
+                    && self.walk_leads_to(home, crate::slots::cell_centre(c))
+            })
         else {
             return false;
         };
@@ -1670,7 +1674,11 @@ impl GameMap {
             training: true,
         };
         let Some(defender) = self.ai_pick_one(at, skip, |u| {
-            fighter(u) && u.aboard.is_none() && u.queued_patrol().is_empty() && u.work.is_none()
+            fighter(u)
+                && u.aboard.is_none()
+                && u.queued_patrol().is_empty()
+                && u.work.is_none()
+                && self.walk_leads_to(Self::sets_off_from(u), at)
         }) else {
             return false;
         };

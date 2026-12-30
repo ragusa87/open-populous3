@@ -198,8 +198,10 @@ impl GameMap {
             let dx = (self.rng.next_u32() % span) as i32 - radius;
             let dz = (self.rng.next_u32() % span) as i32 - radius;
             let cell = ((hx + dx).rem_euclid(size), (hz + dz).rem_euclid(size));
-            if self.rally_ground(cell) {
-                point = Some(centre_of(cell, size));
+            let at = centre_of(cell, size);
+            // A way must lead there [ours, as for whoever is sent]: not across the sea or up a cliff.
+            if self.rally_ground(cell) && self.walk_leads_to(home, at) {
+                point = Some(at);
                 break;
             }
         }
@@ -228,7 +230,9 @@ impl GameMap {
     /// `at`. Whether one went.
     fn send_preacher(&mut self, owner: TribeId, at: (u16, u16)) -> bool {
         let Some(unit) = self.ai_pick_one(at, crate::ai_pick::Skip::default(), |u| {
-            u.owner == owner && self.preacher_for_task(u)
+            u.owner == owner
+                && self.preacher_for_task(u)
+                && self.walk_leads_to(Self::sets_off_from(u), at)
         }) else {
             return false;
         };
@@ -730,6 +734,28 @@ mod tests {
         assert_eq!(map.wild_block(home, 0), None, "nothing within 0");
         assert_eq!(map.wild_block(home, 14), Some((18 * 512, 18 * 512)));
         assert_eq!(map.wild_block(home, 48), Some((35 * 512, 21 * 512)));
+    }
+
+    #[test]
+    fn a_preacher_is_only_sent_where_a_walk_leads() {
+        let mut map = red_land();
+        for z in 0..64 {
+            for x in 30..34 {
+                map.terrain.set(x, z, 0);
+            }
+            for x in 60..64 {
+                map.terrain.set(x, z, 0);
+            }
+        }
+        let p = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (20 * 512, 22 * 512))
+            .id;
+        let i = map.ai_index(TribeId::Red).unwrap();
+        map.ai[i].set_state(crate::ai::state::PREACH, true);
+        map.ai_preach_at(TribeId::Red, (45 * 512 + 256, 22 * 512 + 256));
+        assert!(!moving(&map, p), "across the sea");
+        map.ai_preach_at(TribeId::Red, (12 * 512 + 256, 22 * 512 + 256));
+        assert!(moving(&map, p));
     }
 
     #[test]

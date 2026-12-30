@@ -75,7 +75,12 @@ impl GameMap {
 
     /// Whether a walk leads from `from` to the very door of `b`.
     pub(crate) fn walk_leads_in(&self, from: (u16, u16), b: &crate::building::Building) -> bool {
-        self.regions.points_joined(&self.ground(), from, b.door())
+        self.walk_leads_to(from, b.door())
+    }
+
+    /// Whether a walk leads from `from` to the very point `to`.
+    pub(crate) fn walk_leads_to(&self, from: (u16, u16), to: (u16, u16)) -> bool {
+        self.regions.points_joined(&self.ground(), from, to)
     }
 
     /// Where `u` sets off from: its place, or the door of the building it is in.
