@@ -264,7 +264,8 @@ impl Coordinator for Challenge {
 
 impl GameMap {
     /// Attackers within reach of a free target challenge it (`Challenge`); the charge's speed is drawn here. A
-    /// target already in a fight is left alone for now, a shaman in her cast jump until it ends - a listener
+    /// target already in a fight is left alone for now, a shaman in her cast jump until it ends, someone drowning for
+    /// good (each challenge from the shore would start its drowning again, and it would never drown) - a listener
     /// (sermon.rs: locked but linked to no coordinator) is free, so attacking one still takes it out of its sermon.
     pub(crate) fn start_challenges(&mut self) {
         for i in 0..self.units.len() {
@@ -287,7 +288,7 @@ impl GameMap {
             if !free
                 || t.thrown()
                 || !crate::attack::may_attack(a, t)
-                || matches!(t.action, Action::Casting { .. })
+                || matches!(t.action, Action::Casting { .. } | Action::Drowning { .. })
                 || !t.in_the_open()
                 || !in_reach((a.x, a.z), (t.x, t.z))
             {
@@ -560,6 +561,33 @@ mod tests {
             (map.units, map.coordinators, map.rng)
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn someone_drowning_is_left_to_drown_by_those_on_the_shore() {
+        let (mut map, a, t) = pair(0);
+        let (x, z) = map.unit(t).unwrap().cell();
+        // A pond of one cell under the target, by its west edge; the attacker held on the shore just beside.
+        let edge = ((x * 512) as u16, (z * 512 + 256) as u16);
+        for dz in -1..=2 {
+            for dx in -1..=2 {
+                map.terrain.set(x + dx, z + dz, 0);
+            }
+        }
+        map.units.retain(|u| u.id == a || u.id == t);
+        let u = map.unit_mut(t).unwrap();
+        (u.x, u.z) = (edge.0 + 20, edge.1);
+        for _ in 0..40 {
+            if let Some(u) = map.unit_mut(a) {
+                (u.x, u.z) = (edge.0 - 100, edge.1);
+            }
+            map.tick();
+            assert!(
+                map.unit(t).is_none_or(|u| u.action.link().is_none()),
+                "nobody fights it"
+            );
+        }
+        assert!(map.unit(t).is_none_or(|u| !u.is_alive()), "drowned");
     }
 
     /// 1 chance in `TAUNT_CHANCE`: exactly one of every `TAUNT_CHANCE` consecutive draws taunts

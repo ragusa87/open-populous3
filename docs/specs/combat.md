@@ -72,7 +72,8 @@ rev/README.md (sections named below); the names here are ours. Tags: **[exe]** t
 A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one target, before a melee
 ("Pre-fight" [exe, measured]):
 - Started in `detect_coordinators` (`GameMap::start_challenges`): an attacker within `FIGHT_REACH` (224) of a
-  target that is in no coordinator, outside and on the ground. Both join it (`Unit::join`): the attacker
+  target that is in no coordinator, outside and on the ground, not drowning (left to it [ours]: each challenge from the
+  shore started its drowning again, so it never drowned). Both join it (`Unit::join`): the attacker
   `Role::Charging` at its walking speed + a draw below a quarter of it, the target `Role::Waiting`. A target already
   in a melee is left alone for now (joining it comes with it). A third attacker within reach of a target already in a
   challenge stands beside the duel (`GameMap::waits_beside_duel`, `tend_attacks` holds it) and joins once the pair's
