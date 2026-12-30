@@ -676,8 +676,8 @@ Other ON/OFF switches:
   sent again if her walk stops short while the spell is still charged (not while she is in a fight: she fights it
   out first [ours]), the errand given up once it is not, or
   with her death; once the cast is counted (`GET_SPELLS_CAST`'s count) and her cast is over she walks to the
-  home point (`ai_home`, "SET_BASE_MARKER" below). While it is under way her `SET_SPELL_ENTRY` casts wait [ours]. Not modelled: the short waits, her
-  person state 14 and the camera notice at the marker before she sets off.
+  home point (`ai_home`, "SET_BASE_MARKER" below). While it is under way her `SET_SPELL_ENTRY` casts wait [ours]. Out of range she first waits 8 turns (3 then 5 in the original). Not modelled: the camera notice at
+  the marker, and that the original walks her onto the marker's cell itself, where ours stops once in range.
 - `SET_SPELL_ENTRY entry spell mana frequency min_people base`: slot `entry` (from 0) of the shaman's
   automatic spells.
   - `mana` is normally `INT_M_SPELL_x_COST`.
@@ -887,7 +887,7 @@ confirmed as task 24").
   those sent into a hut or tower need a way to its door, preachers and spare defenders one to the point drawn for
   them (which must have one from home), an attack's recruits (on foot or by vehicle) one to the home
   point or, on foot, to the target (`walk_leads_in`, `ai_attack_recruits`).
-- `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
+- `IS_BUILDING_NEAR model x z team radius $v` (**implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
   variable written, a `var_field`, as `$v` says, not a plain field).
 - `PARTIAL_BUILDING_COUNT`: the next `INT_x_BUILDING_*` count read (those only) includes unfinished and damaged
@@ -1128,7 +1128,12 @@ over `GameMap::active_flyby`.
 Other internal variables worth noting:
 - `INT_RANDOM_100` is a random 0..99. Here it must come from `map::Lcg`; Reincarnated separates a synced
   `G_RANDOM` from a local `L_RANDOM` [lua].
-- `INT_CP_FREE_ENTRIES` is unknown (`FREE_ENTRIES(pn)` in Lua).
+- `INT_CP_FREE_ENTRIES` (`FREE_ENTRIES(pn)` in Lua): the computer player's free task slots, out of 10 [guess, from the
+  name]. Ours has no slots: its raids, gatherings, prayers, vehicle patrols and the shaman's errands count as one each
+  (`GameMap::ai_free_entries`).
+- **Implemented** (`ai_script.rs` `stock`): `INT_MY_MANA` and `INT_<colour>_MANA` (`GameMap::mana_held`),
+  `INT_M_SPELL_<x>_COST` (the tribe's own spell book; 0 for burn), `INT_<c>_VEHICLE_BOAT`/`_AIRSHIP` (vehicles owned),
+  `INT_WILD_PEOPLE`. Not `INT_CAMERA_*` (no shipped level reads them).
 - `INT_NUM_SHAMEN_DEFENDERS` counts the shaman's guards. `INT_CAMERA_*` is the human's camera.
 - Name pairs between the scripts and the engine [lua]:
   - `SMALL_HUT` is `TEPEE`.
@@ -1552,10 +1557,10 @@ end
     (cpscr057) uses is in.
   - `int_var` backs `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE`, the per-colour headcounts (`ScriptEnv::color_headcount`),
     the `INT_*_KILLED_BY_*` family (`GameMap::kills[killer][victim]`), the `INT_<c>_BUILDING_*`/`INT_<c>_PERSON_*`
-    counts and every `INT_ATTR_*` (round-tripped through `NativeAi`). Any other internal variable reads back as its
+    counts, the mana, costs and vehicle counts (`stock`) and every `INT_ATTR_*` (round-tripped through `NativeAi`). Any other internal variable reads back as its
     own numeric token id, not 0: a safe default for the many identifier-like ones (`INT_WARRIOR`,
     `INT_NO_SPECIFIC_BUILDING`...), which is how `do_call` recovers which model or kind a resolved `Field::Const`
-    named. The rest of the `headcount`/`housing` set is not backed yet.
+    named.
   - `Interpreter::resolve_call` resolves every `Field` of a `DO` call (one nested in a `Team`/`TeamWild` argument
     included) to a plain `Field::Const` before `do_call` sees it, since an `Env` does not own the interpreter's user
     variables. A query's `var_field` output goes back the same way: `Env::do_call` returns `Option<i32>`, and

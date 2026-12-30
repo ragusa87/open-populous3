@@ -17,12 +17,11 @@ live: when red trains, and what the bridge really triggers".
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
-- [ ] `SPELL_ATTACK` leftovers (ai-scripts.md "SPELL_ATTACK", rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): the
-  short waits (3, then 5) and person state 14 before she sets off, the camera/selection notice at the marker.
 - [ ] Human check of level 10 with an install (`SPELL_ATTACK`): the computer erodes the player's start island with
   a chain of Erosions over the first minutes.
-- [ ] Queries still answering nothing: the remaining human-watching queries; the rest of `headcount`/`housing` as
-  internal variables.
+- [ ] [spec] Script commands the shipped levels use whose effect nobody knows (once or twice each):
+  `FIX_WILD_IN_AREA`, `MARVELLOUS_HOUSE_DEATH`, `GET_NUM_PEOPLE_BEING_PREACHED` (the team's listeners, or its preachers'?);
+  and what `INT_CP_FREE_ENTRIES` counts (26 reads; ours: free task slots, a guess).
 - [ ] Camera commands left (unused by the shipped levels): `TRACK_TO_MARKER`, `TRACK_SHAMAN_TO_ANGLE`, `CAMERA_ROTATION`/
   `STOP_CAMERA_ROTATION`.
 - [ ] Message commands left (unused by the shipped levels): `SET_MSG_DELETE_ON_RMB_ZOOM`,
@@ -41,7 +40,5 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   table, not extrapolation; manual zoom keys ease to slots 0-3 including Q, so they change the field of view too.
 
 ## `constant.dat`
-- [ ] The rest of `constant.dat` through `Constants`, one group at a time like `SpellStats` (constants.md "Use here"):
-  `WOOD_<P>` (the wood carried), key names in constants.md "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").

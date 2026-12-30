@@ -40,7 +40,7 @@ use crate::time::Tick;
 use crate::tribes::TribeId;
 use crate::unit::UnitKind;
 use pop3_ai_script::ast::{self, Call, Script};
-use pop3_ai_script::field::InternalVar;
+use pop3_ai_script::field::{Field, InternalVar};
 use pop3_ai_script::interp::{Env, Interpreter, ResolvedFlyby};
 use pop3_ai_script::raw::RawScript;
 use pop3_ai_script::token::{
@@ -49,9 +49,8 @@ use pop3_ai_script::token::{
 use pop3_format::header::TRIBES;
 use std::path::Path;
 
-/// `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE`, the per-colour headcounts and the `INT_*_KILLED_BY_*` family
-/// below: the only non-attribute internal variables `ScriptEnv` backs with real state (field.rs's
-/// `INTERNAL_VAR_NAMES`).
+/// Non-attribute internal variables `ScriptEnv` backs with real state (field.rs's `INTERNAL_VAR_NAMES`); the mana, costs
+/// and other counts are in `stock`.
 const INT_GAME_TURN: InternalVar = InternalVar(0);
 const INT_MY_NUM_PEOPLE: InternalVar = InternalVar(1);
 const INT_BLUE_PEOPLE: InternalVar = InternalVar(2);
@@ -176,6 +175,50 @@ fn person_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> 
             .filter(|u| u.owner == tribe && u.kind == kind && u.is_alive() && !u.statuses.ghost)
             .count() as i32,
     )
+}
+
+/// What a tribe has to spend: `INT_WILD_PEOPLE`, `INT_<colour>_MANA`, `INT_MY_MANA` (`GameMap::mana_held`),
+/// `INT_M_SPELL_<x>_COST`, `INT_<c>_VEHICLE_*`, `INT_CP_FREE_ENTRIES` and `INT_NUM_SHAMEN_DEFENDERS`.
+fn stock(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
+    use crate::vehicle::VehicleKind;
+    let mana = |tribe| map.mana_held(tribe).0.min(i32::MAX as u32) as i32;
+    Some(match var.0 {
+        10 => map
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
+            .count() as i32,
+        11..=14 => mana(TribeId::from_u8((var.0 - 11) as u8)?),
+        1048 => mana(owner),
+        // The costs come in the order of the spells' own names, 1184 on (burn, not castable, first).
+        1049..=1065 => spell_cost(map, owner, 1184 + var.0 - 1049),
+        1242 => spell_cost(map, owner, 1243),
+        1226..=1235 => {
+            let i = var.0 - 1226;
+            let tribe = counted_tribe(i / 2, owner)?;
+            let kind = [VehicleKind::Boat, VehicleKind::Balloon][(i % 2) as usize];
+            map.vehicles
+                .iter()
+                .filter(|(_, v)| v.owner == tribe && v.kind == kind)
+                .count() as i32
+        }
+        1236 => map.ai_free_entries(owner),
+        1238 => map
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == owner && matches!(u.action, crate::unit::Action::Guarding { .. })
+            })
+            .count() as i32,
+        _ => return None,
+    })
+}
+
+/// The mana the spell script code `code` costs `owner`, 0 for one it cannot have.
+fn spell_cost(map: &GameMap, owner: TribeId, code: u16) -> i32 {
+    spell_kind_from_model(Field::Const(code as i32))
+        .and_then(|kind| map.tribe_state.get(owner.as_usize())?.spells.slot(kind))
+        .map_or(0, |s| s.stats.cost.min(i32::MAX as u32) as i32)
 }
 
 /// `COUNT_BLUE_IN_HOUSES`: the human's followers resting in a built hut (`headcount::State::Housed`, the Stats
@@ -377,6 +420,8 @@ impl Env for ScriptEnv<'_> {
         } else if let Some(n) = building_count(self.map, self.owner, var, &self.partial) {
             n
         } else if let Some(n) = person_count(self.map, self.owner, var) {
+            n
+        } else if let Some(n) = stock(self.map, self.owner, var) {
             n
         } else if var.is_attribute() {
             self.map.ai_attr(self.owner, var)
@@ -2403,6 +2448,69 @@ mod tests {
         env_map.messages = map.messages.clone();
         env_map.tend_ai_scripts();
         assert!(env_map.messages.list().is_empty());
+    }
+
+    #[test]
+    fn a_script_reads_its_mana_its_spells_costs_and_its_vehicles() {
+        use crate::vehicle::VehicleKind;
+        use pop3_ai_script::interp::Env;
+        let mut map = map_with_ai_and_script(TribeId::Red, script_of(vec![]));
+        map.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red])
+            .with_ai_scripts([0, 1, 0, 0]);
+        map.tribe_state[TribeId::Red as usize].mana.bank = Mana(123_456);
+        map.add_vehicle(crate::vehicle::Vehicle::new(
+            VehicleKind::Boat,
+            TribeId::Red,
+            (2048, 2048),
+            crate::angle::Angle::ZERO,
+        ));
+        map.add_vehicle(crate::vehicle::Vehicle::new(
+            VehicleKind::Boat,
+            TribeId::Red,
+            (4096, 2048),
+            crate::angle::Angle::ZERO,
+        ));
+        map.add_vehicle(crate::vehicle::Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Yellow,
+            (8192, 2048),
+            crate::angle::Angle::ZERO,
+        ));
+        let cost = |map: &GameMap, kind| {
+            let book = &map.tribe_state[TribeId::Red as usize].spells;
+            book.slot(kind).unwrap().stats.cost as i32
+        };
+        let (blast, volcano, shield) = (
+            cost(&map, SpellKind::Blast),
+            cost(&map, SpellKind::Volcano),
+            cost(&map, SpellKind::MagicalShield),
+        );
+        assert!(blast > 0 && volcano > blast);
+        let held = map.mana_held(TribeId::Blue).0 as i32;
+        let env = ScriptEnv {
+            map: &mut map,
+            owner: TribeId::Red,
+            partial: std::cell::Cell::new(false),
+            dirty: Vec::new(),
+            vanished: Vec::new(),
+        };
+        for (var, want) in [
+            ("INT_MY_MANA", 123_456),
+            ("INT_RED_MANA", 123_456),
+            ("INT_BLUE_MANA", held),
+            ("INT_M_SPELL_BURN_COST", 0),
+            ("INT_M_SPELL_BLAST_COST", blast),
+            ("INT_M_SPELL_VOLCANO_COST", volcano),
+            ("INT_M_SPELL_SHIELD_COST", shield),
+            ("INT_M_VEHICLE_BOAT", 2),
+            ("INT_M_VEHICLE_AIRSHIP", 0),
+            ("INT_Y_VEHICLE_AIRSHIP", 1),
+            ("INT_CP_FREE_ENTRIES", 10),
+            ("INT_NUM_SHAMEN_DEFENDERS", 0),
+        ] {
+            let index = (0..1300).map(InternalVar).find(|v| v.name() == Some(var));
+            assert_eq!(env.int_var(index.unwrap()), want, "{var}");
+        }
     }
 
     #[test]

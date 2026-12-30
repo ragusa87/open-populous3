@@ -49,6 +49,8 @@ const SHAMEN_BLAST: usize = 32;
 /// Mana the tribe keeps above a Blast's cost before its shaman blasts a firewarrior or an intruder (rev/ai.md
 /// "Shaman targeting, guards and the base marker").
 const BLAST_MANA_MARGIN: u32 = 50_000;
+/// The task slots of a computer tribe [exe] (`ai_free_entries`).
+const TASK_SLOTS: usize = 10;
 
 /// `[DONT_]TARGET_*`'s switches (`NativeAi::targets`).
 pub(crate) mod target {
@@ -241,7 +243,13 @@ struct SpellAttack {
     spell: SpellKind,
     at: (u16, u16),
     casts: u8,
+    /// Turns she still waits before setting off (`SET_OFF_WAIT`).
+    #[serde(default)]
+    wait: u8,
 }
+
+/// A shaman out of range of her `SPELL_ATTACK` marker sets off after waits of 3 then 5 turns [exe].
+const SET_OFF_WAIT: u8 = 3 + 5;
 
 /// The settlement area's radius (cells) around each of a tribe's buildings for a `SET_DEFENCE_RADIUS` value: 5, 7, 9
 /// give 4, 6, 8, anything else `SETTLEMENT_RADIUS` (rev/orders.md "What un-disguises a spy" [exe]).
@@ -929,6 +937,21 @@ impl GameMap {
         }
     }
 
+    /// `INT_CP_FREE_ENTRIES`: how many of a computer tribe's 10 task slots are free. [guess] from the name, and ours has
+    /// no slots: its raids, gatherings, prayers, vehicle patrols and the shaman's own errands count as one each.
+    pub(crate) fn ai_free_entries(&self, owner: TribeId) -> i32 {
+        let busy = self.ai_index(owner).map_or(0, |i| {
+            let ai = &self.ai[i];
+            ai.sorties.len()
+                + ai.musters.len()
+                + ai.prayers.len()
+                + ai.vehicle_patrols.len()
+                + usize::from(ai.spell_attack.is_some())
+                + usize::from(ai.wild_hunt.is_some())
+        });
+        TASK_SLOTS.saturating_sub(busy) as i32
+    }
+
     pub(crate) fn ai_set_target(&mut self, owner: TribeId, bit: u8, on: bool) {
         if let Some(i) = self.ai_index(owner) {
             if on {
@@ -1108,12 +1131,20 @@ impl GameMap {
         {
             return;
         }
+        let in_range = self
+            .shaman_of(owner)
+            .map(|s| (s.x, s.z))
+            .zip(self.cast_range(owner, spell))
+            .is_some_and(|(from, range)| crate::cast_range::within(from, at, range));
         self.ai[i].spell_attack = Some(SpellAttack {
             spell,
             at,
             casts: self.casts(owner, spell),
+            wait: if in_range { 0 } else { SET_OFF_WAIT },
         });
-        self.ai_send_spell_attack(owner, spell, at);
+        if in_range {
+            self.ai_send_spell_attack(owner, spell, at);
+        }
     }
 
     fn ai_send_spell_attack(&mut self, owner: TribeId, spell: SpellKind, at: (u16, u16)) {
@@ -1141,6 +1172,13 @@ impl GameMap {
                 self.ai[i].spell_attack = None;
                 continue;
             };
+            if e.wait > 0 {
+                self.ai[i].spell_attack = Some(SpellAttack {
+                    wait: e.wait - 1,
+                    ..e
+                });
+                continue;
+            }
             // Drawn into a fight she fights it out: ordered on each turn, she would slip out of every challenge.
             let (busy, casting) = (
                 shaman.walking_to_cast().is_some() || self.linked(shaman).is_some(),
