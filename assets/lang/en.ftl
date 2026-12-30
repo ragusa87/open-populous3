@@ -129,6 +129,7 @@ victory = Victory
 defeat = Defeat
 draw = Draw
 end-eliminated = Every other tribe has been wiped out.
+end-wiped-out = Your tribe has been wiped out.
 end-armageddon = Armageddon has settled the match.
 end-scripted = The level has ended.
 tribe-won = Tribe { $tribe } has won

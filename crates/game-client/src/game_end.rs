@@ -62,6 +62,7 @@ pub fn end_view(verdict: Verdict, reason: Reason, tribes: Vec<(TribeId, u16)>) -
         }
     };
     let subtext = match reason {
+        Reason::Eliminated if verdict == Verdict::Defeat => t("end-wiped-out"),
         Reason::Eliminated => t("end-eliminated"),
         Reason::Armageddon => t("end-armageddon"),
         Reason::Scripted => t("end-scripted"),
@@ -584,6 +585,9 @@ mod tests {
         assert_eq!(view.headline, "Victory");
         assert!(view.subtext.contains("Armageddon"));
         assert_eq!(view.tribes, vec![(Blue, 5), (Red, 0)]);
+        let why = |v| end_view(v, Reason::Eliminated, Vec::new()).subtext;
+        assert_eq!(why(Verdict::Victory), t("end-eliminated"));
+        assert_eq!(why(Verdict::Defeat), t("end-wiped-out"), "ours, not theirs");
     }
 
     #[test]
