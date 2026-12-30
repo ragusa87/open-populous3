@@ -112,6 +112,9 @@ pub const SPIRIT_CALM_TICKS: Ticks = Ticks::new(4);
 pub const SPIRIT_CLIMB_TICKS: Ticks = Ticks::new(32);
 /// The climbing variant's own upward speed, terrain height units per tick: no gravity, no deceleration [exe].
 pub const SPIRIT_CLIMB_RATE: i32 = 40;
+/// A dead shaman's spirit leaves her body this many turns after her death, its 4 turns, 128 lying and 3 more over; at
+/// once when she drowned (rev/people.md "Shaman reincarnation timing" [exe]).
+pub const SHAMAN_SPIRIT_AT: u32 = 4 + 128 + 3;
 /// Chopping one piece of wood off a tree: the original's `CHOP_TIME` at a tree (rev/economy.md "Chopping").
 pub const CHOP_TICKS: Ticks = Ticks::new(20);
 /// Picking up a piece of wood lying on the ground: the original's `CHOP_TIME` at a wood pile.
@@ -2468,6 +2471,18 @@ impl Unit {
         true
     }
 
+    /// Turns since a dead shaman's spirit left her body: it climbs for `SPIRIT_CLIMB_TICKS`, then nothing is left to see
+    /// until she is back. None while she lies there.
+    pub fn spirit_out(&self) -> Option<u32> {
+        let Action::Dead { left } = self.action else {
+            return None;
+        };
+        if left.total() == reincarnation_wait(true) {
+            return Some(left.done().get());
+        }
+        (DYING_TICKS.get() + left.done().get()).checked_sub(SHAMAN_SPIRIT_AT)
+    }
+
     /// Turns since lightning struck it, while it is still to fall dead.
     pub fn struck_for(&self) -> Option<Ticks> {
         self.struck.map(|left| left.done())
@@ -3655,6 +3670,25 @@ pub fn isqrt(n: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dead_shamans_spirit_leaves_after_lying_a_while_at_once_when_she_drowned() {
+        let mut u = Unit::new(UnitId::from_raw(1), TribeId::Blue, UnitKind::Shaman, (0, 0));
+        let mut out = |total: Ticks, done: u32| {
+            u.action = Action::Dead {
+                left: Countdown::with_left(total, Ticks::new(total.get() - done)),
+            };
+            u.spirit_out()
+        };
+        let land = reincarnation_wait(false);
+        assert_eq!(out(land, 0), None);
+        assert_eq!(out(land, SHAMAN_SPIRIT_AT - DYING_TICKS.get()), Some(0));
+        assert_eq!(
+            out(land, SHAMAN_SPIRIT_AT - DYING_TICKS.get() + 40),
+            Some(40)
+        );
+        assert_eq!(out(reincarnation_wait(true), 0), Some(0));
+    }
 
     #[test]
     fn the_squares_of_two_deltas_add_up_from_one_side_of_the_map_to_the_other() {

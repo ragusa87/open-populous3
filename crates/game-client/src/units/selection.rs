@@ -359,6 +359,8 @@ pub fn on_screen(
 /// functions cap how many it accepts; `select_and_order` already needs every one of the others).
 #[derive(SystemParam)]
 pub(super) struct SelectionInput<'w> {
+    clicked: ResMut<'w, crate::hover_brackets::JustClicked>,
+    time: Res<'w, Time>,
     selection: ResMut<'w, Selection>,
     patrol: ResMut<'w, PatrolSession>,
     ordered: MessageWriter<'w, crate::audio_cues::Ordered>,
@@ -534,6 +536,7 @@ pub(super) fn select_and_order(
                     {
                         moves = orders;
                     } else if let Some(orders) = attack_click(&map.0, &selection.units, hovered.0) {
+                        sel.clicked.0 = hovered.0.map(|t| (t, sel.time.elapsed_secs()));
                         moves = orders;
                     } else if let Some(reveal) = super::spy::reveal_click(&map.0, hovered.0, PLAYER)
                     {
@@ -637,7 +640,20 @@ pub fn hovered_aim_point(
     hovered: Option<crate::hover::HoverTarget>,
 ) -> Option<(u16, u16)> {
     match hovered? {
-        crate::hover::HoverTarget::Unit(id) => map.unit(id).map(|u| (u.x, u.z)),
+        // One of the player's own inside a building or a vehicle stands for it (rev/spells.md "Range" [exe]).
+        crate::hover::HoverTarget::Unit(id) => map.unit(id).map(|u| {
+            let own = u.owner == PLAYER;
+            let house = u
+                .inside
+                .filter(|_| own)
+                .and_then(|i| map.building(i.building));
+            let ride = u.aboard.filter(|_| own).and_then(|v| map.vehicle(v));
+            match (house, ride) {
+                (Some(b), _) => b.middle(),
+                (_, Some(v)) => (v.x, v.z),
+                _ => (u.x, u.z),
+            }
+        }),
         crate::hover::HoverTarget::Vehicle(id) => map.vehicle(id).map(|v| (v.x, v.z)),
         crate::hover::HoverTarget::Wood(i) => map.wood.get(i).map(|w| (w.x, w.z)),
         crate::hover::HoverTarget::Tree(i) => map.trees.get(i).map(|t| (t.x, t.z)),

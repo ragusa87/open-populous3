@@ -279,6 +279,9 @@ fn struck_pose(kind: UnitKind, turns: Ticks) -> Option<Pose> {
 /// else by its action (`pose_for`). `kind`: the kind it is shown as (`Unit::shown_kind`), for its bored pose.
 /// `now`: the drawn moment, for the taunt's own short display window.
 pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
+    if u.spirit_out().is_some() {
+        return Pose::Spirit;
+    }
     if u.aboard.is_some() && matches!(u.action, Action::Idle | Action::Attacking { .. }) {
         return Pose::Pedal;
     }

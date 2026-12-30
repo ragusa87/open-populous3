@@ -1,5 +1,6 @@
 //! The hovered person, or wood pile: four corner brackets round its sprite as drawn on screen, pulsing
-//! (rev/camera.md "The hovered person (and any hovered sprite)" [exe]); whose are marked: `hover::stands_out`.
+//! (rev/camera.md "The hovered person (and any hovered sprite)" [exe]); whose are marked: `hover::stands_out`. One just
+//! clicked as a target flashes with more of them.
 
 use crate::camera::GameCamera;
 use crate::hover::{HoverSystems, HoverTarget, Hovered, Pointing, stands_out};
@@ -14,11 +15,28 @@ const LENGTH: f32 = 6.0;
 const LINES: f32 = 480.0;
 /// Boxes drawn, each 1 px further out than the one before.
 const BOXES: usize = 2;
+/// Those of a target just clicked, on every other drawn frame.
+const FLASH_BOXES: usize = 4;
+/// How long it flashes, seconds [guess: "short" in the notes].
+const FLASH: f32 = 0.5;
 /// Their colour: tint 2 of the level's alpha table (rev/spell-art.md "Alpha tables and colour classes").
 const TINT: Color = Color::srgb(0.898, 0.863, 0.839);
 /// The pulse's length in drawn frames, and those a second (a guess: the original's draw rate is not measured).
 const PULSE: u32 = 12;
 const FRAMES_A_SECOND: f32 = 12.0;
+
+/// The enemy just clicked as a target, and when (`Time`'s seconds).
+#[derive(Resource, Default)]
+pub struct JustClicked(pub Option<(HoverTarget, f32)>);
+
+impl JustClicked {
+    /// The target still flashing at `now`.
+    fn flashing(&self, now: f32) -> Option<HoverTarget> {
+        self.0
+            .filter(|&(_, at)| now - at < FLASH)
+            .map(|(target, _)| target)
+    }
+}
 
 /// One corner of one box: right side or left, bottom or top.
 #[derive(Component, Clone, Copy)]
@@ -32,15 +50,17 @@ pub struct HoverBracketsPlugin;
 
 impl Plugin for HoverBracketsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn).add_systems(
-            Update,
-            place.after(HoverSystems).in_set(crate::menu::Gameplay),
-        );
+        app.init_resource::<JustClicked>()
+            .add_systems(Startup, spawn)
+            .add_systems(
+                Update,
+                place.after(HoverSystems).in_set(crate::menu::Gameplay),
+            );
     }
 }
 
 fn spawn(mut commands: Commands) {
-    for ring in 0..BOXES {
+    for ring in 0..FLASH_BOXES {
         for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
             commands.spawn((
                 Bracket {
@@ -99,6 +119,7 @@ fn on_screen(cam: (&Camera, &GlobalTransform), quad: &Mesh, gt: &GlobalTransform
 #[allow(clippy::too_many_arguments)]
 fn place(
     hovered: Res<Hovered>,
+    clicked: Res<JustClicked>,
     pointing: Pointing,
     map: Res<CurrentMap>,
     time: Res<Time>,
@@ -110,9 +131,17 @@ fn place(
     wood_bodies: Query<(&Mesh3d, &GlobalTransform), With<WoodBody>>,
     mut brackets: Query<(&Bracket, &mut Node, &mut BorderColor, &mut Visibility)>,
 ) {
-    let sprite = hovered
-        .0
-        .filter(|&t| stands_out(&map.0, t, pointing.active()))
+    let frame = (time.elapsed_secs() * FRAMES_A_SECOND) as u32;
+    let flash = clicked.flashing(time.elapsed_secs());
+    let boxes = match flash {
+        Some(_) if frame % 2 == 1 => 0,
+        Some(_) => FLASH_BOXES,
+        None => BOXES,
+    };
+    let sprite = flash
+        .or(hovered
+            .0
+            .filter(|&t| stands_out(&map.0, t, pointing.active())))
         .and_then(|target| match target {
             HoverTarget::Unit(id) => people
                 .iter()
@@ -134,8 +163,12 @@ fn place(
         return;
     };
     let scale = windows.iter().next().map_or(1.0, |w| w.height() / LINES);
-    let color = TINT.with_alpha(opacity((time.elapsed_secs() * FRAMES_A_SECOND) as u32));
+    let color = TINT.with_alpha(opacity(if flash.is_some() { 0 } else { frame }));
     for (b, mut node, mut border, mut vis) in &mut brackets {
+        if b.ring >= boxes {
+            vis.set_if_neq(Visibility::Hidden);
+            continue;
+        }
         let at = corner(rect, b.ring, (b.right, b.bottom), scale);
         let line = |drawn: bool| if drawn { px(scale) } else { px(0) };
         node.set_if_neq(Node {
@@ -170,6 +203,15 @@ mod tests {
                 15., 14., 13., 12., 11., 10., 9., 10., 11., 12., 13., 14., 15.
             ]
         );
+    }
+
+    #[test]
+    fn a_clicked_target_flashes_for_a_moment() {
+        let target = HoverTarget::Wood(3);
+        let clicked = JustClicked(Some((target, 2.0)));
+        assert_eq!(clicked.flashing(2.0 + FLASH / 2.0), Some(target));
+        assert_eq!(clicked.flashing(2.0 + FLASH), None);
+        assert_eq!(JustClicked::default().flashing(0.0), None);
     }
 
     #[test]

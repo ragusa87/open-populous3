@@ -1077,9 +1077,12 @@ fn sync_unit_views(
 /// building under construction, open, it is, and up a tower's lookout it is: `standing_in`).
 /// Whether the player cannot see `u` at all: inside a building that hides its people (`hidden_inside`), or another
 /// tribe's invisible person (rev/orders.md "Order validation: invisible enemies, wildmen, empty trees": not
-/// drawn, so never hovered; the player's own are drawn translucent).
+/// drawn, so never hovered; the player's own are drawn translucent), or a dead shaman whose spirit is gone.
 pub fn unseen(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
-    hidden_inside(map, u) || invisible_to_player(u)
+    hidden_inside(map, u)
+        || invisible_to_player(u)
+        || u.spirit_out()
+            .is_some_and(|t| t >= game_core::unit::SPIRIT_CLIMB_TICKS.get())
 }
 
 /// Another tribe's invisible person: the player never sees it (no tribe sees them but under the free-spells cheat,
@@ -1410,6 +1413,13 @@ pub fn drawn_sink(
     }
 }
 
+/// How far over her body a dead shaman's climbing spirit is, terrain height units, `alpha` into the current turn.
+fn spirit_lift(u: &Unit, alpha: f32) -> f32 {
+    u.spirit_out().map_or(0.0, |t| {
+        (t as f32 + alpha) * game_core::unit::SPIRIT_CLIMB_RATE as f32
+    })
+}
+
 /// How deep (cells, in its view) a sinking unit's figure is wholly under: `[ours]`, by eye, the drawn figure being
 /// shorter than `selection::UNIT_HEIGHT`, the height its picking box allows for.
 const UNDER_AT: f32 = selection::UNIT_HEIGHT * 0.8;
@@ -1536,7 +1546,9 @@ fn pull_to_eye(
         }) * in_view;
         let under = u.is_some_and(|u| submerged(&u.action, in_sea, sink));
         let lift = u.map_or(0.0, |u| {
-            clock.lift(u, &map.0.terrain, params.0.height_scale) + surface(u) * in_view
+            clock.lift(u, &map.0.terrain, params.0.height_scale)
+                + spirit_lift(u, clock.alpha()) * params.0.height_scale
+                + surface(u) * in_view
         }) - sink;
         let bounce = u.map_or(0.0, |u| {
             victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw())

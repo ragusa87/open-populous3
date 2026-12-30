@@ -502,7 +502,10 @@ fn draw_flat(
     pointing: Pointing,
     map: Res<CurrentMap>,
     models: ModelViews,
-    vehicles: Query<(Entity, &crate::views::ViewOf), With<crate::vehicles::VehicleView>>,
+    (vehicles, angels): (
+        Query<(Entity, &crate::views::ViewOf), With<crate::vehicles::VehicleView>>,
+        Query<(Entity, &crate::views::ViewOf), With<crate::angel_of_death::AngelOfDeathView>>,
+    ),
     children: Query<&Children>,
     plain: Query<
         (),
@@ -519,6 +522,10 @@ fn draw_flat(
         .filter(|&t| stands_out(&map.0, t, pointing.active()));
     let model = target.and_then(|target| match target {
         HoverTarget::Vehicle(id) => vehicles
+            .iter()
+            .find(|(_, of)| of.id == id.raw())
+            .map(|(e, _)| e),
+        HoverTarget::Unit(id) => angels
             .iter()
             .find(|(_, of)| of.id == id.raw())
             .map(|(e, _)| e),
