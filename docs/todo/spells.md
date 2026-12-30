@@ -31,8 +31,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Effects and looks (several spells)
 - [ ] Spell effects with the original's own animations: most are our own looks (spells.md table).
-- [ ] Carbonized by lightning (same section): the original leaves the shaman
-  (walking) and wildmen (standing) as they are, ours shows 98 and 97: follow it or keep ours.
 
 ## Armageddon
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.

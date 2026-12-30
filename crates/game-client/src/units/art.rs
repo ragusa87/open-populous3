@@ -211,8 +211,7 @@ impl Pose {
             Pose::Tumble => ShamanAnim::Tumble,
             Pose::Strike | Pose::Trade => ShamanAnim::Strike,
             Pose::Kick => ShamanAnim::Kick,
-            Pose::Carbonized => ShamanAnim::Carbonized,
-            Pose::Reel | Pose::Shoved | Pose::Hack => ShamanAnim::Idle,
+            Pose::Reel | Pose::Shoved | Pose::Hack | Pose::Carbonized => ShamanAnim::Idle,
             Pose::Throw | Pose::SetFire => ShamanAnim::Cast,
             // She has no art of her own for these brave-only anims (unit-art.md): `pose_of` never actually
             // puts her in one, but every pose still needs a loop to build (`Originals::art`'s own check).
@@ -264,8 +263,19 @@ fn challenge_pose(role: game_core::challenge::Role, carrying: bool) -> Pose {
 /// of the shortest of the 3 original anims (animations.md 48-50) at an ordinary 6 fps.
 const TAUNT_DISPLAY: Ticks = Ticks::new(12);
 
+/// The pose of a `kind` struck by lightning `turns` ago: carbonized for one turn before the strike's blast tumbles it,
+/// but for a shaman, walking then, and a wildman, standing (rev/fire.md "Lightning, from cast to corpse").
+fn struck_pose(kind: UnitKind, turns: Ticks) -> Option<Pose> {
+    match (turns.get(), kind) {
+        (0 | 1, _) | (2, UnitKind::Wildman) => Some(Pose::Idle),
+        (2, UnitKind::Shaman) => Some(Pose::Walk),
+        (2, _) => Some(Pose::Carbonized),
+        _ => None,
+    }
+}
+
 /// The pose `u` is drawn in: aboard a vehicle and idle or waiting to throw, pedalling it; struck by
-/// lightning, carbonized a turn before it tumbles (rev/fire.md "Lightning, from cast to corpse"); waiting in a challenge and recently taunted, one of 3;
+/// lightning (`struck_pose`); waiting in a challenge and recently taunted, one of 3;
 /// else by its action (`pose_for`). `kind`: the kind it is shown as (`Unit::shown_kind`), for its bored pose.
 /// `now`: the drawn moment, for the taunt's own short display window.
 pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
@@ -288,10 +298,8 @@ pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
             Pose::Idle
         };
     }
-    match u.struck_for().map(|t| t.get()) {
-        Some(0 | 1) => return Pose::Idle,
-        Some(2) => return Pose::Carbonized,
-        _ => {}
+    if let Some(pose) = u.struck_for().and_then(|t| struck_pose(kind, t)) {
+        return pose;
     }
     if let Action::Challenge {
         role: game_core::challenge::Role::Waiting,
@@ -779,9 +787,6 @@ pub fn original_anim(
 ) -> (usize, Option<Outfit>, Option<usize>) {
     match kind {
         UnitKind::Shaman => (pose.original().anim(tribe), None, None),
-        UnitKind::Wildman if pose == Pose::Carbonized => {
-            (PersonAnim::Carbonized.anim(), None, None)
-        }
         UnitKind::Wildman => {
             let anim = match pose {
                 Pose::Idle
@@ -790,6 +795,7 @@ pub fn original_anim(
                 | Pose::Chop
                 | Pose::CarryIdle
                 | Pose::Jump
+                | Pose::Carbonized
                 | Pose::Hammer => WildmanAnim::Stand,
                 Pose::Walk | Pose::CarryWalk | Pose::Panic | Pose::Drown => WildmanAnim::Walk,
                 Pose::Pray
@@ -799,7 +805,7 @@ pub fn original_anim(
                 | Pose::PreachRaise
                 | Pose::PreachHold
                 | Pose::PreachHigh => WildmanAnim::Sit,
-                Pose::Fall | Pose::Tumble | Pose::Carbonized => WildmanAnim::Tumble,
+                Pose::Fall | Pose::Tumble => WildmanAnim::Tumble,
                 // Its death is the spirit's climbing pose, VSTART 31 (rev/spell-art.md "Poses, invisibility,
                 // cursors and spell art"), turned by `shown_dir` as it climbs.
                 Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
@@ -1285,18 +1291,16 @@ mod tests {
     }
 
     #[test]
-    fn lightning_carbonizes_everyone() {
-        for kind in [
-            UnitKind::Wildman,
-            UnitKind::Brave,
-            UnitKind::Warrior,
-            UnitKind::Preacher,
-            UnitKind::Spy,
-            UnitKind::Firewarrior,
-        ] {
-            assert_eq!(original_anim(kind, Pose::Carbonized, 1).0, 97, "{kind:?}");
+    fn lightning_carbonizes_all_but_the_shaman_and_wildmen() {
+        let at = |kind, turn| struck_pose(kind, Ticks::new(turn));
+        for kind in [UnitKind::Brave, UnitKind::Warrior, UnitKind::Spy] {
+            assert_eq!(at(kind, 1), Some(Pose::Idle));
+            assert_eq!(at(kind, 2), Some(Pose::Carbonized));
+            assert_eq!(at(kind, 3), None, "tumbling by then");
+            assert_eq!(original_anim(kind, Pose::Carbonized, 1).0, 97);
         }
-        assert_eq!(original_anim(UnitKind::Shaman, Pose::Carbonized, 1).0, 98);
+        assert_eq!(at(UnitKind::Shaman, 2), Some(Pose::Walk));
+        assert_eq!(at(UnitKind::Wildman, 2), Some(Pose::Idle));
     }
 
     #[test]

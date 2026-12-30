@@ -179,7 +179,7 @@ pub enum ShamanAnim {
     Fall,
     /// Kneeling on one knee (1 frame): used for praying.
     Kneel,
-    /// Struck by lightning, carbonized (4 frames, the same for every tribe).
+    /// Struck by lightning, carbonized (4 frames, the same for every tribe): never drawn, as in the original.
     Carbonized,
 }
 

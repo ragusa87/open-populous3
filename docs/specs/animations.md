@@ -76,7 +76,7 @@ exist on 5, 6, 8-19, 25, 37-40, 48-52 (17 only has the firewarrior's and the spy
 | 89 | 12 | scratching itself: a brave idle for too long |
 | 90 | 14 | push-ups: a firewarrior bored while idle (firewarrior gear drawn in); 91 (14) the same for a warrior (headband) [exe, rev/people.md "Bored poses"] |
 | 92 | 17 | spy idle: juggling (never played by the exe: no code selects it, rev/people.md "Bored poses") |
-| 97 | 4 | carbonized, struck by lightning: brave, warrior, preacher, spy, firewarrior; the original shows a struck shaman walking and a wildman standing, and never plays 98 (4), which ours gives the shaman (rev/fire.md "Lightning, from cast to corpse" [exe]) |
+| 97 | 4 | carbonized, struck by lightning: brave, warrior, preacher, spy, firewarrior; a struck shaman is shown walking and a wildman standing, and 98 (4) is never played (rev/fire.md "Lightning, from cast to corpse" [exe]) |
 
 ### Stranded, drowning
 A unit that cannot reach its target just stands (carrying its wood if it has some); someone drowning runs in place as
