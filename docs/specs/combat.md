@@ -225,11 +225,14 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   (`lose_a_piece`): damage smoke, everyone inside thrown out if its build stage was 3 or more before that
   (`Building::build_stage`: 4 × wood in it / its cost, 4 when finished), no repairs
   for `REPAIR_DELAY` (1200 turns); with no wood left it is destroyed (its people thrown out) and leaves ashes.
+- What is no longer drawn of a building that lost wood (blows, fire, whirlwind, earthquake) flies off it (`explosion::lost_wood_flies`
+  [client]): its highest polygons, the last piece everything left [ours: the original picks the faces of the stage lost,
+  rev/combat.md "Burning, flooding, attacks and moving ground"].
 - A Firestorm fireball wears every building within 2 cells of where it lands by the same 40, on its first turn
   (`PanickingBlast::wear`). Firewarrior bolts and Blast's own blast add wear too (`BLAST_DAMAGE_BLDG` 40 once per building the blast ever
   reaches, `firebolt::TARGET_DAMAGE` 100 when a bolt's own target is the building), feeding the same accumulator
   as hacking.
-- Not yet: enemies standing on a plan counting as its people, the flying faces of the partial explosion, the player
+- Not yet: enemies standing on a plan counting as its people, the player
   warned once, the attack going on from where it stands when no way leads to its spot.
 
 ## Ashes

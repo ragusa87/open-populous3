@@ -35,8 +35,8 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
 
 ## Damage
-- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): flying faces by
-  the stage lost ([combat.md "Attacking a building"](../specs/combat.md)).
+- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): with an install,
+  the faces of the stage lost flying off instead of the highest ones ([combat.md "Attacking a building"](../specs/combat.md)).
 - [ ] [spec] Effect 83 boat hut repair (level 10): what it does ([buildings.md "The sunken island"](../specs/buildings.md#the-sunken-island-done-game_coresunken)).
 - [ ] Sea-level leftovers: shore cells' sub-cell land masks (14 shapes), sea drawn at the ripple height everywhere,
   the land-locked sea-level point raised to 1, the boat hut pulling its footprint's water part to sea level (needs

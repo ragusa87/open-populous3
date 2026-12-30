@@ -594,7 +594,8 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   - in the sea: it drowns (`Drowning`, the same 16 turns as walking in, rev/people.md "Drowning"), once
     settled; or dies with no health left;
   - on ground it can stand on: Idle, or it dies if no health is left;
-  - anywhere else (a cliff): to do, it stands up meanwhile.
+  - anywhere else (a cliff): thrown, it slides on down (above); only falling, it stands up, as in the original, whose ground
+    height knows no cliff either.
   - on a building: nothing special, and nothing to port. The original's ground height (rev/people.md
     "Person physics") is a pure terrain-mesh interpolation of the cell's 4 corners, diagonal-split aware, with no
     building, unit or class check: a person landing on a footprint lands at ground level, inside the base.

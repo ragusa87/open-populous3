@@ -21,8 +21,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Statuses (units.md, spells.md): the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
   bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
   bottom, at 1:1).
-- [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): landing on a cliff
-  (stands up meanwhile); bumping into buildings and cliffs in flight.
 
 ## Vehicles
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).

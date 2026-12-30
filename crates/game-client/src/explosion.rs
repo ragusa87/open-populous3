@@ -3,7 +3,7 @@
 //! (the partial explosion)" [exe]). Started by a
 //! `BuildingExploded` message while the building's view is still drawn: its meshes are copied, so the explosion
 //! looks like whatever drew the building. A vehicle that bursts goes the same way, and a totem breaking up, piece by
-//! piece. Poses follow simulation time from the start tick, seeded by the
+//! piece. One that loses a piece of wood throws off its highest polygons, the last piece all that is left of it. Poses follow simulation time from the start tick, seeded by the
 //! building's id. In the buildings sandbox, its row of `SANDBOX_BLASTS` blows up in a loop.
 
 use crate::audio::{PlaySound, SoundCue};
@@ -92,6 +92,12 @@ impl Plugin for ExplosionPlugin {
                     .after(crate::units::run_ticks)
                     .before(crate::views::sync_views::<VehicleView>),
             )
+            .add_systems(
+                Update,
+                lost_wood_flies
+                    .after(crate::units::run_ticks)
+                    .before(RespawnBuildings),
+            )
             .add_systems(Update, statues_break_up.after(crate::units::run_ticks))
             .add_systems(Update, fly);
     }
@@ -145,6 +151,29 @@ pub fn shatter(mesh: &MeshData) -> Vec<Shard> {
             Shard { middle, corners }
         })
         .collect()
+}
+
+/// The highest of `shards`, `part` of them (0 to 1).
+fn highest(mut shards: Vec<Shard>, part: f32) -> Vec<Shard> {
+    let keep = (shards.len() as f32 * part).ceil() as usize;
+    shards.sort_by(|a, b| b.middle.y.total_cmp(&a.middle.y));
+    shards.truncate(keep);
+    shards
+}
+
+/// How much of `was`, as drawn, a building's lost wood takes off it from the top (0 to 1), `now` what it is since: all
+/// of it once it lies in ashes (`burnt`), none when it is taken apart, grows or goes some other way.
+fn lost_part(was: &Building, now: Option<&Building>, burnt: bool) -> f32 {
+    if was.dismantling || !was.flat || was.used == 0 {
+        return 0.0;
+    }
+    match now {
+        None if burnt => 1.0,
+        Some(b) if b.kind == was.kind && !b.dismantling && b.used < was.used => {
+            (was.used - b.used) as f32 / was.used as f32
+        }
+        _ => 0.0,
+    }
 }
 
 /// A number in 0..1 from `seed`, the polygon `k` and which draw `salt` it is.
@@ -298,6 +327,8 @@ struct Blown {
     plain: bool,
     /// Seconds over which its polygons leave one after the other; 0: all at once.
     spread: f32,
+    /// How much of each part flies off, from the top (0 to 1).
+    lost: f32,
 }
 
 type DrawnPart<'a, M> = (&'a Mesh3d, &'a MeshMaterial3d<M>);
@@ -352,6 +383,7 @@ impl Blaster<'_, '_> {
                 continue;
             };
             let shards = shatter(&posed(data, self.pose_on(what.view, part)));
+            let shards = highest(shards, what.lost);
             if shards.is_empty() {
                 continue;
             }
@@ -453,8 +485,69 @@ fn start_explosions(
             scaled: scaled.copied(),
             plain: false,
             spread: 0.0,
+            lost: 1.0,
         });
     }
+}
+
+/// A building that lost wood since the last frame (blows, fire, a whirlwind, an earthquake) throws off what is no longer
+/// drawn of it (rev/combat.md "Burning, flooding, attacks and moving ground": the faces of the stage lost [exe]; ours
+/// the highest polygons, as a building is drawn by height).
+fn lost_wood_flies(
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    views: Query<(
+        Entity,
+        &BuildingView,
+        &Grounded,
+        &Tilted,
+        &Transform,
+        Option<&crate::object_scale::Scaled>,
+    )>,
+    mut before: Local<(u32, Vec<Building>)>,
+    mut blaster: Blaster,
+) {
+    let map = &map.0;
+    let same = |a: &Building, b: &Building| {
+        (a.id, a.kind, a.used, a.flat, a.dismantling)
+            == (b.id, b.kind, b.used, b.flat, b.dismantling)
+    };
+    let (game, was) = &mut *before;
+    if *game == blaster.clock.game {
+        if was.len() == map.buildings.len()
+            && was.iter().zip(&map.buildings).all(|(a, b)| same(a, b))
+        {
+            return;
+        }
+        for b in was.iter() {
+            let cells = b.walled_cells(map.terrain.size() as i32);
+            let burnt = cells.iter().any(|&c| !map.ashes.buildable(c));
+            let lost = lost_part(b, map.building(b.id), burnt);
+            if lost <= 0.0 {
+                continue;
+            }
+            let Some((view, _, grounded, tilted, transform, scaled)) =
+                views.iter().find(|v| v.1.0 == b.id)
+            else {
+                continue;
+            };
+            blaster.blow(Blown {
+                view,
+                // Each piece lost flies its own way.
+                seed: b.id.raw() ^ (b.used as u32) << 24,
+                start: now.tick,
+                grounded: *grounded,
+                tilted: Some(*tilted),
+                transform: *transform,
+                scaled: scaled.copied(),
+                plain: false,
+                spread: 0.0,
+                lost,
+            });
+        }
+    }
+    *game = blaster.clock.game;
+    was.clone_from(&map.buildings);
 }
 
 /// A vehicle gone from the map since its view was last posed, a boat on land or a balloon at the top of its rise
@@ -488,6 +581,7 @@ fn vehicles_explode(
             scaled: scaled.copied(),
             plain: true,
             spread: 0.0,
+            lost: 1.0,
         });
     }
 }
@@ -529,6 +623,7 @@ fn statues_break_up(
             scaled: scaled.copied(),
             plain: true,
             spread: SHATTER_TURNS as f32 * crate::sim_time::TICK_SECS,
+            lost: 1.0,
         });
     }
 }
@@ -651,6 +746,27 @@ mod tests {
     fn a_piece_splashes_at_sea_and_clatters_on_land() {
         assert_eq!(lands(true), (Look::Mist, SoundCue::Splash));
         assert_eq!(lands(false), (Look::Dust, SoundCue::DebrisLands));
+    }
+
+    #[test]
+    fn lost_wood_takes_its_part_off_the_top() {
+        use game_core::building::BuildingKind;
+        use game_core::tribes::TribeId;
+        let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, 0, 0, 0);
+        let mut hit = hut.clone();
+        hit.used -= 1;
+        assert_eq!(lost_part(&hut, Some(&hit), false), 1.0 / hut.used as f32);
+        assert_eq!(lost_part(&hit, Some(&hut), false), 0.0, "repaired");
+        assert_eq!(lost_part(&hut, None, true), 1.0, "destroyed");
+        assert_eq!(lost_part(&hut, None, false), 0.0, "removed");
+        hit.dismantling = true;
+        assert_eq!(lost_part(&hut, Some(&hit), false), 0.0, "taken apart");
+
+        let shards = shatter(&quad_and_triangle());
+        let top = highest(shards.clone(), 0.5);
+        assert_eq!(top.len(), 1);
+        assert!(shards.iter().all(|s| s.middle.y <= top[0].middle.y));
+        assert_eq!(highest(shards.clone(), 1.0).len(), shards.len());
     }
 
     fn quad_and_triangle() -> MeshData {
