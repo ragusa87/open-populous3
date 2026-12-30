@@ -165,7 +165,8 @@ fn spell_of(reward: Reward) -> Option<SpellKind> {
 }
 
 /// Where a discovery's reward starts on screen (logical pixels): over the vault (its icon's height) when that is in
-/// view, else the middle of the side panel (the exe's falls back on a panel widget, which one untraced).
+/// view, else the minimap's middle (rev/worship.md "Discovery cinematic: the reward flies to the panel" [exe]), or the
+/// panel's while the minimap is not laid out.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct StartPoints<'w, 's> {
     map: Res<'w, CurrentMap>,
@@ -173,6 +174,12 @@ pub struct StartPoints<'w, 's> {
     params: Res<'w, CurveParamsRes>,
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<GameCamera>>,
     panel: Res<'w, PanelArea>,
+    minimap: Query<
+        'w,
+        's,
+        (&'static UiGlobalTransform, &'static ComputedNode),
+        With<crate::hud::minimap::Minimap>,
+    >,
     icons: Res<'w, crate::vault_icon::VaultIconAssets>,
 }
 
@@ -187,7 +194,12 @@ impl StartPoints<'_, '_> {
             .world_to_viewport(cam_t, over)
             .ok()
             .filter(|p| self.panel.map().contains(*p));
-        Some(seen.unwrap_or(self.panel.middle()))
+        let minimap = self
+            .minimap
+            .iter()
+            .find(|(_, node)| node.size() != Vec2::ZERO)
+            .map(|(at, node)| at.translation * node.inverse_scale_factor());
+        Some(seen.or(minimap).unwrap_or(self.panel.middle()))
     }
 }
 

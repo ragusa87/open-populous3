@@ -273,9 +273,8 @@ painted poles. Each is lower than its look starts under the ground when a trigge
   `hfx0-0.dat` 1057-1073 for models 1-17, the small "?" 1056 for Armageddon, 414 Shield, 415 Bloodlust, 1074
   Teleport), untinted in the sprite's own colours (rev/worship.md "Discovery cinematic: the reward flies to the
   panel" [exe]; without an install, the generated panel icon, none for the six without one)
-  from over the vault (when the
-  vault is out of view the original starts from the minimap's centre [exe, live], ours from the middle of the side
-  panel) to the middle of the view, growing to 8× and turning (the exe's frames: 1 aim, 13 to the middle, 4 still),
+  from over the vault (from the minimap's centre
+  when the vault is out of view [exe, live]) to the middle of the view, growing to 8× and turning (the exe's frames: 1 aim, 13 to the middle, 4 still),
   then onto its tile in 18 frames, speeding up ×1.5 a frame to a cap and spread over the distance (ours: the exe's
   runs until it gets there); the Spells tab shown from then; sound 0x71 at the start. A building (client
   `discovery_building.rs`, drawn by its own orthographic camera over the game and the panel, unlit and two-sided):
