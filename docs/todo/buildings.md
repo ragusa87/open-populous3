@@ -16,9 +16,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
   falls back on idle). Needs asset authoring.
 - [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
-- [ ] Units inside a building (rev/buildings.md "Flattening jobs, levelling and plans"): the drag box never
-  takes housed people (they are off the map), except a drum tower's occupant; stored groups, the Followers page's
-  Housed row and Shift-click on a type do select them; a single click cannot.
 
 ## Drawing
 - [ ] Generated kit: real per-part meshes revealed/hidden whole by `used / wood_cost` both ways instead of the

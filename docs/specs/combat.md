@@ -232,8 +232,6 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   (`PanickingBlast::wear`). Firewarrior bolts and Blast's own blast add wear too (`BLAST_DAMAGE_BLDG` 40 once per building the blast ever
   reaches, `firebolt::TARGET_DAMAGE` 100 when a bolt's own target is the building), feeding the same accumulator
   as hacking.
-- Not yet: enemies standing on a plan counting as its people, the player
-  warned once, the attack going on from where it stands when no way leads to its spot.
 
 ## Ashes
 `crate::ashes` ("Building ashes" [exe]): a building destroyed by losing its last piece of wood (worn down by
