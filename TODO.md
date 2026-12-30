@@ -20,9 +20,8 @@ and buildings).
   Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
-- [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, per-part generated kit, reincarnation-site leftovers,
-  debris polish.
-- [Wood](docs/todo/wood.md): the chop drain, the shadow under wood on the ground.
+- [Buildings](docs/todo/buildings.md): per-part generated kit, building models and add-ons, checks in play.
+- [Wood](docs/todo/wood.md): the shadow under wood on the ground.
 - [Worship](docs/todo/worship.md): the level-15 prison checks, the
   vault's ground light, discovery cinematic leftovers.
 

@@ -24,9 +24,8 @@
   starting at size 1-4, of any type. Generated maps: 60 groves (seed = map seed); sandboxes: 150 attempts (most
   land in the sea around their small islands).
 - Braves cut them one piece at a time (`Order::CutTree`, `Order::FetchWood`, units.md "Wood"): a tree takes as
-  many braves as it has wood. `cut()` takes a whole piece at once; in the original the same tree wood-removal call
-  serves both chopping and burning (rev/economy.md "Tree size on screen"), so chopping may drain a tree
-  continuously the way burning does (not checked how it looks).
+  many braves as it has wood. `cut()` takes a whole piece at once; the original too moves one load at the
+  end of the 20 turns (rev/economy.md "Chopping (a person's gather-wood state)").
 - The original's gather-wood state (rev/economy.md "Chopping (a person's gather-wood state)")
   has no tree-depletion check once chopping: when its countdown runs out it moves `WOOD_<PERSON>` from the tree to
   the brave unconditionally; on an empty tree that moves 0 and the 20-turn countdown starts again, forever, with no

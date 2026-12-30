@@ -45,6 +45,3 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   goes in after 17 to 32 idle turns (also on a generated map, `just pilot`).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-
-## Reincarnation site
-- [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
