@@ -180,7 +180,7 @@ pub fn make() -> Made {
 
 pub const PLAYER: Player = Player {
     script: include_str!("high_islands.player.txt"),
-    assault: 6,
+    assault: 10,
     landing: Some((94, 42)),
     errands: &[Errand {
         people: 24,

@@ -36,3 +36,5 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 - [ ] Our texts (interface, Encyclopaedia, levels) in the other languages of the setting (Spanish, Swedish, Dutch, Polish):
   language.md "Our own texts".
 - [ ] Human check: someone who speaks each reads over the French and the German texts (written by an agent).
+- [ ] High islands is harder since Red's people meet each landing instead of running after balloons: play it, then ease
+  Red or keep it (docs/campaign/high-islands.md "Numbers").

@@ -28,7 +28,8 @@ The texts are in `assets/levels/high-islands/lang/`; this table is what they wer
 
 ## Numbers
 - 52 wild people, 44 trees, most on the player's side.
-- Simulated medium player: won at 15 to 33 minutes, by balloon.
+- Simulated medium player (2026-12-30, 10 fighters a landing): 4 games of 6 won at 28 to 45 minutes, by balloon, the others
+  not over at 48. It was 15 to 33 minutes with 6 a landing while Red's people still ran after passing balloons.
 
 ## Decisions
 - Boats are another way, on purpose, for whoever learnt them in 7.
