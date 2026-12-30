@@ -886,7 +886,7 @@ confirmed as task 24").
 - Whoever cannot walk to the task is passed over [ours: whether the original checks is not traced]: builders and
   those sent into a hut or tower need a way to its door, preachers and spare defenders one to the point drawn for
   them (which must have one from home), an attack's recruits (on foot or by vehicle) one to the home
-  point (`walk_leads_in`, `ai_attack_recruits`).
+  point or, on foot, to the target (`walk_leads_in`, `ai_attack_recruits`).
 - `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
   variable written, a `var_field`, as `$v` says, not a plain field).

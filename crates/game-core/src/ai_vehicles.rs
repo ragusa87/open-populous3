@@ -299,7 +299,7 @@ impl GameMap {
             pilots.push((pilot, vehicle, false));
         }
         let pilot_ids: Vec<UnitId> = pilots.iter().map(|p| p.0).collect();
-        let riders = self.ai_attack_recruits(owner, num.min(per * claimed.len()), &pilot_ids);
+        let riders = self.ai_attack_recruits(owner, num.min(per * claimed.len()), &pilot_ids, None);
         if riders.is_empty() {
             self.ai_report(owner, report, crate::ai::attack_code::NOBODY_BY_VEHICLE);
             return;

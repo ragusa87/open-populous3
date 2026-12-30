@@ -1739,7 +1739,8 @@ impl GameMap {
             self.ai_embark(owner, trip, target, count, damage);
             return AttackResult::Queued;
         }
-        let fighters = self.ai_attack_recruits(owner, count, &[]);
+        let there = self.target_point(target);
+        let fighters = self.ai_attack_recruits(owner, count, &[], there);
         if fighters.is_empty() {
             return AttackResult::Queued;
         }
@@ -1757,24 +1758,26 @@ impl GameMap {
         AttackResult::Queued
     }
 
-    /// Up to `count` of `owner`'s fighters for an `ATTACK` (`ai_recruit`), none of `except`.
+    /// Up to `count` of `owner`'s fighters for an `ATTACK` (`ai_recruit`), none of `except`, nor those who can walk
+    /// neither home nor to the target of an attack on foot, `there` [ours: on another island they would stand
+    /// stranded, never at the boats or the rally point; those landed on the target's go on with it].
     pub(crate) fn ai_attack_recruits(
         &self,
         owner: TribeId,
         count: usize,
         except: &[UnitId],
+        there: Option<(u16, u16)>,
     ) -> Vec<UnitId> {
         let anchor = self.ai_home(owner).unwrap_or((0, 0));
-        let home = (
-            crate::unit::cell_of(anchor.0),
-            crate::unit::cell_of(anchor.1),
-        );
-        // Not those on another island [ours]: they would stand stranded, never at the boats or the rally point.
+        let cell = |p: (u16, u16)| (crate::unit::cell_of(p.0), crate::unit::cell_of(p.1));
+        let home = cell(anchor);
+        let there = there.map(|p| cell(self.outdoors(p)));
         use crate::path::Ground;
         let cut_off = |u: &crate::unit::Unit| {
             self.ground().passable(crate::path::Mobility::Walk, home)
                 && u.cell() != home
                 && !self.walk_leads(u.cell(), home)
+                && !there.is_some_and(|t| u.cell() == t || self.walk_leads(u.cell(), t))
         };
         self.ai_recruit(owner, anchor, count, |u| {
             u.kind != UnitKind::Shaman
@@ -3118,8 +3121,13 @@ mod tests {
             map.spawn(TribeId::Blue, UnitKind::Warrior, (x * 512, 34 * 512))
                 .id
         };
-        let (_away, home) = (warrior(9), warrior(30));
+        let (away, home) = (warrior(9), warrior(30));
         map.ai_note_site(TribeId::Blue, (34 * 512, 32 * 512));
-        assert_eq!(map.ai_attack_recruits(TribeId::Blue, 5, &[]), vec![home]);
+        let recruits = |there| map.ai_attack_recruits(TribeId::Blue, 5, &[], there);
+        assert_eq!(recruits(None), vec![home]);
+        assert_eq!(recruits(Some((36 * 512, 30 * 512))), vec![home]);
+        let mut both = recruits(Some((7 * 512, 30 * 512)));
+        both.sort();
+        assert_eq!(both, vec![away, home], "landed by the target");
     }
 }
