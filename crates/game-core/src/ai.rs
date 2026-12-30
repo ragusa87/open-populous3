@@ -408,6 +408,12 @@ struct Sortie {
     /// An attack by vehicle's pilots (`bring_back`): out of the fight, home only on a retreat.
     #[serde(default)]
     pilots: Vec<UnitId>,
+    /// Turns it has run, for its spies' disguise (`ai_spy.rs`).
+    #[serde(default)]
+    run: u32,
+    /// The buildings its spies set on fire, first to last.
+    #[serde(default)]
+    to_burn: Vec<crate::building::BuildingId>,
 }
 
 /// What killing a person of `kind` adds to an attack's kill score (person table +0x1E, rev/vehicles.md "The attack's
@@ -1857,6 +1863,7 @@ impl GameMap {
         report: u8,
         pilots: Vec<UnitId>,
     ) {
+        let to_burn = self.ai_to_burn(target);
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].sorties.push(Sortie {
                 target,
@@ -1865,6 +1872,8 @@ impl GameMap {
                 dealt: 0,
                 report,
                 pilots,
+                run: 0,
+                to_burn,
             });
         }
     }
@@ -1954,6 +1963,10 @@ impl GameMap {
                     !survivors.is_empty()
                 }
             });
+            for sortie in &mut sorties {
+                self.ai_tend_party_spies(owner, &sortie.fighters, &sortie.to_burn, sortie.run);
+                sortie.run = sortie.run.wrapping_add(1);
+            }
             self.ai[i].sorties = sorties;
             for (var, code) in reports {
                 self.ai_report(owner, var, code);

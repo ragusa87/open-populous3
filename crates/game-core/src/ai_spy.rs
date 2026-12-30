@@ -2,12 +2,12 @@
 //! spy"): it sends its idle spies to set enemy buildings on fire, and catches other tribes' spies passing as its
 //! own people. Reaches the simulation only through commands, like the rest of `ai.rs`.
 
-use crate::building::BuildingId;
+use crate::building::{Building, BuildingId};
 use crate::command::Command;
 use crate::map::GameMap;
 use crate::time::Every;
 use crate::tribes::TribeId;
-use crate::unit::{Action, Order, UnitId, UnitKind};
+use crate::unit::{Action, Order, Target, UnitId, UnitKind};
 use pop3_ai_script::field::InternalVar;
 
 /// `INT_ATTR_MAX_SPY_ATTACKS`: how many sabotage raids (one spy each) it runs at once (rev/orders.md
@@ -17,11 +17,18 @@ pub(crate) const MAX_SPY_ATTACKS: InternalVar = InternalVar(1023);
 pub(crate) const ENEMY_SPY_MAX_STAND: InternalVar = InternalVar(1024);
 /// `INT_ATTR_SPY_DISCOVER_CHANCE`: percent chance to catch each spy on a check (live 45).
 pub(crate) const SPY_DISCOVER_CHANCE: InternalVar = InternalVar(1040);
+/// `INT_ATTR_SPY_CHECK_FREQUENCY`, F: an attack party's spies put on the attacked tribe's look every 4F turns of the
+/// attack, never at 0 (rev/orders.md "Arson" [exe]).
+pub(crate) const SPY_CHECK_FREQUENCY: InternalVar = InternalVar(1027);
+/// The buildings an attack party's spies set on fire, at most (same section [exe]).
+const TO_BURN: usize = 10;
+/// How far from the attack's target they may stand, cells [guess: how the original fills its list is not traced].
+const TO_BURN_REACH: i32 = 12;
 /// How often a tribe starts sabotage raids: its "decide on a new goal" pass, about every 64 turns [exe].
 const TASK_EVERY: Every = Every::new(64);
 /// How often a tribe looks for spies passing as its own, with `STATE_DEFEND_BASE` on: its decide tick, when
 /// `(tribe + turn + 1) & 63 == 0` (rev/orders.md "Spy discovery cadence"; ours runs the whole check that turn).
-/// (`INT_ATTR_SPY_CHECK_FREQUENCY` is an attack party's re-disguise period, not this.)
+/// (`SPY_CHECK_FREQUENCY` is an attack party's, not this.)
 const CHECK_EVERY: Every = Every::new(64);
 /// Cells around a caught spy within which every other spy passing as the tribe is unmasked too: its 3 × 3 cells
 /// ("What un-disguises a spy" [exe]).
@@ -33,7 +40,95 @@ pub fn caught(roll: u32, chance: i32, idle: u16, max_stand: i32) -> bool {
     (roll % 100) < chance.max(0) as u32 || i32::from(idle) > max_stand
 }
 
+/// Whether a computer's spy can be sent to set `b` on fire.
+fn burnable(b: &Building) -> bool {
+    b.kind != crate::building::BuildingKind::WallPiece
+        && !b.kind.fireproof()
+        && b.burning.is_none()
+        && b.stage() != crate::building::Stage::Blueprint
+}
+
 impl GameMap {
+    /// The buildings an attack on `target` has its spies burn: the target itself first, then those of its tribe around
+    /// it, nearest first.
+    pub(crate) fn ai_to_burn(&self, target: Target) -> Vec<BuildingId> {
+        let (at, owner) = match target {
+            Target::Unit(id) => match self.unit(id) {
+                Some(u) => ((u.x, u.z), u.owner),
+                None => return Vec::new(),
+            },
+            Target::Building(id) => match self.building(id) {
+                Some(b) => (b.middle(), b.owner),
+                None => return Vec::new(),
+            },
+        };
+        let reach = TO_BURN_REACH as i64 * pop3_format::WORLD_UNITS_PER_CELL as i64;
+        let mut near: Vec<(i64, BuildingId)> = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == owner && burnable(b))
+            .map(|b| (crate::map::torus_dist2(at, b.middle()), b.id))
+            .filter(|&(d, _)| d <= reach * reach)
+            .collect();
+        near.sort_unstable_by_key(|&(d, id)| (d, id.raw()));
+        near.truncate(TO_BURN);
+        near.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// The spies of an attack party of `owner`, on turn `run` of the attack: the attacked tribe's look put on again now
+    /// and then, and each one with nothing on hand sent to the first of `to_burn` not on fire yet nor another's.
+    pub(crate) fn ai_tend_party_spies(
+        &mut self,
+        owner: TribeId,
+        party: &[UnitId],
+        to_burn: &[BuildingId],
+        run: u32,
+    ) {
+        let Some(tribe) = to_burn
+            .iter()
+            .find_map(|&b| self.building(b)?.owner.tribe())
+        else {
+            return;
+        };
+        let every = 4 * self.ai_attr(owner, SPY_CHECK_FREQUENCY).max(0) as u32;
+        for &id in party {
+            let Some(spy) = self
+                .unit(id)
+                .filter(|u| u.kind == UnitKind::Spy && u.is_alive() && u.owner == owner)
+            else {
+                continue;
+            };
+            let (fights, free) = (
+                matches!(spy.action, Action::Melee { .. } | Action::Challenge { .. }),
+                spy.is_free() && spy.in_the_open() && spy.arson.is_none(),
+            );
+            let passes = spy.statuses.disguise.map(|d| d.apparent) == Some(tribe);
+            if every > 0 && run.is_multiple_of(every) && !fights && !passes {
+                self.apply(&Command::OrderUnit {
+                    player: owner,
+                    unit: id,
+                    order: Order::Disguise { tribe },
+                });
+            }
+            let taken = |map: &GameMap, b: BuildingId| {
+                map.units
+                    .iter()
+                    .any(|u| u.owner == owner && u.arson == Some(b))
+            };
+            let next = to_burn
+                .iter()
+                .copied()
+                .find(|&b| self.building(b).is_some_and(burnable) && !taken(self, b));
+            if let Some(building) = next.filter(|_| free) {
+                self.apply(&Command::OrderUnit {
+                    player: owner,
+                    unit: id,
+                    order: Order::Arson { building },
+                });
+            }
+        }
+    }
+
     /// Every computer tribe with `STATE_SABOTAGE` on sends its idle spies against enemy buildings, and every one
     /// with `STATE_DEFEND_BASE` on checks for spies passing as its own.
     pub(crate) fn tend_ai_spies(&mut self) {
@@ -67,13 +162,7 @@ impl GameMap {
         let targets: Vec<BuildingId> = self
             .buildings
             .iter()
-            .filter(|b| {
-                b.owner == tribe
-                    && b.kind != crate::building::BuildingKind::WallPiece
-                    && !b.kind.fireproof()
-                    && b.burning.is_none()
-                    && b.stage() != crate::building::Stage::Blueprint
-            })
+            .filter(|b| b.owner == tribe && burnable(b))
             .map(|b| b.id)
             .collect();
         (!targets.is_empty()).then(|| targets[self.rng.next_u32() as usize % targets.len()])
@@ -176,7 +265,7 @@ impl GameMap {
 mod tests {
     use super::*;
     use crate::ai::{NativeAi, state};
-    use crate::building::{Building, BuildingKind};
+    use crate::building::BuildingKind;
     use crate::time::Ticks;
 
     #[test]
@@ -202,6 +291,47 @@ mod tests {
             0,
         ));
         (map, hut)
+    }
+
+    #[test]
+    fn an_attack_partys_spy_burns_one_building_after_the_other_in_the_attacked_tribes_look() {
+        let (mut map, hut) = red_ai_and_blue_hut();
+        let far = |x: u16| {
+            Building::new(
+                BuildingKind::Hut { size: 1 },
+                TribeId::Blue,
+                x * 512,
+                70 * 512,
+                0,
+            )
+        };
+        let next = map.add_building(far(72));
+        let away = map.add_building(far(100));
+        map.ai_set_attr(TribeId::Red, SPY_CHECK_FREQUENCY, 1);
+        let spy = map
+            .spawn(TribeId::Red, UnitKind::Spy, (62 * 512, 66 * 512))
+            .id;
+        let list = map.ai_to_burn(Target::Building(hut));
+        assert_eq!(list, [hut, next], "not {away:?}");
+        map.ai_tend_party_spies(TribeId::Red, &[spy], &list, 1);
+        let u = map.unit(spy).unwrap();
+        assert_eq!(u.statuses.disguise, None, "every 4 turns");
+        assert_eq!(u.arson, Some(hut));
+        map.ai_tend_party_spies(TribeId::Red, &[spy], &list, 4);
+        let u = map.unit(spy).unwrap();
+        assert_eq!(u.statuses.disguise.unwrap().apparent, TribeId::Blue);
+        for run in 5..3000 {
+            map.tick();
+            map.ai_tend_party_spies(TribeId::Red, &[spy], &list, run);
+            if map
+                .unit(spy)
+                .and_then(|u| u.arson)
+                .is_some_and(|b| b == next)
+            {
+                return;
+            }
+        }
+        panic!("never went for the second one");
     }
 
     #[test]

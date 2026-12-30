@@ -5,14 +5,13 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Behaviour
-- [ ] Wildmen: state 34 ("noticing" a person, a
-  head or a vehicle nearby); a new
-  id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Spies (units.md "Spies"): spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
-  task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
+- [ ] Wildmen: state 34 ("noticing" a person, a head or a vehicle nearby) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
+- [ ] [spec] Spies marching with an attack: which 10 buildings their list holds (0x4F5950 not traced; ours: the nearest
+  to the target), and how often the attack task runs (ours: every turn).
+- [ ] Spies (units.md "Spies"): the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] Hover (rev/camera.md "The hovered object", ui-and-editor.md): an alerted enemy building (its alert is not kept in ours)
-  and another tribe's angel of death are always highlighted; a target just clicked flashes with 4 boxes of brackets.
+- [ ] Hover (rev/camera.md "The hovered object", ui-and-editor.md): an alerted enemy building is always highlighted (its alert
+  is not kept in ours). [spec] How long a target just clicked flashes (ours half a second).
 
 ## Statuses and physics
 - [ ] Statuses (units.md, spells.md): the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
@@ -21,9 +20,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 
 ## Vehicles
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).
-- [ ] Boarding: people of the same group within 440 units join the vehicle's group (rev/vehicles.md
-  "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
-- [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
+- [ ] Boarding: the original's boarding clip (ours: the `Jump` pose).
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").
@@ -37,7 +34,8 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Check a unit up a drum tower against a capture of the original (`PERCH_PULL` 0.55 cell: the near half of the
   parapet should cover its lower body, only the head and shoulders showing; rev/camera.md "Draw order: faces and
   sprites, and a person up a tower").
-- [ ] The shaman's climbing spirit pose (VSTART 45; she gets `Dead`, not `Spirit`, today); re-examine `DYING_TICKS`
+- [ ] The shaman's climbing spirit's own frames with an install (VSTART 45: which animation is that? ours the body
+  lying); re-examine `DYING_TICKS`
   (the fall before the spirit).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
 
