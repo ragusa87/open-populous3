@@ -7,6 +7,10 @@ Open work on art for the `--no-original` path and on using the original sprites.
 ## Art (assets.md)
 CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
 - [ ] The characters rebuilt from a new 3D model (the user's decision); the present sprites are left as they are until then.
+- [ ] The user's new building models in place of the kit (`generated_buildings.rs`, contract in
+  `assets/3d/buildings/README.md`). They come as FBX in separate parts, one texture each: join and shrink them to the
+  contract (or read a texture per model), the door's part named `Door`, the flag's material `Tribe`, a scaffold each.
+  A vault whose door is off the middle also needs its sliding slab moved (`vault::slab_at`).
 - [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
 

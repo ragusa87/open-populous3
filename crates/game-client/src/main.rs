@@ -49,6 +49,7 @@ mod dev;
 mod discovery;
 mod discovery_building;
 mod discovery_sparkles;
+mod doorway;
 mod edge_push;
 mod editor;
 mod editor_save;

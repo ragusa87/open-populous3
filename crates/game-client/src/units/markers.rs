@@ -396,6 +396,7 @@ fn animate_markers(
     mut commands: Commands,
     map: Res<CurrentMap>,
     now: Res<SimNow>,
+    (clock, doorways): (Res<super::SimClock>, Res<crate::doorway::Doorways>),
     selection: Res<Selection>,
     art: Option<Res<MarkerArt>>,
     views: Query<(Entity, &UnitView, &Children)>,
@@ -413,7 +414,7 @@ fn animate_markers(
         let Some(u) = map.0.unit(view.0) else {
             continue;
         };
-        let seen = !unseen(&map.0, u);
+        let seen = !unseen(&map.0, u) && !clock.door_pos(u, &map.0, &doorways).1;
         let height = children
             .iter()
             .find_map(|c| bodies.get(c).ok())

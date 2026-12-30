@@ -1,7 +1,8 @@
 //! Generated building kit, made by tools/generate_buildings.py, embedded for synchronous stage
 //! rendering. No install discovery or original data. GLBs are also directly editable in Blender.
 //! Contract: named Body/Scaffold meshes, baked cell-space positions, triangle primitives with
-//! normals, atlas UVs and material colours. Only the material named Tribe follows the owner.
+//! normals, atlas UVs and material colours. Only the material named Tribe follows the owner. A node
+//! named Door, optional, says where people go in: the door's own mesh, drawn with the body, or an empty node.
 
 use crate::game_frame::{GamePos, mirrored};
 use crate::original_models::MeshData;
@@ -11,7 +12,7 @@ use bevy::color::ColorToComponents;
 use bevy::image::{
     CompressedImageFormats, Image, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
 };
-use bevy::math::Vec3;
+use bevy::math::{Mat4, Vec2, Vec3};
 use bevy::render::render_resource::TextureFormat;
 use game_core::building::BuildingKind;
 use game_core::tribes::Owner;
@@ -177,6 +178,35 @@ pub fn flame_bases(kind: BuildingKind) -> Vec<[f32; 3]> {
         .collect()
 }
 
+/// The middle of the threshold of the kind's doorway (cells, building frame), where its model marks it.
+pub fn doorway(kind: BuildingKind) -> Option<Vec2> {
+    decoded(kind)?.door
+}
+
+/// Where the node named `Door` stands in the model (x and z), its parents' transforms applied: the middle of its mesh,
+/// else its own origin.
+fn door_marker(glb: &gltf::Gltf) -> Option<Vec2> {
+    fn find(node: gltf::Node, parent: Mat4) -> Option<Vec2> {
+        let here = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
+        if node.name() == Some("Door") {
+            let boxes = node
+                .mesh()
+                .into_iter()
+                .flat_map(|mesh| mesh.primitives().collect::<Vec<_>>())
+                .map(|p| p.bounding_box())
+                .map(|b| (Vec3::from(b.min), Vec3::from(b.max)));
+            let whole = boxes.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+            let middle = whole.map_or(Vec3::ZERO, |(min, max)| (min + max) / 2.0);
+            let at = here.transform_point3(middle);
+            return Some(Vec2::new(at.x, at.z));
+        }
+        node.children().find_map(|child| find(child, here))
+    }
+    glb.scenes()
+        .flat_map(|scene| scene.nodes())
+        .find_map(|node| find(node, Mat4::IDENTITY))
+}
+
 fn decoded(kind: BuildingKind) -> Option<&'static Decoded> {
     static KIT: OnceLock<Vec<Option<Decoded>>> = OnceLock::new();
     KIT.get_or_init(|| MODELS.iter().map(|bytes| decode(bytes)).collect())[index(kind)?].as_ref()
@@ -186,6 +216,8 @@ fn decoded(kind: BuildingKind) -> Option<&'static Decoded> {
 struct Decoded {
     model: Model,
     tribe: [Vec<bool>; 2],
+    /// See `doorway`.
+    door: Option<Vec2>,
 }
 
 /// A copy of `mesh` with the vertices flagged in `tribe` in the owner's colour.
@@ -204,11 +236,15 @@ fn painted(mesh: &MeshData, tribe: &[bool], owner: Owner) -> MeshData {
 fn decode(bytes: &[u8]) -> Option<Decoded> {
     let glb = gltf::Gltf::from_slice(bytes).ok()?;
     let blob = glb.blob.as_deref()?;
-    let read = |name| -> Option<(MeshData, Vec<bool>)> {
+    let read = |name, with: Option<&str>| -> Option<(MeshData, Vec<bool>)> {
         let mesh = glb.meshes().find(|m| m.name() == Some(name))?;
+        let more = glb.meshes().find(|m| with == m.name() && with.is_some());
         let mut out = MeshData::default();
         let mut tribe = Vec::new();
-        for primitive in mesh.primitives() {
+        for primitive in mesh
+            .primitives()
+            .chain(more.iter().flat_map(|m| m.primitives()))
+        {
             if primitive.mode() != gltf::mesh::Mode::Triangles {
                 return None;
             }
@@ -247,11 +283,12 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
         }
         (!out.indices.is_empty()).then_some((out, tribe))
     };
-    let (body, body_tribe) = read("Body")?;
-    let (scaffold, scaffold_tribe) = read("Scaffold")?;
+    let (body, body_tribe) = read("Body", Some("Door"))?;
+    let (scaffold, scaffold_tribe) = read("Scaffold", None)?;
     Some(Decoded {
         model: Model { body, scaffold },
         tribe: [body_tribe, scaffold_tribe],
+        door: door_marker(&glb),
     })
 }
 
@@ -294,6 +331,52 @@ mod tests {
             assert!(rim.count() > 0, "a bowl top at {x}, {y}, {z}");
         }
         assert!(flame_bases(BuildingKind::WarriorTraining).is_empty());
+    }
+
+    #[test]
+    fn a_door_marker_is_read_through_its_parents() {
+        let model = |name: &str| {
+            let json = format!(
+                r#"{{"asset":{{"version":"2.0"}},"scenes":[{{"nodes":[0]}}],"nodes":[
+                {{"name":"Root","translation":[0.1,0,0],"children":[1]}},
+                {{"name":"{name}","translation":[0.3,0,-0.7]}}]}}"#
+            );
+            door_marker(&gltf::Gltf::from_slice(json.as_bytes()).unwrap())
+        };
+        let door = model("Door").unwrap();
+        assert!(door.distance(Vec2::new(0.4, -0.7)) < 1e-6, "{door}");
+        assert_eq!(model("Body"), None);
+    }
+
+    #[test]
+    fn a_door_of_its_own_mesh_is_where_its_middle_is() {
+        let json = r#"{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],
+            "nodes":[{"name":"Door","mesh":0}],
+            "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],
+            "buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],
+            "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",
+                "min":[-0.3,0,-0.9],"max":[0.5,0.7,-0.7]}]}"#;
+        let door = door_marker(&gltf::Gltf::from_slice(json.as_bytes()).unwrap()).unwrap();
+        assert!(door.distance(Vec2::new(0.1, -0.8)) < 1e-6, "{door}");
+    }
+
+    #[test]
+    fn a_marked_doorway_is_on_the_door_side_of_the_footprint() {
+        for kind in KINDS {
+            let Some(door) = doorway(kind) else { continue };
+            let f = kind.footprint();
+            let at = |v: i32| v as f32 / 512.0;
+            assert!(
+                (door.x - at(f.offset.0)).abs() < at(f.half.0),
+                "{kind:?}: x {door}"
+            );
+            // On the -z half, no further out than the eaves may go.
+            let out = at(f.offset.1) - door.y;
+            assert!(
+                (0.0..=at(f.half.1) + 0.12).contains(&out),
+                "{kind:?}: z {door}"
+            );
+        }
     }
 
     #[test]
