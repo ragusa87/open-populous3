@@ -75,6 +75,7 @@ mod ground_shake;
 mod ground_smoke;
 mod grounded;
 mod hover;
+mod hover_brackets;
 mod hover_cursor;
 mod hud;
 mod input_lock;

@@ -1,6 +1,6 @@
 //! The unit sprites' material (`unit_sprite.wesl`): a kind's frames as colour indices (`palette`) shared by every
 //! tribe, each tribe's colours looked up in its rows of a colour table, filtered by hand (the indices can't be
-//! filtered). The same material draws a hovered unit's halo (`outline`).
+//! filtered).
 
 use super::palette::{ColourIndex, IndexAtlas};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
@@ -43,15 +43,10 @@ pub struct UnitSpriteMaterial {
     /// Every tribe's colours, `rows` rows each (`colour_table`).
     #[texture(1)]
     colours: Handle<Image>,
-    /// x: this tribe's first row in `colours`, y: alpha multiplier, z: outline width in texels (0: the sprite
-    /// itself), w: 1 for pixel art (upscaled by `SPRITE_UPSCALE`), 0 for detailed art (drawn as is).
+    /// x: this tribe's first row in `colours`, y: alpha multiplier, w: 1 for pixel art (upscaled by
+    /// `SPRITE_UPSCALE`), 0 for detailed art (drawn as is).
     #[uniform(2)]
     params: Vec4,
-    #[uniform(3)]
-    outline_colour: LinearRgba,
-    /// The outlined frame's `[u_min, v_min, u_max, v_max]` in `index`.
-    #[uniform(4)]
-    frame_rect: Vec4,
     blend: bool,
 }
 
@@ -69,8 +64,6 @@ impl UnitSpriteMaterial {
             index,
             colours,
             params: Vec4::new(first_row as f32, 1.0, 0.0, pixel_art as u8 as f32),
-            outline_colour: LinearRgba::NONE,
-            frame_rect: Vec4::ZERO,
             blend,
         }
     }
@@ -82,21 +75,6 @@ impl UnitSpriteMaterial {
             blend: true,
             ..self.clone()
         }
-    }
-
-    /// Only the pixels within `width` texels outside the frame at `frame_rect`, in `colour`.
-    pub fn outline(&self, colour: Color, width: f32, frame_rect: Vec4) -> Self {
-        UnitSpriteMaterial {
-            params: self.params.with_y(1.0).with_z(width),
-            outline_colour: colour.into(),
-            frame_rect,
-            blend: false,
-            ..self.clone()
-        }
-    }
-
-    pub fn index(&self) -> &Handle<Image> {
-        &self.index
     }
 }
 

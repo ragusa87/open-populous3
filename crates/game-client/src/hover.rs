@@ -1,7 +1,7 @@
 //! What the mouse is over (`Hovered`) among the views marked `Hoverable` (every unit, wood piles, trees, totems, every
 //! building, vehicles; never the reincarnation site), and how it shows (`stands_out`): a 3D model is drawn under a
-//! see-through grey, the original's grey (rev/camera.md "The hovered object"); a sprite (units, piles) gets our light outline, a quad behind it
-//! that draws only the pixels just outside its silhouette (`hover_outline.wesl`). Nothing on land the player has not
+//! see-through grey, the original's grey (rev/camera.md "The hovered object"); a sprite (units, piles) gets the
+//! original's corner brackets (`hover_brackets.rs`). Nothing on land the player has not
 //! explored is hovered (fog.rs).
 
 use crate::buildings::BuildingView;
@@ -12,35 +12,19 @@ use crate::nature::{HoveredTree, TreeView};
 use crate::object_light::{FLAT, ObjectMaterial};
 use crate::ui_button::Interaction;
 use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_in_sprite};
-use crate::units::sprite_material::UnitSpriteMaterial;
-use crate::units::{PLAYER, UnitInput, UnitSprite, UnitView, world_units};
-use crate::wood::{WoodBody, WoodView};
+use crate::units::{PLAYER, UnitInput, UnitView, world_units};
+use crate::wood::WoodView;
 use crate::world::CurrentMap;
-use bevy::asset::{RenderAssetUsages, embedded_asset};
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{
-    Indices, MeshTag, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues,
-};
-use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
+use bevy::mesh::MeshTag;
 use bevy::prelude::*;
-use bevy::render::render_resource::{
-    AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
-};
-use bevy::shader::ShaderRef;
 use game_core::building::{Building, BuildingId, Stage};
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
 use game_core::totem::TotemId;
 use game_core::tribes::Owner;
-use game_core::unit::UnitId;
-use std::collections::HashMap;
+use game_core::unit::{UnitId, UnitKind};
 
-/// Halo colour: warm white.
-const HALO: Color = Color::srgb(1.0, 0.95, 0.7);
-/// Sprite outline width and the room left for it around the frame, in sprite base pixels.
-const SPRITE_WIDTH_PX: f32 = 1.5;
-const SPRITE_MARGIN_PX: f32 = 2.5;
 /// A click this close to a building's footprint (world units) is on it.
 const BUILDING_MARGIN: i32 = 128;
 
@@ -103,91 +87,11 @@ pub struct Hoverable {
 #[derive(Component)]
 pub struct NoOutline;
 
-/// A halo entity, child of what it outlines.
-#[derive(Component)]
-struct OutlinePart;
-
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
-struct SpriteOutline {
-    #[uniform(0)]
-    color: LinearRgba,
-    #[texture(1)]
-    #[sampler(2)]
-    sprite: Handle<Image>,
-    /// x: outline width in texels.
-    #[uniform(3)]
-    width: Vec4,
-    /// `[u_min, v_min, u_max, v_max]` of this frame's own rect in `sprite`: the whole image for a frame with its
-    /// own dedicated texture, a sub-rect when `sprite` is a shared atlas (`upload_frames`) - the margin
-    /// `sprite_outline_mesh` extrapolates past this rect must still read as "outside the sprite" to the shader,
-    /// not just outside the whole atlas image (`hover_outline.wesl`'s `alpha`).
-    #[uniform(4)]
-    frame_rect: Vec4,
-}
-
-impl Material for SpriteOutline {
-    fn fragment_shader() -> ShaderRef {
-        "embedded://game_client/hover_outline.wesl".into()
-    }
-
-    /// Both sides, like the sprites themselves (some face the camera with their back).
-    fn specialize(
-        _: &MaterialPipeline,
-        descriptor: &mut RenderPipelineDescriptor,
-        _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
-    ) -> Result<(), SpecializedMeshPipelineError> {
-        descriptor.primitive.cull_mode = None;
-        Ok(())
-    }
-}
-
 /// A mesh drawn under a grey layer while its model is hovered.
 #[derive(Component)]
 struct Highlighted;
 
-/// Outline meshes and materials made so far, by the mesh they outline.
-#[derive(Resource, Default)]
-struct OutlineCache {
-    sprites: HashMap<AssetId<Mesh>, (Handle<Mesh>, Handle<SpriteOutline>)>,
-    /// A unit's halo, by its frame's quad and its kind and tribe's material (the quad is shared by every tribe).
-    units: HashMap<
-        (AssetId<Mesh>, AssetId<UnitSpriteMaterial>),
-        (Handle<Mesh>, Handle<UnitSpriteMaterial>),
-    >,
-}
-
-impl OutlineCache {
-    /// Forgets the outlines made from mesh `id`, changed in place: the next one is made again from its new shape.
-    fn forget(&mut self, id: AssetId<Mesh>) {
-        self.sprites.remove(&id);
-        self.units.retain(|(mesh, _), _| *mesh != id);
-    }
-}
-
-fn forget_changed_outlines(
-    mut events: MessageReader<AssetEvent<Mesh>>,
-    mut cache: ResMut<OutlineCache>,
-) {
-    for event in events.read() {
-        if let AssetEvent::Modified { id } = event {
-            cache.forget(*id);
-        }
-    }
-}
-
-/// An outline whose model was despawned before it could follow (a view rebuilt the frame it was made) would stand
-/// alone at the world's origin, where the camera's focus is drawn: it goes.
-fn drop_orphan_outlines(
-    mut commands: Commands,
-    orphans: Query<Entity, (With<OutlinePart>, Without<ChildOf>)>,
-) {
-    for e in &orphans {
-        commands.entity(e).despawn();
-    }
-}
-
-/// Picks what is hovered and outlines it: read its result after this.
+/// Picks what is hovered and highlights it: read its result after this.
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HoverSystems;
 
@@ -195,19 +99,11 @@ pub struct HoverPlugin;
 
 impl Plugin for HoverPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "hover_outline.wesl");
-        app.add_plugins(MaterialPlugin::<SpriteOutline>::default())
+        app.add_plugins(crate::hover_brackets::HoverBracketsPlugin)
             .init_resource::<Hovered>()
-            .init_resource::<OutlineCache>()
             .add_systems(
                 Update,
-                (
-                    forget_changed_outlines,
-                    drop_orphan_outlines,
-                    detect,
-                    draw_outline,
-                    draw_flat,
-                )
+                (detect, draw_flat)
                     .chain()
                     .after(UnitInput)
                     .after(crate::units::UnitViews)
@@ -219,7 +115,7 @@ impl Plugin for HoverPlugin {
     }
 }
 
-/// What gets the halo (or, for a swamp, just a tooltip) when the cursor is on each of these: a unit first, then
+/// What is hovered (for a swamp, just a tooltip) when the cursor is on each of these: a unit first, then
 /// a vehicle, a wood pile, a tree, a totem, a building, a swamp last (it is never in the way of anything else).
 #[allow(clippy::too_many_arguments)]
 pub fn pick(
@@ -566,19 +462,35 @@ fn detect(
     hovered.set_if_neq(Hovered(target));
 }
 
-/// An outline's own look: around a sprite with a texture (wood) or around a unit.
-enum Outline {
-    Sprite(Handle<SpriteOutline>),
-    Unit(Handle<UnitSpriteMaterial>),
+/// Whether the pointer is about to act on what it is over: people selected or a spell aimed (the original's pointer modes
+/// 12 and 13).
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Pointing<'w> {
+    selection: Res<'w, crate::units::selection::Selection>,
+    spell: Res<'w, crate::hud::spells::SelectedSpell>,
 }
 
-/// Whether the thing under the mouse shows it: all but the player's own people and buildings. A disguised spy counts as
-/// one of those it passes for.
-fn stands_out(map: &GameMap, target: HoverTarget) -> bool {
+impl Pointing<'_> {
+    pub fn active(&self) -> bool {
+        !self.selection.units.is_empty() || self.spell.0.is_some()
+    }
+}
+
+/// Whether the thing under the mouse shows it (rev/camera.md "The hovered object", "The hovered person" [exe]): the
+/// player's own, what is neutral, vehicles and any tribe's spies always; another tribe's people and buildings while
+/// `active` (`Pointing`); a wildman and the player's own angel of death never.
+pub fn stands_out(map: &GameMap, target: HoverTarget, active: bool) -> bool {
     let own = Owner::Tribe(PLAYER);
     match target {
-        HoverTarget::Unit(id) => map.unit(id).is_some_and(|u| u.map_owner(PLAYER) != own),
-        HoverTarget::Building(id) => map.building(id).is_some_and(|b| b.owner != own),
+        HoverTarget::Unit(id) => map.unit(id).is_some_and(|u| match u.kind {
+            UnitKind::AngelOfDeath => u.owner != own,
+            _ if u.owner == Owner::Wild => false,
+            UnitKind::Spy => true,
+            _ => active || u.owner == own,
+        }),
+        HoverTarget::Building(id) => map
+            .building(id)
+            .is_some_and(|b| active || b.owner == own || b.owner == Owner::Wild),
         _ => true,
     }
 }
@@ -587,6 +499,7 @@ fn stands_out(map: &GameMap, target: HoverTarget) -> bool {
 fn draw_flat(
     mut commands: Commands,
     hovered: Res<Hovered>,
+    pointing: Pointing,
     map: Res<CurrentMap>,
     models: ModelViews,
     vehicles: Query<(Entity, &crate::views::ViewOf), With<crate::vehicles::VehicleView>>,
@@ -601,7 +514,9 @@ fn draw_flat(
     >,
     flat: Query<Entity, With<Highlighted>>,
 ) {
-    let target = hovered.0.filter(|&t| stands_out(&map.0, t));
+    let target = hovered
+        .0
+        .filter(|&t| stands_out(&map.0, t, pointing.active()));
     let model = target.and_then(|target| match target {
         HoverTarget::Vehicle(id) => vehicles
             .iter()
@@ -629,193 +544,9 @@ fn draw_flat(
     }
 }
 
-/// Keeps one outline on the hovered sprite and none elsewhere [ours: the rule read covers 3D models only].
-#[allow(clippy::too_many_arguments)]
-fn draw_outline(
-    mut commands: Commands,
-    hovered: Res<Hovered>,
-    map: Res<CurrentMap>,
-    mut cache: ResMut<OutlineCache>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    (mut sprite_mats, mut unit_mats): (
-        ResMut<Assets<SpriteOutline>>,
-        ResMut<Assets<UnitSpriteMaterial>>,
-    ),
-    mats: Res<Assets<StandardMaterial>>,
-    images: Res<Assets<Image>>,
-    unit_sprites: Query<(Entity, &UnitSprite)>,
-    wood_views: Query<(&WoodView, &Children)>,
-    wood_bodies: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>), With<WoodBody>>,
-    unit_shapes: Query<(&Mesh3d, &MeshMaterial3d<UnitSpriteMaterial>), Without<OutlinePart>>,
-    mut parts: Query<
-        (
-            Entity,
-            &ChildOf,
-            &mut Mesh3d,
-            Option<&mut MeshMaterial3d<SpriteOutline>>,
-            Option<&mut MeshMaterial3d<UnitSpriteMaterial>>,
-        ),
-        (With<OutlinePart>, Without<WoodBody>),
-    >,
-) {
-    let sprite = match hovered.0.filter(|&t| stands_out(&map.0, t)) {
-        Some(HoverTarget::Unit(id)) => unit_sprites.iter().find(|(_, s)| s.0 == id).map(|(e, _)| e),
-        Some(HoverTarget::Wood(i)) => wood_views
-            .iter()
-            .find(|(v, _)| v.0 == i)
-            .and_then(|(_, c)| c.iter().find(|&e| wood_bodies.contains(e))),
-        _ => None,
-    };
-    let wanted = sprite.and_then(|e| {
-        if let Ok((mesh, mat)) = unit_shapes.get(e) {
-            let key = (mesh.0.id(), mat.0.id());
-            let made = cache.units.get(&key).cloned().or_else(|| {
-                let look = unit_mats.get(&mat.0)?;
-                let atlas_texels = images.get(look.index())?.width() as f32;
-                let (outline, width, frame_rect) =
-                    sprite_outline_mesh(meshes.get(&mesh.0)?, atlas_texels)?;
-                let halo = look.outline(HALO, width, frame_rect);
-                let made = (meshes.add(outline), unit_mats.add(halo));
-                cache.units.insert(key, made.clone());
-                Some(made)
-            })?;
-            return Some((e, made.0, Outline::Unit(made.1)));
-        }
-        let (mesh, mat) = wood_bodies.get(e).ok()?;
-        let made = cache.sprites.get(&mesh.0.id()).cloned().or_else(|| {
-            let texture = mats.get(&mat.0)?.base_color_texture.clone()?;
-            let atlas_texels = images.get(&texture)?.width() as f32;
-            let (outline, width, frame_rect) =
-                sprite_outline_mesh(meshes.get(&mesh.0)?, atlas_texels)?;
-            let made = (
-                meshes.add(outline),
-                sprite_mats.add(SpriteOutline {
-                    color: HALO.into(),
-                    sprite: texture,
-                    width: Vec4::new(width, 0.0, 0.0, 0.0),
-                    frame_rect,
-                }),
-            );
-            cache.sprites.insert(mesh.0.id(), made.clone());
-            Some(made)
-        })?;
-        Some((e, made.0, Outline::Sprite(made.1)))
-    });
-    let mut kept = false;
-    for (part, parent, mut mesh, sprite_mat, unit_mat) in &mut parts {
-        let followed = match (&wanted, sprite_mat, unit_mat) {
-            (Some((e, m, look)), sprite_mat, unit_mat) if !kept && *e == parent.parent() => {
-                match (look, sprite_mat, unit_mat) {
-                    (Outline::Sprite(s), Some(mut mat), _) => {
-                        mat.set_if_neq(MeshMaterial3d(s.clone()));
-                        Some(m)
-                    }
-                    (Outline::Unit(s), _, Some(mut mat)) => {
-                        mat.set_if_neq(MeshMaterial3d(s.clone()));
-                        Some(m)
-                    }
-                    _ => None,
-                }
-            }
-            _ => None,
-        };
-        if let Some(m) = followed {
-            mesh.set_if_neq(Mesh3d(m.clone()));
-            kept = true;
-        } else {
-            commands.entity(part).despawn();
-        }
-    }
-    if let Some((e, mesh, look)) = wanted.filter(|_| !kept) {
-        let mut part = commands.spawn((
-            OutlinePart,
-            NotShadowCaster,
-            Mesh3d(mesh),
-            Transform::default(),
-            ChildOf(e),
-        ));
-        match look {
-            Outline::Sprite(s) => part.insert(MeshMaterial3d(s)),
-            Outline::Unit(s) => part.insert(MeshMaterial3d(s)),
-        };
-    }
-}
-
-/// A sprite quad (`units::sprite_quad`/`sprite_quad_uv`) grown by `SPRITE_MARGIN_PX` on every side, its UVs
-/// extrapolated past the frame's own rect (read from its baked `ATTRIBUTE_UV_0`, not assumed to be 0..1: a
-/// shared atlas, `upload_frames`, bakes a sub-rect instead) so the frame keeps its place, the outline
-/// width in texels for a texture `atlas_texels` wide (the frame's own pixel width when it has a dedicated
-/// texture, the whole shared atlas's otherwise - only `(u1 - u0) * atlas_texels`, this frame's own share of it,
-/// sets the texel density right), and that same frame rect (`[u_min, v_min, u_max, v_max]`) for the shader to
-/// clamp against. None if the mesh is not such a quad.
-pub fn sprite_outline_mesh(quad: &Mesh, atlas_texels: f32) -> Option<(Mesh, f32, Vec4)> {
-    let Some(VertexAttributeValues::Float32x3(p)) = quad.attribute(Mesh::ATTRIBUTE_POSITION) else {
-        return None;
-    };
-    let Some(VertexAttributeValues::Float32x2(uv0)) = quad.attribute(Mesh::ATTRIBUTE_UV_0) else {
-        return None;
-    };
-    let (l, r) = p
-        .iter()
-        .fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v[0]), b.max(v[0])));
-    let (b, t) = p
-        .iter()
-        .fold((f32::MAX, f32::MIN), |(a, c), v| (a.min(v[1]), c.max(v[1])));
-    let (w, h) = (r - l, t - b);
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let (u0, v0) = uv0.iter().fold((f32::MAX, f32::MAX), |(au, av), uv| {
-        (au.min(uv[0]), av.min(uv[1]))
-    });
-    let (u1, v1) = uv0.iter().fold((f32::MIN, f32::MIN), |(au, av), uv| {
-        (au.max(uv[0]), av.max(uv[1]))
-    });
-    let frame_texels = atlas_texels * (u1 - u0);
-    let m = SPRITE_MARGIN_PX * crate::units::PIXEL;
-    let (l2, r2, t2, b2) = (l - m, r + m, t + m, b - m);
-    let uv = |x: f32, y: f32| [u0 + (x - l) / w * (u1 - u0), v0 + (t - y) / h * (v1 - v0)];
-    let mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        vec![[l2, t2, 0.0], [r2, t2, 0.0], [r2, b2, 0.0], [l2, b2, 0.0]],
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; 4])
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_UV_0,
-        vec![uv(l2, t2), uv(r2, t2), uv(r2, b2), uv(l2, b2)],
-    )
-    .with_inserted_indices(Indices::U32(vec![0, 2, 1, 0, 3, 2]));
-    Some((
-        mesh,
-        SPRITE_WIDTH_PX * crate::units::PIXEL * frame_texels / w,
-        Vec4::new(u0, v0, u1, v1),
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_mesh_changed_in_place_loses_its_outlines() {
-        let (changed, other) = (
-            Handle::<Mesh>::default().id(),
-            AssetId::<Mesh>::Uuid {
-                uuid: bevy::asset::uuid::Uuid::from_u128(1),
-            },
-        );
-        let mut cache = OutlineCache::default();
-        for id in [changed, other] {
-            cache.sprites.insert(id, default());
-        }
-        cache.forget(changed);
-        assert_eq!(cache.sprites.keys().collect::<Vec<_>>(), vec![&other]);
-    }
-    use crate::units::{PLAYER, sprite_quad};
 
     #[test]
     fn a_building_is_under_the_cursor_anywhere_on_its_model_the_nearest_first() {
@@ -1032,83 +763,24 @@ mod tests {
     }
 
     #[test]
-    fn the_sprite_outline_quad_keeps_the_frame_in_place() {
-        let quad = sprite_quad(Vec2::new(20.0, 40.0), Vec2::new(10.0, 36.0));
-        let (outline, width, frame_rect) = sprite_outline_mesh(&quad, 80.0).unwrap();
-        let Some(VertexAttributeValues::Float32x2(uv)) = outline.attribute(Mesh::ATTRIBUTE_UV_0)
-        else {
-            panic!()
-        };
-        let m = SPRITE_MARGIN_PX / 20.0;
-        assert!(
-            (uv[0][0] + m).abs() < 1e-5 && (uv[1][0] - 1.0 - m).abs() < 1e-5,
-            "{uv:?}"
-        );
-        assert!(
-            (width - SPRITE_WIDTH_PX * 4.0).abs() < 1e-4,
-            "80 texels over 20 px: 4 per px, {width}"
-        );
-        assert_eq!(
-            frame_rect,
-            Vec4::new(0.0, 0.0, 1.0, 1.0),
-            "a dedicated (non-atlas) texture: the frame is the whole image"
-        );
-    }
-
-    #[test]
-    fn a_shared_atlas_frame_keeps_its_own_sub_rect_for_the_margin_and_the_shader() {
-        // A frame packed at [0.25, 0.5]x[0.6, 0.8] of a shared atlas (`upload_frames`), not the whole image.
-        let quad = crate::units::sprite_quad_uv(
-            Vec2::new(20.0, 40.0),
-            Vec2::new(10.0, 36.0),
-            [0.25, 0.6, 0.5, 0.8],
-        );
-        let (outline, width, frame_rect) = sprite_outline_mesh(&quad, 80.0).unwrap();
-        assert_eq!(
-            frame_rect,
-            Vec4::new(0.25, 0.6, 0.5, 0.8),
-            "read from the quad's own baked uv, not assumed to be 0..1"
-        );
-        assert!(
-            (width - SPRITE_WIDTH_PX * 1.0).abs() < 1e-4,
-            "texel density from this frame's own 20-texel share of the 80-texel atlas (a quarter of it) over 20 px: 1 per px, not 4 per px from the whole atlas, {width}"
-        );
-        let Some(VertexAttributeValues::Float32x2(uv)) = outline.attribute(Mesh::ATTRIBUTE_UV_0)
-        else {
-            panic!()
-        };
-        let m = SPRITE_MARGIN_PX / 20.0 * (0.5 - 0.25);
-        assert!(
-            (uv[0][0] - (0.25 - m)).abs() < 1e-5 && (uv[1][0] - (0.5 + m)).abs() < 1e-5,
-            "margin extrapolated within the frame's own rect, not the atlas's: {uv:?}"
-        );
-    }
-
-    #[test]
-    fn only_what_is_not_the_player_s_stands_out() {
-        use game_core::time::Ticks;
+    fn what_is_theirs_neutral_or_a_spy_stands_out_enemies_only_while_pointing() {
         use game_core::tribes::TribeId;
-        use game_core::unit::UnitKind;
         let mut map = GameMap::sandbox_units();
-        let mut add = |owner| map.spawn(owner, UnitKind::Spy, (0, 0)).id;
-        let own = add(Owner::Tribe(PLAYER));
-        let own_disguised = add(Owner::Tribe(PLAYER));
-        let foreign = add(Owner::Tribe(TribeId::Red));
-        let passing_for_ours = add(Owner::Tribe(TribeId::Red));
-        let wild = add(Owner::Wild);
-        for u in &mut map.units {
-            if u.id == own_disguised {
-                u.disguise_as(TribeId::Red, Ticks::ZERO);
-            } else if u.id == passing_for_ours {
-                u.disguise_as(PLAYER, Ticks::ZERO);
-            }
+        let red = Owner::Tribe(TribeId::Red);
+        let mut add = |owner, kind| HoverTarget::Unit(map.spawn(owner, kind, (0, 0)).id);
+        let own = add(Owner::Tribe(PLAYER), UnitKind::Brave);
+        let enemy = add(red, UnitKind::Brave);
+        let spy = add(red, UnitKind::Spy);
+        let wild = add(Owner::Wild, UnitKind::Wildman);
+        let own_angel = add(Owner::Tribe(PLAYER), UnitKind::AngelOfDeath);
+        let shows = |t, active| stands_out(&map, t, active);
+        for t in [own, spy, HoverTarget::Tree(0), HoverTarget::Wood(0)] {
+            assert!(shows(t, false) && shows(t, true), "{t:?}");
         }
-        let shows = |id| stands_out(&map, HoverTarget::Unit(id));
-        assert!(shows(foreign) && shows(wild));
-        assert!(!shows(own) && !shows(own_disguised));
-        assert!(!shows(passing_for_ours), "would give the spy away");
-        assert!(stands_out(&map, HoverTarget::Tree(0)));
-        assert!(stands_out(&map, HoverTarget::Vehicle(Id::from_raw(1))));
+        assert!(!shows(enemy, false) && shows(enemy, true));
+        for t in [wild, own_angel] {
+            assert!(!shows(t, false) && !shows(t, true), "{t:?}");
+        }
     }
 
     #[test]
@@ -1118,6 +790,8 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(CurrentMap(map))
             .insert_resource(Hovered(Some(HoverTarget::Tree(3))))
+            .init_resource::<crate::units::selection::Selection>()
+            .init_resource::<crate::hud::spells::SelectedSpell>()
             .add_systems(Update, draw_flat);
         let part = || MeshMaterial3d(Handle::<ObjectMaterial>::default());
         let world = app.world_mut();

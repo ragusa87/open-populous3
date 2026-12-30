@@ -711,13 +711,15 @@ wood pieces, trees, totems and every building, any tribe or neutral (the player'
 but not highlighted). The reincarnation site gets
 none. Not over the panel, nor while a blueprint is out. While a spell is aimed the highlight shows what it would
 land on, and the spell is cast on a hovered building or totem's centre, like a click (`hovered_site`).
-- The player's own people and buildings are never highlighted, all the rest is (`stands_out` [ours]: the original does
-  nearly the reverse, rev/camera.md "Object face shading"), a vehicle of theirs included. An enemy spy passing for one of theirs is not either [ours].
+- What is highlighted (`stands_out`) [exe] (rev/camera.md "The hovered object", "The hovered person"): the player's own
+  people and buildings, what is neutral (trees, wood, totems), any vehicle and any tribe's spy always; another tribe's
+  people and buildings only with people selected or a spell aimed (`hover::Pointing`); wildmen never. Not done: an alerted enemy
+  building always is, and the angel of death ([backlog](../todo/units.md)).
 - 3D models (trees, buildings, totems, vehicles): covered 35 % by a flat grey 200 (`FLAT_COVER`), by a mesh tag the
   object shader reads (`object_light::FLAT`). The grey is the original's, which covers the model whole [exe]; seeing through it is ours. Smoke puffs are left out (`NoOutline`).
-- Sprites (units, wood pieces): a warm white outline [ours: the original draws corner brackets], a quad 2.5 px larger behind the sprite with `hover_outline.wesl`, which draws only
-  the pixels within 1.5 px outside the sprite's alpha (16 samples), both sides.
-- Outline meshes are made once per source mesh and kept (`OutlineCache`).
+- Sprites (units, wood pieces): four corner brackets round the frame as drawn on screen (`hover_brackets.rs`) [exe]:
+  6 px of a 480-line screen along each side, two boxes 1 px apart, in tint 2's cream, their opacity pulsing from 15/16 down
+  to 9/16 and back over 12 frames, at 12 a second [guess: the original's draw rate is not measured].
 - Dev: `HOVER=unit:3` (a unit's id, or `building` and an id; or `wood`, `tree`, `totem` and an index in its `GameMap`
   list) forces it for a shot.
 The hovered unit also shows its health bar (units.md). A building rested on for `HOVER_SECS` shows its tooltip

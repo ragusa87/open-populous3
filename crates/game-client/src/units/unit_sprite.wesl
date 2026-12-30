@@ -5,11 +5,9 @@ const UPSCALE: i32 = constants::UPSCALE;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var index_tex: texture_2d<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var colours: texture_2d<f32>;
-// x: this tribe's first row in `colours`, y: alpha multiplier, z: outline width in texels (0: the sprite itself),
+// x: this tribe's first row in `colours`, y: alpha multiplier,
 // w: 1 for pixel art (drawn `UPSCALE` times larger, rounded by Scale2x), 0 for detailed art.
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> params: vec4<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(3) var<uniform> outline_colour: vec4<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(4) var<uniform> frame_rect: vec4<f32>;
 
 fn index_at(p: vec2<i32>) -> u32 {
     let size = vec2<i32>(textureDimensions(index_tex));
@@ -101,34 +99,8 @@ fn filtered(uv: vec2<f32>) -> vec4<f32> {
     return blend4(colour_of(k[0]), colour_of(k[1]), colour_of(k[2]), colour_of(k[3]), t.zw);
 }
 
-// Inside the outlined frame's silhouette (plain texels: enough for a halo, and cheap).
-fn solid(uv: vec2<f32>) -> bool {
-    if any(uv < frame_rect.xy) || any(uv > frame_rect.zw) {
-        return false;
-    }
-    return plain(uv).a > 0.5;
-}
-
-fn outline(uv: vec2<f32>) -> vec4<f32> {
-    if solid(uv) {
-        discard;
-    }
-    let step = params.z / vec2<f32>(textureDimensions(index_tex));
-    for (var i = 0; i < 16; i++) {
-        let a = f32(i) * 0.3926991;
-        if solid(uv + vec2(cos(a), sin(a)) * step) {
-            return outline_colour;
-        }
-    }
-    discard;
-    return outline_colour;
-}
-
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
-    if params.z > 0.0 {
-        return outline(in.uv);
-    }
     var c = filtered(in.uv);
     c.a *= params.y;
     @if(MAY_DISCARD)
