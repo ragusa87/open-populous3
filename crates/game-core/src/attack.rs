@@ -80,6 +80,7 @@ impl GameMap {
     /// building, no longer invisible (`status::Statuses::invisible`).
     pub(crate) fn go_attack(&mut self, i: usize, target: Target) {
         if let Some(to) = self.attack_goal(&self.units[i], target) {
+            let to = self.attack_way(&self.units[i], target, to);
             self.reveal_targeted(target);
             self.units[i].attack(target, to);
             if matches!(target, Target::Building(_)) {
@@ -110,6 +111,27 @@ impl GameMap {
             && crate::unit::torus_delta(attacker.z, door.1).abs() <= crate::wreck::AT_DOOR;
         let inside = self.walls.at(attacker.cell()) == Some(b.id);
         Some((b.id, at_door || inside))
+    }
+
+    /// Where `attacker` walks to for its target at `goal`: the door first of the building it goes into (`way_in`), and
+    /// the door too of any other whose walls hide the target for now (knocked down in there, carried out, at home)
+    /// [ours]: no route leads through the walls, and it would give up as stranded.
+    fn attack_way(&self, attacker: &Unit, target: Target, goal: (u16, u16)) -> (u16, u16) {
+        if !matches!(target, Target::Unit(_)) {
+            return goal;
+        }
+        match self.way_in(attacker, target) {
+            Some((b, false)) => self.building(b).map_or(goal, |b| b.door()),
+            Some((_, true)) => goal,
+            None => {
+                let cell = |p: (u16, u16)| (crate::unit::cell_of(p.0), crate::unit::cell_of(p.1));
+                let walls = self.walls.at(cell(goal));
+                walls
+                    .filter(|_| walls != self.walls.at(attacker.cell()))
+                    .and_then(|b| self.building(b))
+                    .map_or(goal, |b| b.door())
+            }
+        }
     }
 
     /// Whether `attacker` waits beside its target `target` rather than closing in: the target is in a challenge (a
@@ -165,10 +187,7 @@ impl GameMap {
                     self.units[i].hold()
                 }
                 (Some(to), Target::Unit(_)) => {
-                    let to = match self.way_in(&self.units[i], target) {
-                        Some((b, false)) => self.building(b).map_or(to, |b| b.door()),
-                        _ => to,
-                    };
+                    let to = self.attack_way(&self.units[i], target, to);
                     self.units[i].retarget(to)
                 }
                 (Some(to), Target::Building(_)) => self.units[i].retarget(to),
@@ -227,6 +246,34 @@ mod tests {
         }
         let action = map.unit(a).unwrap().action;
         assert!(matches!(action, Action::Challenge { .. }), "{action:?}");
+    }
+
+    #[test]
+    fn a_target_down_behind_a_building_s_walls_is_awaited_at_its_door() {
+        let (mut map, a, t) = duel(UnitKind::Warrior, UnitKind::Brave);
+        map.units.retain(|u| u.id == a || u.id == t);
+        let at = map.unit(t).map(|u| (u.x, u.z)).unwrap();
+        let hut = map.add_building(crate::building::Building::new(
+            crate::building::BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            at.0,
+            at.1,
+            0,
+        ));
+        map.update_walls();
+        let (door, middle) = map.building(hut).map(|b| (b.door(), b.middle())).unwrap();
+        attack(&mut map, a, t);
+        for _ in 0..200 {
+            // Held down in there.
+            let u = map.unit_mut(t).unwrap();
+            ((u.x, u.z), u.inside, u.action) = (middle, None, Action::Tumbling);
+            map.tick();
+            let action = map.unit(a).unwrap().action;
+            assert!(matches!(action, Action::Attacking { .. }), "{action:?}");
+        }
+        let u = map.unit(a).unwrap();
+        let off = |a: u16, b: u16| crate::unit::torus_delta(a, b).abs();
+        assert!(off(u.x, door.0) + off(u.z, door.1) < 128, "at the door");
     }
 
     #[test]

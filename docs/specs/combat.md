@@ -65,7 +65,9 @@ rev/README.md (sections named below); the names here are ours. Tags: **[exe]** t
   is a cell off, or, the attacker standing at `to`, at all (else it stood for good where its target had been, just out
   of reach); a target gone, dead or no longer an enemy stops the attack (Idle). While the target is in the air
   or tumbling, the attacker's stuck watch (units.md `Stranded`) starts afresh each turn [ours: it may be sliding where
-  no route leads for a while, a steep quarter or past Armageddon's rim, which stranded its chasers]. Once within
+  no route leads for a while, a steep quarter or past Armageddon's rim, which stranded its chasers]. A target hidden
+  by a building's walls (knocked down in there, carried out, at home) is walked to by that building's door [ours,
+  `attack_way`: no route leads through walls, and its attackers gave up with their arms up]. Once within
   reach of a person, a challenge starts (below).
 
 ## Challenge
