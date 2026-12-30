@@ -43,13 +43,15 @@ pub fn pick_hut(huts: &[HutRoom]) -> Option<BuildingId> {
 }
 
 impl GameMap {
-    /// The tribe's finished huts with room, as seen from `cell`.
+    /// The tribe's finished huts with room, as seen from `cell`, a walk away from it [ours: the original's check, if any,
+    /// is not traced].
     fn huts_with_room(&self, owner: TribeId, cell: (i32, i32)) -> Vec<HutRoom> {
         let size = self.terrain.size() as i32;
         let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
         self.buildings
             .iter()
             .filter(|b| b.owner == owner && b.stage() == Stage::Built)
+            .filter(|b| matches!(b.kind, BuildingKind::Hut { .. }) && self.walk_leads_in(cell, b))
             .filter_map(|b| {
                 let BuildingKind::Hut { size: s } = b.kind else {
                     return None;
@@ -70,7 +72,14 @@ impl GameMap {
             .collect()
     }
 
-    /// Task 3's person: the first homeless one at rest (not the shaman, a ghost, someone at work or aboard, or a standing guard); with
+    /// Whether a walk leads from `cell` to the door of `b`.
+    pub(crate) fn walk_leads_in(&self, cell: (i32, i32), b: &crate::building::Building) -> bool {
+        let (x, z) = b.door();
+        let door = (crate::unit::cell_of(x), crate::unit::cell_of(z));
+        cell == door || self.walk_leads(cell, door)
+    }
+
+    /// Task 3's person: the first homeless one at rest with a hut to walk to (not the shaman, a ghost, someone at work or aboard, or a standing guard); with
     /// none, the first housed in a hut who is alone there or in a large hut.
     fn person_to_house(&self, owner: TribeId) -> Option<UnitId> {
         let ours = |u: &Unit| {
@@ -85,6 +94,7 @@ impl GameMap {
                     && u.work.is_none()
                     && u.post().is_none()
                     && u.is_free()
+                    && !self.huts_with_room(owner, u.cell()).is_empty()
             })
             .or_else(|| {
                 self.units.iter().find(|u| {
@@ -115,7 +125,15 @@ impl GameMap {
         let Some(u) = self.unit(id) else {
             return false;
         };
-        let (cell, current) = (u.cell(), u.inside.map(|i| i.building));
+        let (cell, current) = (
+            u.inside.map_or(u.cell(), |i| {
+                (
+                    crate::unit::cell_of(i.door.0),
+                    crate::unit::cell_of(i.door.1),
+                )
+            }),
+            u.inside.map(|i| i.building),
+        );
         let Some(hut) = pick_hut(&self.huts_with_room(owner, cell)) else {
             return false;
         };
@@ -216,5 +234,36 @@ mod tests {
             !map.ai_house_a_person(TribeId::Red),
             "alone in the only hut: nowhere better"
         );
+    }
+
+    #[test]
+    fn whoever_the_sea_parts_from_the_huts_is_passed_over_for_the_next() {
+        let mut terrain = Heightmap::new(64);
+        for z in 0..64 {
+            for x in 0..64 {
+                // Two islands, the first person on the one without a hut.
+                let land = (5..15).contains(&x) || (25..40).contains(&x);
+                terrain.set(x, z, if land { 100 } else { 0 });
+            }
+        }
+        let sites = vec![ReincarnationSite::at_cell(TribeId::Red, (30, 20), 100)];
+        let mut map = GameMap::bare("t", terrain, sites);
+        map.ai.push(NativeAi::new(TribeId::Red));
+        map.ai_set_state(TribeId::Red, state::HOUSE_A_PERSON, true);
+        map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            34 * 512,
+            20 * 512,
+            0,
+        ));
+        let mut brave = |x: u16| {
+            map.spawn(TribeId::Red, UnitKind::Brave, (x * 512, 22 * 512))
+                .id
+        };
+        let (away, home) = (brave(10), brave(29));
+        assert!(map.ai_house_a_person(TribeId::Red));
+        assert!(map.unit(away).unwrap().is_free());
+        assert!(!map.unit(home).unwrap().is_free());
     }
 }

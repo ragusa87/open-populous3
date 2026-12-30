@@ -65,8 +65,16 @@ impl GameMap {
             buildings: false,
             training: true,
         };
+        // Nobody across the sea [ours]: they would stand stranded where they are.
+        let walks = |u: &crate::unit::Unit| {
+            let from = u.inside.map_or((u.x, u.z), |i| i.door);
+            let cell = (crate::unit::cell_of(from.0), crate::unit::cell_of(from.1));
+            self.building(tower)
+                .is_some_and(|b| self.walk_leads_in(cell, b))
+        };
         let Some(unit) = self.ai_pick_one(site, skip, |u| {
             u.owner == owner
+                && walks(u)
                 && allowed.contains(&u.kind)
                 && !u.statuses.ghost
                 && u.aboard.is_none()
