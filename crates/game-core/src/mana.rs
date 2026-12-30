@@ -217,10 +217,10 @@ impl ManaPool {
 
     /// The distribution (rev/economy.md "Mana distribution and cast cost"): the training units' `stores` making
     /// nothing give some back; then, with mana to give, those making something take their share of half of it
-    /// (`production::charge`). A computer player banks the rest and pays its debts from the bank. A human's rest
+    /// (`production::charge`). A computer player banks the rest. A human's rest
     /// charges the spells (`SpellBook::charge`); with no spell charging, the stores take another share; what is left
-    /// is lost. A human's debt comes out of the training stores (up to half of it), then of the mana poured into the
-    /// spells, never of a charge; what neither covers is dropped.
+    /// is lost. A debt comes out of the training stores (up to half of it), then of a computer's bank or of the mana a
+    /// human poured into its spells, never of a charge; what neither covers is dropped.
     pub fn distribute(
         &mut self,
         book: &mut SpellBook,
@@ -243,7 +243,8 @@ impl ManaPool {
             } else {
                 Mana::ZERO
             };
-            self.bank = (self.bank.saturating_sub(debt) + left).min(MAX_MANA);
+            let taken = production::take_back(stores, Mana(debt.0 / 2));
+            self.bank = (self.bank.saturating_sub(debt.saturating_sub(taken)) + left).min(MAX_MANA);
             return;
         }
         if debt > Mana::ZERO {
@@ -689,6 +690,22 @@ mod tests {
         assert!(pool.affords(Mana(600)) && !pool.affords(Mana(601)));
         pool.distribute(&mut b, &mut [], Controller::Computer, UPDATE_EVERY);
         assert_eq!(pool.bank, Mana(600));
+        // Its buildings that are training give back up to half first, each capped at its store.
+        let making = |stored| Production {
+            stored,
+            cost: 3500,
+            short: false,
+        };
+        let (mut warrior, mut spy) = (making(30), making(500));
+        pool.spend(Mana(400));
+        pool.distribute(
+            &mut b,
+            &mut [&mut warrior, &mut spy],
+            Controller::Computer,
+            UPDATE_EVERY,
+        );
+        assert_eq!((warrior.stored, spy.stored), (0, 400), "100 asked of each");
+        assert_eq!(pool.bank, Mana(600 - 270));
     }
 
     #[test]

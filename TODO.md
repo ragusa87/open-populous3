@@ -18,8 +18,7 @@ and buildings).
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, vehicle extras, building selection, unidentified anims, CC0 clips.
 - [Spells](docs/todo/spells.md): Angel of Death leftovers, Armageddon's client and tuning,
   Whirlwind leftovers, Flatten/Land Bridge looks.
-- [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
-  advisor byte.
+- [Mana](docs/todo/mana.md): nothing open.
 - [Buildings](docs/todo/buildings.md): per-part generated kit, building models and add-ons, checks in play.
 - [Wood](docs/todo/wood.md): the shadow under wood on the ground.
 - [Worship](docs/todo/worship.md): the level-15 prison checks, the
@@ -49,7 +48,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 
 - [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia leftovers, minimap leftovers, original panel
   and keymap leftovers, more objects in the editor.
-- [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
+- [Tooltips](docs/todo/tooltips.md): the query's icons, an in-game check of two rows.
 - [Menu and sandboxes](docs/todo/menu.md): original look leftovers (in-game slider set, font over a game), star map,
   campaign flags, the tutorial's rechecks, saved-game leftovers, more sandboxes.
 - [Camp fire](docs/todo/campfire.md): done; its plan's marks are with the buildings.

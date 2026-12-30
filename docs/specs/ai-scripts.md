@@ -1131,8 +1131,11 @@ Other internal variables worth noting:
 - `INT_CP_FREE_ENTRIES` (`FREE_ENTRIES(pn)` in Lua): the computer player's free task slots, out of 10 [guess, from the
   name]. Ours has no slots: its raids, gatherings, prayers, vehicle patrols and the shaman's errands count as one each
   (`GameMap::ai_free_entries`).
-- **Implemented** (`ai_script.rs` `stock`): `INT_MY_MANA` and `INT_<colour>_MANA` (`GameMap::mana_held`),
-  `INT_M_SPELL_<x>_COST` (the tribe's own spell book; 0 for burn), `INT_<c>_VEHICLE_BOAT`/`_AIRSHIP` (vehicles owned),
+- `INT_MY_MANA` is the tribe's banked mana as the previous turn left it, unscaled: 0 on turn 0, no charges, poured or
+  stored mana in it. `INT_BLUE_MANA`..`INT_GREEN_MANA` are the same by colour (0 for a human tribe), and
+  `INT_M_SPELL_x_COST` is the spell's cost in mana, unscaled [exe] (rev/ai.md "INT_MY_MANA and the spell costs in a
+  script"). Only `INT_ATTR_*` can be set, each a byte.
+- **Implemented** (`ai_script.rs` `stock`): those mana and cost variables (the tribe's own spell book; burn, in no book, 1.2 of a Blast), `INT_<c>_VEHICLE_BOAT`/`_AIRSHIP` (vehicles owned),
   `INT_WILD_PEOPLE`. Not `INT_CAMERA_*` (no shipped level reads them).
 - `INT_NUM_SHAMEN_DEFENDERS` counts the shaman's guards. `INT_CAMERA_*` is the human's camera.
 - Name pairs between the scripts and the engine [lua]:

@@ -300,8 +300,8 @@ amounts as `Mana`. As in the original [exe] (rev/economy.md "Mana distribution a
   the spells taking mana, in spell number order; a spell that fills hands its leftover back and the whole is split
   again; otherwise the odd mana is lost, and so is a share of less than one each. With no spell charging, a second
   share tops the stores up (`production::top_up`); what is left is lost: **a human tribe never banks**.
-- A debt: a computer pays it from its bank. A human's training buildings making something give back up to half of
-  it (`production::take_back`), the poured mana the rest (`SpellBook::drain`), paused spells included, never a
+- A debt: the training buildings making something give back up to half of it (`production::take_back`). A computer's
+  bank pays the rest, a human's poured mana (`SpellBook::drain`), paused spells included, never a
   charge; what they do not hold is dropped.
 
 A human's cast takes one charge and no mana. A computer's takes a charge too when there is one, else the spell's cost

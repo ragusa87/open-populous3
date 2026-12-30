@@ -177,11 +177,16 @@ fn person_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> 
     )
 }
 
-/// What a tribe has to spend: `INT_WILD_PEOPLE`, `INT_<colour>_MANA`, `INT_MY_MANA` (`GameMap::mana_held`),
+/// What a tribe has to spend: `INT_WILD_PEOPLE`; `INT_<colour>_MANA` and `INT_MY_MANA`, the bank as the last turn's
+/// distribution left it, 0 for a human (rev/ai.md "INT_MY_MANA and the spell costs in a script" [exe]);
 /// `INT_M_SPELL_<x>_COST`, `INT_<c>_VEHICLE_*`, `INT_CP_FREE_ENTRIES` and `INT_NUM_SHAMEN_DEFENDERS`.
 fn stock(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
     use crate::vehicle::VehicleKind;
-    let mana = |tribe| map.mana_held(tribe).0.min(i32::MAX as u32) as i32;
+    let mana = |tribe: TribeId| {
+        map.tribe_state
+            .get(tribe.as_usize())
+            .map_or(0, |t| t.mana.bank.0.min(i32::MAX as u32) as i32)
+    };
     Some(match var.0 {
         10 => map
             .units
@@ -214,8 +219,12 @@ fn stock(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
     })
 }
 
-/// The mana the spell script code `code` costs `owner`, 0 for one it cannot have.
+/// The mana the spell script code `code` costs `owner`, whether it has it or not; burn, which nothing casts, 1.2 of a
+/// Blast (12 000 to 10 000, rev/spell-effects.md "Per spell" [exe]).
 fn spell_cost(map: &GameMap, owner: TribeId, code: u16) -> i32 {
+    if code == 1184 {
+        return (spell_cost(map, owner, 1185) as i64 * 6 / 5) as i32;
+    }
     spell_kind_from_model(Field::Const(code as i32))
         .and_then(|kind| map.tribe_state.get(owner.as_usize())?.spells.slot(kind))
         .map_or(0, |s| s.stats.cost.min(i32::MAX as u32) as i32)
@@ -433,7 +442,8 @@ impl Env for ScriptEnv<'_> {
     }
 
     fn write_attr(&mut self, var: InternalVar, value: i32) {
-        self.map.ai_set_attr(self.owner, var, value);
+        // An attribute is a byte (rev/ai.md "INT_MY_MANA and the spell costs in a script" [exe]).
+        self.map.ai_set_attr(self.owner, var, value & 0xFF);
     }
 
     fn random_100(&mut self) -> i32 {
@@ -2480,13 +2490,17 @@ mod tests {
             let book = &map.tribe_state[TribeId::Red as usize].spells;
             book.slot(kind).unwrap().stats.cost as i32
         };
-        let (blast, volcano, shield) = (
+        let (blast, volcano, armageddon, shield) = (
             cost(&map, SpellKind::Blast),
             cost(&map, SpellKind::Volcano),
+            cost(&map, SpellKind::Armageddon),
             cost(&map, SpellKind::MagicalShield),
         );
         assert!(blast > 0 && volcano > blast);
-        let held = map.mana_held(TribeId::Blue).0 as i32;
+        // A human never banks: what it holds elsewhere does not show.
+        map.tribe_state[TribeId::Blue as usize]
+            .mana
+            .add(Mana(5_000));
         let env = ScriptEnv {
             map: &mut map,
             owner: TribeId::Red,
@@ -2497,11 +2511,12 @@ mod tests {
         for (var, want) in [
             ("INT_MY_MANA", 123_456),
             ("INT_RED_MANA", 123_456),
-            ("INT_BLUE_MANA", held),
-            ("INT_M_SPELL_BURN_COST", 0),
+            ("INT_BLUE_MANA", 0),
+            ("INT_M_SPELL_BURN_COST", blast * 6 / 5),
             ("INT_M_SPELL_BLAST_COST", blast),
             ("INT_M_SPELL_VOLCANO_COST", volcano),
             ("INT_M_SPELL_SHIELD_COST", shield),
+            ("INT_M_SPELL_WRATH_OF_GOD_COST", armageddon),
             ("INT_M_VEHICLE_BOAT", 2),
             ("INT_M_VEHICLE_AIRSHIP", 0),
             ("INT_Y_VEHICLE_AIRSHIP", 1),
@@ -2511,6 +2526,42 @@ mod tests {
             let index = (0..1300).map(InternalVar).find(|v| v.name() == Some(var));
             assert_eq!(env.int_var(index.unwrap()), want, "{var}");
         }
+    }
+
+    #[test]
+    fn mana_shows_in_a_script_once_the_turn_has_banked_it_and_cannot_be_set() {
+        use pop3_ai_script::interp::Env;
+        fn env(map: &mut GameMap) -> ScriptEnv<'_> {
+            ScriptEnv {
+                map,
+                owner: TribeId::Red,
+                partial: std::cell::Cell::new(false),
+                dirty: Vec::new(),
+                vanished: Vec::new(),
+            }
+        }
+        const MY_MANA: InternalVar = InternalVar(1048);
+        const BLAST_COST: InternalVar = InternalVar(1050);
+        let mut map = map_with_ai_and_script(TribeId::Red, script_of(vec![]));
+        map.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red])
+            .with_ai_scripts([0, 1, 0, 0]);
+        let pays = |map: &mut GameMap| {
+            let env = env(map);
+            env.int_var(MY_MANA) > env.int_var(BLAST_COST)
+        };
+        let red = TribeId::Red as usize;
+        map.tribe_state[red].mana = crate::mana::ManaPool::default();
+        map.tribe_state[red].mana.add(Mana(30_000));
+        assert_eq!(env(&mut map).int_var(MY_MANA), 0, "not banked yet");
+        map.tick();
+        assert!(pays(&mut map));
+        env(&mut map).write_attr(MY_MANA, 7);
+        assert!(pays(&mut map), "read only");
+        let left = map.tribe_state[red].mana.bank;
+        map.tribe_state[red].mana.spend(left);
+        assert!(pays(&mut map), "a debt shows the turn after");
+        map.tick();
+        assert!(!pays(&mut map));
     }
 
     #[test]
@@ -3393,29 +3444,16 @@ mod tests {
         assert_eq!(kept, [cell(16, 32)]);
     }
 
-    /// `DO <query>` then `SET INT_ATTR_MAX_ATTACKS $out` - reads a query's result back through the one
-    /// attribute the native AI already round-trips (`set_and_increment_round_trip_through_native_ai_attributes`).
+    /// `DO <query>`, its result in the script's user variable 0.
     fn run_query(map: &mut GameMap, owner: TribeId, query: Call) -> i32 {
-        let out = pop3_ai_script::field::UserVar(0);
-        let script = Script {
-            version: 12,
-            block: Block(vec![
-                Stmt::Do(query),
-                Stmt::Assign {
-                    op: pop3_ai_script::ast::AssignOp::Set,
-                    dest: Field::Internal(InternalVar(1025)),
-                    src: Field::UserVar(out),
-                },
-            ]),
-        };
         map.tribe_scripts = vec![TribeScript {
             owner,
-            script,
+            script: script_of(vec![query]),
             interp: Interpreter::new(),
             partial: false,
         }];
         map.tend_ai_scripts();
-        map.ai_attr(owner, InternalVar(1025))
+        map.tribe_scripts[0].var(0)
     }
 
     #[test]
