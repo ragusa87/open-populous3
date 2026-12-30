@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// The languages our interface is written in; the others read in English.
-const FILES: [(Language, &str); 3] = [
+const FILES: [(Language, &str); 2] = [
     (
         Language::English,
         concat!(
@@ -29,14 +29,6 @@ const FILES: [(Language, &str); 3] = [
             include_str!("../../../assets/lang/fr.ftl"),
             "\n",
             include_str!("../../../assets/lang/encyclopaedia/fr.ftl")
-        ),
-    ),
-    (
-        Language::German,
-        concat!(
-            include_str!("../../../assets/lang/de.ftl"),
-            "\n",
-            include_str!("../../../assets/lang/encyclopaedia/de.ftl")
         ),
     ),
 ];

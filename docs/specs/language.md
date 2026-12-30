@@ -8,14 +8,14 @@ Read from the install's `language/` dir (`pop3_format::install::subdir`, next to
 ## The player's language [ours]
 `language.rs`: English, French, German, Spanish, Swedish, Dutch or Polish (`PlayerLanguage`), by its ISO 639-1 code.
 - **The setting**: Options > Game > Language, kept in `settings.json` (`language`, `"en"` by default). It goes round the
-  languages with texts: our interface's (English, French, German), those whose `langNN.dat` is more than a placeholder, those one of our levels
+  languages with texts: our interface's (English, French), those whose `langNN.dat` is more than a placeholder, those one of our levels
   has an `.ftl` for.
 - **The flag**: `--language=fr` for one run, over the setting and not saved (changing the setting in the menu is).
 - **What follows it**, at once when it changes: the original's texts (`original_texts`: the panel's tooltips, the
   encyclopaedia, the messages, level names and briefings), the menus' font and logo (rev/menus.md "Files and widget
   placement"), the intro (`movie::intro_file`), our levels' names, briefings and messages. What is missing in it is English:
   a whole `langNN.dat` or intro file, a key of our `.ftl`.
-- **Our own interface** (menus, panel, tooltips, dialogs) is in English, French and German ("Our own texts"), so these are always
+- **Our own interface** (menus, panel, tooltips, dialogs) is in English and French ("Our own texts"), so both are always
   offered; with another language it is in English. Japanese, Chinese and Russian files are placeholders in the installs seen, so they are not offered.
 - **Accents**: Bevy's built-in font is a cut of Fira Mono without any accented letter; the whole font (`assets/fonts`,
   built into the game by `fonts.rs`) takes its place. In the original's fonts a character's glyph is its byte in the
@@ -57,7 +57,7 @@ no text for. Format: **Fluent** (`.ftl`, the `fluent` crates).
   are usually the English sentence and its Rust support is thinner. Fluent has named keys, variables and plurals
   (`{ $count } braves`), multi-line texts and comments, maintained Rust crates, and Weblate supports it.
 - **Our levels** (`level_texts.rs`): a file per language in the level's folder, read when the game starts (level-format.md "Making a level").
-- **The interface** (`texts.rs`): `assets/lang/en.ftl`, `fr.ftl`, `de.ftl`, built into the game. `t("new-game")` gives a text,
+- **The interface** (`texts.rs`): `assets/lang/en.ftl`, `fr.ftl`, built into the game. `t("new-game")` gives a text,
   `t_with("speed", [("n", ..)])` one with variables, in the language in use, else in English. A text written once and
   left on screen is spawned with `translated(key)`, which writes it again when the language changes. What
   `game-core` calls things (`UnitKind::name`...) goes through `t_name`: "Drum tower" is the text `name-drum-tower`.

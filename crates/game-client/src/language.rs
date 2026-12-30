@@ -253,7 +253,7 @@ mod tests {
             original_files: true,
             ..default()
         };
-        let ours = [Language::English, Language::French, Language::German];
+        let ours = [Language::English, Language::French];
         let spanish = [&ours[..], &[Language::Spanish]].concat();
         assert_eq!(available(&levels), spanish);
         let first = |l| original_texts(&levels, l).unwrap().texts[0].clone();

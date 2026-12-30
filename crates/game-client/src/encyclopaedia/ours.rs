@@ -21,7 +21,7 @@ mod tests {
     use super::*;
     use crate::language::Language;
 
-    const WRITTEN: [Language; 3] = [Language::English, Language::French, Language::German];
+    const WRITTEN: [Language; 2] = [Language::English, Language::French];
 
     fn text_in(language: Language, n: usize) -> &'static str {
         texts::find_in(language, &key(n)).unwrap()
