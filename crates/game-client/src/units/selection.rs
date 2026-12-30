@@ -387,8 +387,10 @@ pub(super) fn select_and_order(
     let selection = &mut sel.selection;
     let patrol_session = &mut sel.patrol;
     let before = selection.units.clone();
-    selection.retain(&map.0.units);
+    // Changed only when someone leaves it: the right-click query (`tooltip`) tells a selection just made or dropped.
+    selection.bypass_change_detection().retain(&map.0.units);
     if selection.units != before {
+        selection.set_changed();
         patrol_session.0 = None;
         if debug_selection() {
             for id in before.iter().filter(|id| !selection.units.contains(id)) {
@@ -424,7 +426,8 @@ pub(super) fn select_and_order(
     } = shortcuts.mods();
     let mut moves = Vec::new();
     // Shift + right click removes what is under the cursor (a camp fire) and keeps the selection; a plain right
-    // click deselects, and with nothing selected queries what is under the cursor instead (`tooltip`). In the planet
+    // click deselects, and with nothing selected queries what is under the cursor instead (`tooltip`), unmasking an
+    // enemy spy passing for one of the player's. In the planet
     // view a right click zooms in and a left drag turns the globe instead (`camera::zoom_in_at_click`, `globe_input`).
     if let (true, Some(c)) = (mouse.just_pressed(MouseButton::Right), on_map) {
         let ray = cams
@@ -440,7 +443,7 @@ pub(super) fn select_and_order(
                 selection.clear();
                 patrol_session.0 = None;
             }
-            None => {}
+            None => moves.extend(super::spy::reveal_click(&map.0, hovered.0, PLAYER)),
         }
     }
     if let (true, Some(c)) = (mouse.just_pressed(MouseButton::Left), on_map) {

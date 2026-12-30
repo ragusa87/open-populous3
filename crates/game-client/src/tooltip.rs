@@ -19,6 +19,7 @@ use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_core::building::{BuildingId, BuildingKind, Reward};
+use game_core::errand::Errand;
 use game_core::map::GameMap;
 use game_core::occupancy::{Holder, People, Wood};
 use game_core::tribes::Owner;
@@ -47,6 +48,8 @@ const EIGHTS: usize = 16;
 pub const GRACE_SECS: f32 = 0.3;
 /// Pixels between the top of the building and the tooltip.
 const ABOVE: f32 = 8.0;
+/// Further up for a person, whose health bar is at the anchor.
+const OVER_HEALTH_BAR: f32 = 8.0;
 /// Height of the arrow over a selected unit's slot, in pixels on screen.
 const ARROW_H: f32 = 6.0;
 
@@ -63,6 +66,8 @@ pub enum Icon {
     Wood,
     /// A piece of wood still missing (greyed).
     NoWood,
+    /// What a person is ordered to do (None: nothing); whether a vehicle to board is a boat.
+    Errand(Option<Errand>, bool),
     /// The arrow over a selected unit's slot.
     Selected,
     /// A swamp's kill, one of its own tally (`swamp::Swamp::processed`): a headstone.
@@ -74,7 +79,7 @@ pub enum Icon {
 /// What a tooltip is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// A person, asked about with a right click only: resting on one shows its health bar.
+    /// One of the player's people, asked about with a right click only: resting on one shows its health bar.
     Unit(UnitId),
     Building(BuildingId),
     Tree(usize),
@@ -199,19 +204,21 @@ pub enum BarKind {
     /// What a training unit makes: its stored mana over the cost, over the mana layer (`Bar::fine`); a vehicle
     /// hut's work on its next vehicle.
     Training,
+    /// A person's life, across the top.
+    Life,
 }
 
 impl BarKind {
-    /// Horizontal across the top of the tooltip (training), else vertical on its left.
+    /// Horizontal across the top of the tooltip (training, life), else vertical on its left.
     pub fn horizontal(self) -> bool {
-        self == BarKind::Training
+        matches!(self, BarKind::Training | BarKind::Life)
     }
 
     pub fn color(self) -> Color {
         match self {
             BarKind::Prayer => Color::srgb(0.95, 0.8, 0.3),
             BarKind::Growth => Color::srgb(0.85, 0.25, 0.2),
-            BarKind::Birth => Color::srgb(0.3, 0.8, 0.3),
+            BarKind::Birth | BarKind::Life => Color::srgb(0.3, 0.8, 0.3),
             BarKind::Training => crate::progress_bar::FILL,
         }
     }
@@ -553,16 +560,37 @@ pub fn campfire_model(map: &GameMap, id: u32, selected: &[UnitId]) -> Option<Too
     })
 }
 
-/// A person's tooltip: its kind, and what it is doing for one of the player's people. As the player sees it: another
-/// tribe's disguised spy is the brave it passes for.
+/// What a right click tells of one of the player's people, the others telling nothing (rev/ui.md "Right-click query"
+/// [exe]): no text, its life across the top, then an icon for the order it is carrying out and each one waiting.
 pub fn unit_model(map: &GameMap, id: UnitId) -> Option<TooltipModel> {
-    let u = map.unit(id)?;
-    let player = crate::units::PLAYER;
-    let mut lines = vec![t_name(u.shown_kind(player).name())];
-    if u.map_owner(player) == Owner::Tribe(player) {
-        lines.push(t_name(u.action.name()));
+    let u = map
+        .unit(id)
+        .filter(|u| u.owner == Owner::Tribe(crate::units::PLAYER))?;
+    let icon = |errand: Option<Errand>| {
+        let boat = matches!(errand, Some(Errand::Board(v))
+            if map.vehicle(v).is_some_and(|v| v.kind == game_core::vehicle::VehicleKind::Boat));
+        Slot {
+            icon: Icon::Errand(errand, boat),
+            unit: None,
+            selected: false,
+        }
+    };
+    let mut row: Vec<Slot> = map.errands(u).into_iter().map(|e| icon(Some(e))).collect();
+    if row.is_empty() {
+        row.push(icon(None));
     }
-    Some(TooltipModel { lines, ..default() })
+    let full = game_core::vault::FULL as u32;
+    let life = u.health.current() as u32 * full / u.health.max().max(1) as u32;
+    Some(TooltipModel {
+        rows: vec![row],
+        bars: vec![Bar {
+            kind: BarKind::Life,
+            fill: life as u16,
+            blocked: false,
+            fine: None,
+        }],
+        ..default()
+    })
 }
 
 /// A piece of wood on the ground's tooltip: its name only (docs/specs/tooltips.md "Per target").
@@ -656,6 +684,195 @@ fn rgba(c: Color, alpha: u8) -> [u8; 4] {
     ]
 }
 
+/// The original's sprite for an order (`EFFECT_SPRITE_FILE`; rev/ui.md "Right-click query" [exe]).
+fn errand_sprite(errand: Option<Errand>, boat: bool) -> usize {
+    match errand {
+        None => 39,
+        Some(Errand::Move) => 25,
+        Some(Errand::Attack) => 26,
+        Some(Errand::Enter) => 27,
+        Some(Errand::Gather) => 28,
+        Some(Errand::Arson) => 29,
+        Some(Errand::Work) => 30,
+        Some(Errand::Board(_)) => 31 + boat as usize,
+        Some(Errand::Pray) => 34,
+        Some(Errand::Disguise) => 35,
+        Some(Errand::Guard) => 36,
+    }
+}
+
+/// Our own order icons, `ICON_W` a side and white on nothing, centred in `ICON_W` x `ICON_H`: `#` drawn, one line a row.
+fn errand_shape(errand: Option<Errand>) -> [&'static str; ICON_W] {
+    match errand {
+        // Nothing: a dash.
+        None => [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "..########",
+            "..########",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
+        // An arrow.
+        Some(Errand::Move) => [
+            "",
+            "",
+            "......##",
+            "......###",
+            ".########",
+            ".#########",
+            ".#########",
+            ".########",
+            "......###",
+            "......##",
+            "",
+            "",
+        ],
+        // A sword.
+        Some(Errand::Attack) => [
+            ".........###",
+            "........####",
+            ".......####.",
+            "......####..",
+            ".....####...",
+            "##..####....",
+            "###.###.....",
+            ".#####......",
+            "..###.......",
+            ".######.....",
+            "###..##.....",
+            "##..........",
+        ],
+        // A house, its door open.
+        Some(Errand::Enter) => [
+            "",
+            ".....##",
+            "....####",
+            "...######",
+            "..########",
+            ".##########",
+            "..########",
+            "..###..###",
+            "..###..###",
+            "..###..###",
+            "..###..###",
+            "",
+        ],
+        // An axe.
+        Some(Errand::Gather) => [
+            "", "...##.##", "..######", ".#######", ".#######", "..######", "...##.##", "......##",
+            "......##", "......##", "......##", "......##",
+        ],
+        // A flame.
+        Some(Errand::Arson) => [
+            "",
+            ".....#",
+            ".....##",
+            "....###",
+            "...####.#",
+            "..#####.##",
+            "..########",
+            "..###.####",
+            "..##...###",
+            "..##...##",
+            "...##.##",
+            "....###",
+        ],
+        // A hammer.
+        Some(Errand::Work) => [
+            "",
+            "..#######",
+            "..########",
+            "..########",
+            "..#######",
+            ".....##",
+            ".....##",
+            ".....##",
+            ".....##",
+            ".....##",
+            ".....##",
+            ".....##",
+        ],
+        // A boat under sail.
+        Some(Errand::Board(_)) => [
+            "",
+            ".....#",
+            ".....##",
+            ".....###",
+            ".....####",
+            ".....#####",
+            ".....#",
+            "###########",
+            ".#########",
+            "..#######",
+            "",
+            "",
+        ],
+        // A star, the vault's and the totems' gift.
+        Some(Errand::Pray) => [
+            "",
+            ".....##",
+            ".....##",
+            "....####",
+            "############",
+            ".##########",
+            "..########",
+            "..########",
+            ".####..####",
+            ".##......##",
+            "",
+            "",
+        ],
+        // A mask.
+        Some(Errand::Disguise) => [
+            "",
+            "",
+            "##........##",
+            "############",
+            "############",
+            "##..####..##",
+            "##...##...##",
+            ".####..####",
+            "..##....##",
+            "",
+            "",
+            "",
+        ],
+        // A shield.
+        Some(Errand::Guard) => [
+            "",
+            ".##########",
+            ".##########",
+            ".####..####",
+            ".####..####",
+            ".##......##",
+            ".##......##",
+            "..###..###",
+            "..###..###",
+            "...######",
+            "....####",
+            ".....##",
+        ],
+    }
+}
+
+fn errand_pixels(errand: Option<Errand>) -> Vec<u8> {
+    let mut px = vec![0u8; ICON_W * ICON_H * 4];
+    let top = (ICON_H - ICON_W) / 2;
+    for (y, line) in errand_shape(errand).iter().enumerate() {
+        for (x, _) in line.bytes().enumerate().filter(|&(_, b)| b == b'#') {
+            px[((y + top) * ICON_W + x) * 4..][..4].copy_from_slice(&[240, 228, 196, 255]);
+        }
+    }
+    px
+}
+
 /// The icon's pixels, `ICON_W` x `ICON_H` RGBA rows from the top (`WOOD_W` x `WOOD_H` for wood): a person
 /// (head, body, legs) shaped by kind (a staff for the shaman, broad shoulders for warriors, a robe for
 /// preachers, a flame for firewarriors), or a log.
@@ -715,6 +932,7 @@ pub fn icon_pixels(icon: Icon) -> Vec<u8> {
             }
             return px;
         }
+        Icon::Errand(errand, _) => return errand_pixels(errand),
         Icon::Unit { kind, tribe } => (kind, rgba(crate::sites::tribe_color(tribe), 255)),
         Icon::Placeholder(kind) => (kind, GREY),
     };
@@ -884,6 +1102,12 @@ impl IconImages {
             });
             return (WOOD_W, WOOD_H, log.unwrap_or_else(|| icon_pixels(icon)));
         }
+        if let (Icon::Errand(errand, boat), Some((bank, palette))) = (icon, &self.original)
+            && let Some(s) = bank.sprites.get(errand_sprite(errand, boat))
+        {
+            let px = sprite_pixels(s, palette, false, (s.width, s.height));
+            return (s.width, s.height, px);
+        }
         let person = match icon {
             Icon::Unit { kind, .. } => Some((kind, false)),
             Icon::Placeholder(kind) => Some((kind, true)),
@@ -1006,6 +1230,8 @@ struct TooltipState {
     model: Option<TooltipModel>,
     hovered_since: (Option<Target>, f32, bool),
     lost_at: Option<f32>,
+    /// Dev: `QUERY=1`, a right click on what `HOVER` holds, for a shot.
+    forced: Option<bool>,
 }
 
 /// The option that keeps every tooltip away, the world's and the panel's (the flyby's own still show).
@@ -1113,7 +1339,10 @@ fn show_tooltip(
     };
     let now = time.elapsed_secs();
     let nothing_selected = selection.units.is_empty() && !selection.is_changed();
-    let asked = nothing_selected && mouse.just_pressed(MouseButton::Right);
+    let forced = *state
+        .forced
+        .get_or_insert_with(|| std::env::var("QUERY").is_ok_and(|v| v == "1"));
+    let asked = nothing_selected && (forced || mouse.just_pressed(MouseButton::Right));
     let target = match hovered.0.filter(|_| spell.0.is_none() && !off.0) {
         Some(crate::hover::HoverTarget::Unit(id)) => {
             Some(Target::Unit(id)).filter(|&t| asked || state.shown == Some(t))
@@ -1136,9 +1365,13 @@ fn show_tooltip(
     }
     let clicked = target.is_some()
         && nothing_selected
-        && mouse.any_just_pressed([MouseButton::Right, MouseButton::Left]);
+        && (forced || mouse.any_just_pressed([MouseButton::Right, MouseButton::Left]));
     state.hovered_since.2 |= clicked;
-    let over = state.shown.is_some() && *interaction != Interaction::None;
+    // What a right click asked about a person stays while the button is held, wherever the cursor goes.
+    let held = matches!(state.shown, Some(Target::Unit(_)))
+        && mouse.pressed(MouseButton::Right)
+        && !mouse.just_pressed(MouseButton::Right);
+    let over = held || (state.shown.is_some() && *interaction != Interaction::None);
     let holding = over || (target.is_some() && target == state.shown);
     state.lost_at = if holding {
         None
@@ -1212,7 +1445,12 @@ fn show_tooltip(
         return;
     };
     let size = computed.size() * computed.inverse_scale_factor();
-    (node.left, node.top) = (px(at.x - size.x / 2.0), px(at.y - size.y - ABOVE));
+    // Clear of the health bar over a person's head.
+    let above = match state.shown {
+        Some(Target::Unit(_)) => ABOVE + OVER_HEALTH_BAR,
+        _ => ABOVE,
+    };
+    (node.left, node.top) = (px(at.x - size.x / 2.0), px(at.y - size.y - above));
     vis.set_if_neq(Visibility::Inherited);
     if state.model.as_ref() == Some(&model) {
         return;
@@ -1282,6 +1520,9 @@ fn show_tooltip(
 /// Width of a vertical bar, height of a horizontal one, in pixels.
 const BAR_THICKNESS: f32 = 6.0;
 
+/// How wide a life bar is at least, over a single order icon.
+const LIFE_WIDTH: f32 = 48.0;
+
 /// The shown tooltip's bar `index` (`ShownBars`).
 #[derive(Component)]
 struct TooltipBar(usize);
@@ -1294,6 +1535,11 @@ fn spawn_bar(parent: &mut ChildSpawnerCommands, index: usize, bar: Bar) {
             crate::progress_bar::ProgressBar::horizontal(bar.kind.color(), bar.fine.is_some()),
             Node {
                 height: px(BAR_THICKNESS),
+                min_width: px(if bar.kind == BarKind::Life {
+                    LIFE_WIDTH
+                } else {
+                    0.0
+                }),
                 ..default()
             },
         ),
@@ -1405,21 +1651,25 @@ fn spawn_content(
         }
     }
     for (row_index, row) in model.rows.iter().enumerate() {
-        t.spawn((
-            Node {
-                height: px(1),
-                margin: UiRect::vertical(px(1)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.25)),
-            Pickable::IGNORE,
-        ));
+        if row_index > 0 || !model.lines.is_empty() {
+            t.spawn((
+                Node {
+                    height: px(1),
+                    margin: UiRect::vertical(px(1)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.25)),
+                Pickable::IGNORE,
+            ));
+        }
         let people = row
             .iter()
             .any(|s| matches!(s.icon, Icon::Unit { .. } | Icon::Placeholder(_)));
         let wood = row
             .iter()
             .any(|s| matches!(s.icon, Icon::Wood | Icon::NoWood));
+        // The original's order sprites at their own size.
+        let errands = icons.original() && row.iter().any(|s| matches!(s.icon, Icon::Errand(..)));
         let (w, h) = if wood {
             (WOOD_W, WOOD_H)
         } else {
@@ -1465,8 +1715,8 @@ fn spawn_content(
                         let mut icon = cell.spawn((
                             ImageNode::new(icons.get(slot.icon, images)),
                             Node {
-                                width: px(w as f32),
-                                height: px(h as f32),
+                                width: if errands { auto() } else { px(w as f32) },
+                                height: if errands { auto() } else { px(h as f32) },
                                 ..default()
                             },
                             TooltipIcon(row_index, slot_index),
@@ -1729,26 +1979,55 @@ mod tests {
     }
 
     #[test]
-    fn a_person_tells_its_kind_and_the_player_s_what_they_do_a_disguised_spy_what_it_passes_for() {
+    fn a_right_click_tells_the_life_and_orders_of_the_player_s_own_only() {
         let mut map = GameMap::sandbox_units();
-        let of = |map: &GameMap, k: usize| unit_model(map, map.units[k].id).unwrap().lines;
         let own = map.units.iter().position(|u| u.owner == TribeId::Blue);
         let own = own.unwrap();
-        let name = map.units[own].kind.name();
-        assert_eq!(of(&map, own), [name, map.units[own].action.name()]);
-        map.units[own].owner = Owner::Tribe(TribeId::Red);
-        map.units[own].kind = UnitKind::Spy;
-        assert_eq!(
-            of(&map, own),
-            ["Brave"],
-            "a spy looks like one to the others"
-        );
-        map.units[own].statuses.disguise = Some(game_core::disguise::Disguise::new(
-            TribeId::Blue,
-            game_core::time::Ticks::ZERO,
-        ));
-        assert_eq!(of(&map, own)[0], "Brave");
-        assert_eq!(of(&map, own).len(), 2, "as one of the player's own");
+        let id = map.units[own].id;
+        let model = unit_model(&map, id).unwrap();
+        assert_eq!(model.lines, Vec::<String>::new());
+        assert_eq!(model.bars[0].fill, game_core::vault::FULL);
+        assert_eq!(icons(&model.rows[0]), [Icon::Errand(None, false)]);
+        let max = map.units[own].health.max();
+        map.units[own].health.damage(max / 2);
+        let to = (map.units[own].x.wrapping_add(4096), map.units[own].z);
+        map.apply(&game_core::command::Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: id,
+            order: game_core::unit::Order::MoveTo { x: to.0, z: to.1 },
+        });
+        let model = unit_model(&map, id).unwrap();
+        assert!(model.bars[0].fill.abs_diff(game_core::vault::FULL / 2) <= 1);
+        let moving = Icon::Errand(Some(Errand::Move), false);
+        assert_eq!(icons(&model.rows[0]), [moving]);
+        for other in map.units.iter().filter(|u| u.owner != TribeId::Blue) {
+            assert_eq!(unit_model(&map, other.id), None);
+        }
+    }
+
+    #[test]
+    fn every_order_has_its_own_icon_of_ours_and_of_the_original() {
+        let board = Errand::Board(game_core::id::Id::from_raw(1));
+        let all = [
+            Errand::Move,
+            Errand::Attack,
+            Errand::Enter,
+            Errand::Gather,
+            Errand::Arson,
+            Errand::Work,
+            board,
+            Errand::Pray,
+            Errand::Disguise,
+            Errand::Guard,
+        ];
+        let all: Vec<_> = all.into_iter().map(Some).chain([None]).collect();
+        for (k, &a) in all.iter().enumerate() {
+            assert!(errand_shape(a).iter().all(|l| l.len() <= ICON_W), "{a:?}");
+            for &b in &all[..k] {
+                assert_ne!(errand_pixels(a), errand_pixels(b), "{a:?} {b:?}");
+                assert_ne!(errand_sprite(a, false), errand_sprite(b, false));
+            }
+        }
     }
 
     #[test]

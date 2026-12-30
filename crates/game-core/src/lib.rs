@@ -52,6 +52,7 @@ pub mod earthquake;
 pub mod effect;
 pub mod enter;
 pub mod erode;
+pub mod errand;
 pub mod event;
 pub mod fire;
 pub mod firebolt;

@@ -1520,6 +1520,47 @@ impl Unit {
         }
     }
 
+    /// The kind of order it is carrying out, None with nothing ordered (or something happening to it).
+    pub fn errand(&self) -> Option<crate::errand::Errand> {
+        use crate::errand::Errand;
+        match self.action {
+            Action::Attacking { .. }
+            | Action::Throwing { .. }
+            | Action::Hacking { .. }
+            | Action::BreakingIn { .. }
+            | Action::Challenge { .. }
+            | Action::Melee { .. } => return Some(Errand::Attack),
+            Action::Dying { .. } | Action::Dead { .. } | Action::Spirit { .. } => return None,
+            _ => {}
+        }
+        if self.arson.is_some() || self.tree_arson.is_some() {
+            return Some(Errand::Arson);
+        }
+        if self.work.is_some() {
+            return Some(Errand::Work);
+        }
+        match self.action {
+            Action::Walking { .. } | Action::Stranded { .. } => {
+                Some(if let Some(vehicle) = self.to_vehicle {
+                    Errand::Board(vehicle)
+                } else if self.to_shrine.is_some() {
+                    Errand::Pray
+                } else if self.to_house.is_some() {
+                    Errand::Enter
+                } else if self.to_tree.is_some() || self.to_wood.is_some() {
+                    Errand::Gather
+                } else {
+                    Errand::Move
+                })
+            }
+            Action::Entering { .. } | Action::Queuing { .. } => Some(Errand::Enter),
+            Action::Chopping { .. } | Action::PickingUpWood { .. } => Some(Errand::Gather),
+            Action::Worshipping { .. } => Some(Errand::Pray),
+            Action::AroundFire { .. } | Action::Guarding { .. } => Some(Errand::Guard),
+            _ => None,
+        }
+    }
+
     /// Chained orders still to come, next first.
     pub fn queued(&self) -> &[Order] {
         &self.queue

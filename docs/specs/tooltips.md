@@ -127,7 +127,7 @@ pressed, it sends `Command::Unload`. Without the original files, an "Unload" tex
 | Wood piece | name only ("Wood", `tooltip::wood_model`) | | | |
 | Another tribe's building | its name only; a drum tower clicked (left with nothing selected, or right), its people row too: who is in, not selectable [player] | | | |
 | Camp fire | the player's own only (another tribe's is never seen): who guards it or is on the way, one slot each, no empty slots (`tooltip::campfire_model`) [ours] | | | |
-| Unit | resting on it, no box: its health bar is its tooltip (units.md). Right-clicked with nothing selected: its kind, and what it is doing for the player's own; as the player sees it, a spy of another tribe is a brave (`tooltip::unit_model`) [ours: what the original's query tells is not traced] | | | |
+| Unit | resting on it, no box: its health bar over its head is its tooltip, with our own art (units.md). Right-clicked with nothing selected, one of the player's own only: no text, its life bar and a row of icons, the order it is carrying out then those waiting (`tooltip::unit_model`, `game_core::errand`), kept while the button is held [exe] (rev/ui.md "Right-click query"). The icons are the original's with an install, else ours (`errand_shape`), the health bar over its head showing as well. A wildman or another tribe's person tells nothing; an enemy spy passing for the player's is unmasked | | | |
 | Spy | another tribe's spy passing as the player's own: the reveal cursor, a click unmasks it (units.md "Spies") | | | |
 | Reincarnation site | none | | | |
 
