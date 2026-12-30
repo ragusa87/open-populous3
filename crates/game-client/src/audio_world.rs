@@ -117,8 +117,8 @@ pub const GRUNT_FALL: i16 = -100;
 /// The sounds of a person going from `before` to `now` (sound.md "Sound id table"): a death cry (the shaman's own,
 /// a ghost's poof; the angel none here, its roar is not modelled); the drowning cry; a scream on being thrown (a
 /// shaman at any speed, the others rising faster than 90) or sucked into a whirlwind; a grunt landing at -100 or
-/// faster and living (not a wildman); the casting shaman's shout (ours: as her cast starts, the original's at its
-/// launch); a wildman or a preacher's listener converted; a preacher's sermon voice; turning invisible and back.
+/// faster and living (not a wildman); the casting shaman's shout, as the spell leaves her (`Unit::casting` tells it
+/// until then); a wildman or a preacher's listener converted; a preacher's sermon voice; turning invisible and back.
 pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> Vec<SoundCue> {
     let Some(before) = before else {
         return Vec::new();
@@ -148,11 +148,15 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
                 }
             }
             Phase::Whirled => cues.push(if shaman { scream } else { SoundCue::IntoWind }),
-            Phase::Casting(Some(spell)) if shaman => cues.push(if own {
-                SoundCue::CastShout(spell)
-            } else {
-                SoundCue::EnemyCastShout(spell)
-            }),
+            Phase::Casting(None) if shaman => {
+                if let Phase::Casting(Some(spell)) = before.phase {
+                    cues.push(if own {
+                        SoundCue::CastShout(spell)
+                    } else {
+                        SoundCue::EnemyCastShout(spell)
+                    });
+                }
+            }
             _ => {}
         }
         if before.phase == Phase::Tumbling
@@ -463,6 +467,26 @@ fn own(owner: Owner) -> bool {
 struct UnitWatch {
     turn: Turn,
     seen: BTreeMap<UnitId, Seen>,
+    /// How often a god cast each spell (`GameMap::casts`).
+    cast: Option<Vec<u8>>,
+}
+
+/// The shouts of a player with no shaman of its own, a god (`GameMap::shaman_omni`), heard flat (sound.md "Sound id
+/// table"): the spells cast more often than in `before`, which it brings up to date.
+fn god_shouts(before: &mut Option<Vec<u8>>, map: &GameMap) -> Vec<SoundCue> {
+    let player = crate::units::PLAYER;
+    if !map.shaman_omni {
+        *before = None;
+        return Vec::new();
+    }
+    let now: Vec<u8> = SpellKind::ALL.map(|k| map.casts(player, k)).into();
+    let Some(before) = before.replace(now.clone()) else {
+        return Vec::new();
+    };
+    std::iter::zip(SpellKind::ALL, std::iter::zip(before, now))
+        .filter(|(_, (before, now))| now > before)
+        .map(|(k, _)| SoundCue::CastShout(k))
+        .collect()
 }
 
 fn unit_sounds(
@@ -475,7 +499,13 @@ fn unit_sounds(
     let (ticked, renewed) = watch.turn.advance(map);
     if renewed {
         watch.seen.clear();
+        watch.cast = None;
     }
+    sounds.write_batch(
+        god_shouts(&mut watch.cast, map)
+            .into_iter()
+            .map(PlaySound::flat),
+    );
     let mut seen_now = BTreeMap::new();
     let mut invisible_said = false;
     let known = !watch.seen.is_empty();
@@ -1298,16 +1328,42 @@ mod tests {
     }
 
     #[test]
+    fn a_god_s_spells_are_shouted_flat_once_each_cast() {
+        use game_core::command::Command;
+        let mut map = GameMap::sandbox_spells();
+        let mut watch = None;
+        let blast = |map: &mut GameMap| {
+            map.apply(&Command::Cast {
+                player: crate::units::PLAYER,
+                spell: game_core::spell::Spell::Blast { at: (0, 0) },
+                on: None,
+            });
+        };
+        assert!(god_shouts(&mut watch, &map).is_empty());
+        assert_eq!(watch, None, "a shaman shouts her own");
+        map.shaman_omni = true;
+        map.units.retain(|u| u.kind != UnitKind::Shaman);
+        assert!(god_shouts(&mut watch, &map).is_empty());
+        blast(&mut map);
+        let shout = vec![SoundCue::CastShout(SpellKind::Blast)];
+        assert_eq!(god_shouts(&mut watch, &map), shout);
+        assert!(god_shouts(&mut watch, &map).is_empty(), "once");
+    }
+
+    #[test]
     fn a_casting_shaman_shouts_her_spell_by_tribe() {
         let cast = Phase::Casting(Some(SpellKind::Blast));
         assert_eq!(
-            cues(at(Phase::Other, Shaman), at(cast, Shaman), true),
+            cues(at(cast, Shaman), at(Phase::Casting(None), Shaman), true),
             vec![SoundCue::CastShout(SpellKind::Blast)]
         );
         assert_eq!(
-            cues(at(Phase::Other, Shaman), at(cast, Shaman), false),
+            cues(at(cast, Shaman), at(Phase::Casting(None), Shaman), false),
             vec![SoundCue::EnemyCastShout(SpellKind::Blast)]
         );
+        let silent = |a, b| cues(at(a, Shaman), at(b, Shaman), true).is_empty();
+        assert!(silent(Phase::Other, cast), "not as she starts");
+        assert!(silent(cast, Phase::Other), "nor when she breaks off");
         assert!(
             cues(
                 at(Phase::Other, Shaman),

@@ -12,7 +12,7 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   simulated player has: 1 to 3 may be too short, 6 too long; are the warnings in time, the texts clear, the ending too, the French natural?
 
 ## Level flags
-- [ ] Shaman omni (0x02, level 25), what is left (level-format.md "Level flags"): the shout as a 2D sound, and a cast's shot
+- [ ] Shaman omni (0x02, level 25), what is left (level-format.md "Level flags"): a cast's shot
   falling from the sky behind the viewer (rev/spells.md "Shaman-less cast"). Human check: level 25 plays through.
 - [ ] No guest spells (0x10): read by `pop3-format`, unused by the game (level-format.md "Level flags"). No
   reincarnation time (0x20) needs nothing: the original never reads it (rev/people.md "Shaman reincarnation

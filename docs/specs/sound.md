@@ -198,8 +198,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     is below, its voice `0xD8` plays as it appears); a new brave of the player's (`0x28`); flat, the
     player's shaman back (`0x6B`) or dead (`0xD1`), another tribe's killed by the player (`0xD0`); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
     others only rising faster than 90) or sucked into a whirlwind; a grunt for a throw ending standing after
-    falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe (ours: as her
-    cast starts, the original's at the spell's launch); a wildman or a preacher's listener converted (`0x05`, the latter on `Unit::converted`); a preacher's
+    falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe as the spell
+    leaves her, a god's (level flag "shaman omni") flat; a wildman or a preacher's listener converted (`0x05`, the latter on `Unit::converted`); a preacher's
     sermon voice with each voiced gesture (`sermon::Pulpit::gesture`: the player's `0x33`, another tribe's `0xBD`);
     turning invisible (once per
     sweep) and visible again.

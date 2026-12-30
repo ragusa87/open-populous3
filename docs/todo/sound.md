@@ -28,7 +28,6 @@ All from rev/sound.md "When a few sounds play":
 - [ ] Work sounds every `WORK_EVERY` (8) turns instead of on their animation's sync frame: give the sim or the views
   the frame, then play on it (chop and build drop the sound if the animation changes before that frame, eat and
   drink do not).
-- [ ] The cast shout as the cast starts, not at the spell's launch.
 - [ ] The shield hum within 48 cells of the listener for "drawn near the camera".
 - [ ] The ambience bed's "near the camera" as 12 cells round the look-at point, its shore weight as a share, the
   random one-shots' per-frame odds counted at 30 frames a second.
