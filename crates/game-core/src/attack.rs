@@ -213,6 +213,23 @@ mod tests {
     }
 
     #[test]
+    fn an_attacker_come_where_its_target_was_goes_on_to_where_it_is_now_less_than_a_cell_off() {
+        // A shaman never looks for a fight herself: only the attacker closes in here.
+        let (mut map, a, t) = duel(UnitKind::Warrior, UnitKind::Shaman);
+        map.units.retain(|u| u.id == a || u.id == t);
+        attack(&mut map, a, t);
+        let there = map.unit(t).map(|u| (u.x, u.z)).unwrap();
+        let u = map.unit_mut(a).unwrap();
+        (u.x, u.z) = there;
+        map.unit_mut(t).unwrap().z = there.1.wrapping_add(400);
+        for _ in 0..12 {
+            map.tick();
+        }
+        let action = map.unit(a).unwrap().action;
+        assert!(matches!(action, Action::Challenge { .. }), "{action:?}");
+    }
+
+    #[test]
     fn the_attacker_closes_in_on_a_walking_target() {
         let (mut map, a, t) = duel(UnitKind::Brave, UnitKind::Brave);
         attack(&mut map, a, t);

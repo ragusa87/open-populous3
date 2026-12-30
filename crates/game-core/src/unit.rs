@@ -2991,14 +2991,16 @@ impl Unit {
     }
 
     /// The target of its attack moved to `to`: aims there, planning again once it is a cell away from where it
-    /// aimed. A guard always aims at the latest point (`escort` steers straight at it), planning again likewise.
+    /// aimed, or once the attacker stands there and finds it gone, however near. A guard always aims at the latest point (`escort` steers straight at it), planning again likewise.
     pub fn retarget(&mut self, to: (u16, u16)) {
         let moved = |aimed: (u16, u16)| {
             torus_delta(aimed.0, to.0).abs() >= WORLD_UNITS_PER_CELL as i32
                 || torus_delta(aimed.1, to.1).abs() >= WORLD_UNITS_PER_CELL as i32
         };
         match self.action {
-            Action::Attacking { target, to: aimed } if moved(aimed) => {
+            Action::Attacking { target, to: aimed }
+                if moved(aimed) || (aimed != to && aimed == (self.x, self.z)) =>
+            {
                 self.action = Action::Attacking { target, to };
                 self.planned = false;
             }
