@@ -1130,7 +1130,7 @@ impl GameMap {
 
     /// Each computer tribe's `SPELL_ATTACK` errand, every turn: once its cast is counted and her cast is over, she
     /// is sent home (`ai_base` [ours: the original's home point, the first AI building site, else the start
-    /// point]); while it is not, a shaman no longer on her way is sent again if the spell is still charged, else
+    /// point]); while it is not, a shaman no longer on her way, nor in a fight, is sent again if the spell is still charged, else
     /// the errand is given up; it ends with her death.
     pub(crate) fn tend_ai_spell_attacks(&mut self) {
         for i in 0..self.ai.len() {
@@ -1141,8 +1141,9 @@ impl GameMap {
                 self.ai[i].spell_attack = None;
                 continue;
             };
+            // Drawn into a fight she fights it out: ordered on each turn, she would slip out of every challenge.
             let (busy, casting) = (
-                shaman.walking_to_cast().is_some(),
+                shaman.walking_to_cast().is_some() || self.linked(shaman).is_some(),
                 shaman.casting().is_some(),
             );
             if self.casts(owner, e.spell) != e.casts {

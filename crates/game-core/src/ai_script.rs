@@ -2886,6 +2886,33 @@ mod tests {
     }
 
     #[test]
+    fn a_shaman_on_a_spell_attack_drawn_into_a_fight_fights_it_out() {
+        let mut map = spell_attack_map();
+        spell_attack(&mut map, 5);
+        map.tick();
+        let (shaman, at) = map
+            .shaman_of(TribeId::Red)
+            .map(|s| (s.id, (s.x.wrapping_add(200), s.z)))
+            .unwrap();
+        let warrior = map.spawn(TribeId::Blue, UnitKind::Warrior, at).id;
+        map.apply(&crate::command::Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: warrior,
+            order: crate::unit::Order::Attack {
+                target: crate::unit::Target::Unit(shaman),
+            },
+        });
+        let fought = (0..60).any(|_| {
+            map.tick();
+            matches!(
+                map.unit(shaman).map(|s| s.action),
+                Some(crate::unit::Action::Melee { .. })
+            )
+        });
+        assert!(fought, "not out of the challenge each turn, to walk on");
+    }
+
+    #[test]
     fn spell_attack_is_dropped_while_one_is_under_way_or_without_a_charge() {
         let mut map = spell_attack_map();
         map.markers.as_mut().unwrap()[6] = (10, 24);

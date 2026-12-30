@@ -673,7 +673,8 @@ Other ON/OFF switches:
   (level 10's erosion)"). **Implemented** (`GameMap::ai_spell_attack`, `tend_ai_spell_attacks`): the errand is
   dropped the same way (ours has no task slots to fill; "affordable" is a charge, as ours always pays spells in
   charges); `Command::Cast` aimed at the marker (`Spell::aimed`, from her position) walks her into range; she is
-  sent again if her walk stops short while the spell is still charged, the errand given up once it is not, or
+  sent again if her walk stops short while the spell is still charged (not while she is in a fight: she fights it
+  out first [ours]), the errand given up once it is not, or
   with her death; once the cast is counted (`GET_SPELLS_CAST`'s count) and her cast is over she walks to the
   home point (`ai_home`, "SET_BASE_MARKER" below). While it is under way her `SET_SPELL_ENTRY` casts wait [ours]. Not modelled: the short waits, her
   person state 14 and the camera notice at the marker before she sets off.
