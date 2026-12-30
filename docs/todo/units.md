@@ -6,8 +6,10 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 
 ## Behaviour
 - [ ] Wildmen: state 34 ("noticing" a person, a head or a vehicle nearby) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] [spec] Spies marching with an attack: which 10 buildings their list holds (0x4F5950 not traced; ours: the nearest
-  to the target), and how often the attack task runs (ours: every turn).
+- [ ] [spec] A computer's spies marching with an attack (units.md "Spies", rev/orders.md "Arson"), ours guessed: which
+  10 buildings their list holds and when it is filled (ours: the nearest to the target, when the attack starts); how
+  often the attack task runs (ours: every turn); when a spy already tasked may be given the next building (ours: as
+  soon as it is done with the last).
 - [ ] Spies (units.md "Spies"): the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
 - [ ] Hover (rev/camera.md "The hovered object", ui-and-editor.md): an alerted enemy building is always highlighted (its alert

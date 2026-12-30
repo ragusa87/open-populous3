@@ -553,6 +553,29 @@ mod tests {
     }
 
     #[test]
+    fn a_human_s_spy_burns_what_it_is_told_to_and_nothing_else() {
+        let (mut map, hut, spy) = scene(UnitKind::Spy);
+        let next = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            74 * 512,
+            70 * 512,
+            0,
+        ));
+        let burning = |m: &GameMap, b| m.building(b).is_none_or(|b| b.burning.is_some());
+        until(&mut map, 900, |m| burning(m, hut)).expect("ordered to");
+        let beside = map.building(next).unwrap().door();
+        let idle = map.spawn(TribeId::Blue, UnitKind::Spy, beside).id;
+        let acts = |m: &GameMap, id| m.unit(id).is_some_and(|u| u.arson.is_some());
+        until(&mut map, 100, |m| !acts(m, spy)).expect("done");
+        let again = until(&mut map, 600, |m| {
+            acts(m, spy) || acts(m, idle) || burning(m, next)
+        });
+        assert_eq!(again, None);
+        assert!(map.unit(idle).is_some_and(|u| u.is_alive()));
+    }
+
+    #[test]
     fn a_site_is_hacked_at_not_set_on_fire() {
         let (mut map, hut, spy) = scene(UnitKind::Spy);
         let attack = Command::OrderUnit {

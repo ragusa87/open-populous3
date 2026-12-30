@@ -409,6 +409,9 @@ hacks at it with the others.
 selected (`GameMap::cut_orders`), sends them to burn it: up to a free spot by it, the same aim, windup and firebrand,
 then it catches fire (`Tree::ignite`). They keep their disguise [ours: not traced].
 
+A human player's spy sets fire only when ordered to, one building or tree per order: idle, or done with one, it never
+picks another (user-confirmed). Only a computer tribe's do, below.
+
 **Computer tribes** (ai_spy.rs): with `STATE_SABOTAGE` on, every 64 turns, idle spies up to `MAX_SPY_ATTACKS` out
 at once (concurrent sabotage raids, one spy each, as the original) are each sent against a random building (walls
 excluded; ours also skips what cannot burn) of a random enemy tribe, redisguised as that tribe
