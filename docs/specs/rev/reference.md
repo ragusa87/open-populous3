@@ -206,6 +206,10 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4C16E5 | cast cost in `init_unit_type_11`; parameter queue at 0x892443 |
 | 0x43F21F | `process_tribe_cmd` mana command |
 | 0x491A82 | AI-script mana opcode, through `get_tribe_data` |
+| 0x48F350 | `get_tribe_data`: a script field's value (constant, user or internal variable) - "INT_MY_MANA and the spell costs in a script" |
+| 0x48EF00 | script `SET`, `INCREMENT`, `DECREMENT`: a user variable, or an attribute's byte (ids 1000-1047 only) |
+| 0x48ED90 | script `MULTIPLY`, `DIVIDE`: same destinations |
+| 0x48F130 | one script comparison, signed 32-bit |
 | 0x4D5FE0 | shaman death |
 | 0x42B752 | `clear_tribe`: `START_MANA` |
 | 0x49C1A0 | `read_levels_const` |

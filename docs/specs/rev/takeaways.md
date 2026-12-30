@@ -409,3 +409,6 @@ Part of the original engine analysis ([index](README.md)).
   each ([spell-effects.md "Land bridge smoke"](spell-effects.md)).
 - **The hover highlight means "yours, or free"** [exe]: own and neutral models by default, everything once people are
   selected or a spell is aimed; people get corner brackets. See camera.md "Object face shading".
+- **`INT_MY_MANA` is the computer's bank as last turn left it** [exe, measured]: unscaled, 0 on turn 0, read-only;
+  `INT_M_SPELL_x_COST` is the raw cost, so comparing the two is the engine's own "can pay" test ([ai.md "INT_MY_MANA
+  and the spell costs in a script"](ai.md)).

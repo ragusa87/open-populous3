@@ -339,6 +339,54 @@ gate (usage on): the AI may cast the spell only while fill < SP_1_OFF_MAX
   (allowed by `FLYBY_ALLOW_INTERRUPT`, default on): the position, angle and zoom glide to it over fps x 3 (fps <=
   10) or fps x 2. With no end target the glide goes to zeros (untested).
 
+### INT_MY_MANA and the spell costs in a script [exe, measured]
+Traced 2026-12-30. The field resolver (`get_tribe_data`, 0x48F350) reads the bank (tribe +0x94D) as it is, and a
+spell's cost straight from its table record.
+```text
+INT_MY_MANA (1048)        = bank of the tribe running the script       # signed 32-bit, 0..MAX_MANA, unscaled
+INT_<colour>_MANA (11-14) = bank of tribe 0 / 1 / 2 / 3                # same field, by colour
+INT_M_SPELL_x_COST (1049..1064) = SPELL_x cost of spell id - 1048      # 1 Burn .. 16 Volcano, unscaled
+INT_M_SPELL_WRATH_OF_GOD_COST (1065) = the cost of Armageddon (spell 18)
+```
+- **It is only the bank.** Not counted: the turn's undistributed `incoming`, the delayed `reservoir`, mana stored in
+  training buildings, mana poured into spells, and charges. It is not a percentage of `MAX_MANA`, and
+  `COMPUTER_MANA_ADJUST` is already in it (applied to the income, not to the reading).
+- **Read-only, no side effect.** `SET`, `INCREMENT`, `DECREMENT`, `MULTIPLY` and `DIVIDE` write an internal variable
+  only for ids 1000..1047; with 1048 as destination the statement does nothing. As a source it is copied whole to a
+  user variable; to an attribute only its low byte is kept.
+- Comparisons are signed 32-bit. `INT_MY_MANA >= INT_M_SPELL_x_COST` is thus the engine's own "can pay" test
+  (`cost <= bank`), without its charge, learned and bucket checks.
+- **Human tribes read 0**: they never bank, so `INT_BLUE_MANA` is 0 when blue is the player. The scripts themselves
+  only run for computer tribes (controller type 1).
+
+When it changes, in turn order:
+```text
+script of the tribe (reads the bank) -> its native AI -> the turn: units, income -> distribution (writes the bank)
+
+distribution, controller type 1:
+    training buildings take their share of a positive incoming, or give back part of a debt
+    bank = clamp(bank + incoming, 0, MAX_MANA);  incoming = 0
+```
+- A script always sees the bank **as the previous turn closed it**. `GIVE_MANA_TO_PLAYER`, income, a cast's cost and
+  the shaman-death loss all go through `incoming`, so none shows before the script's next turn. Two reads in one
+  pass of a script give the same number.
+- **Turn 0 reads 0**: `START_MANA` waits in `incoming` and is banked by the first distribution. Setup code that
+  tests the mana sees 0; from the next turn it sees about 30 000.
+- With no debt it grows once per income turn (every 4 turns), or by up to 100 a turn for each training building
+  handing its store back.
+- A cast paid by a charge leaves it alone. A cast paid from the bank lowers it by the cost, less what the buildings
+  now training give back first (up to half of the cost in all, each capped at its store).
+- Full at once (`MAX_MANA`, no distribution needed): effect 92 "fill spell one-shots" and the "all spells" cheat.
+
+| Seen | Player's bank | Red's bank |
+|---|---|---|
+| level 1, turn 0 (pop3-rev `mesurements/ai_level1.log`) | 0 | 0 |
+| level 1, turn 64 | 0 | 30 391 |
+| level 1, turn 128 | 0 | 30 787 |
+| a saved game, turn 7176 | 0 | 135 436 |
+
+The bank values are measured; the script's reading of them is from the disassembly, not watched live.
+
 ### SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's erosion) [exe]
 Traced 2026-12-13. `SPELL_ATTACK spell marker direction` (case `0x48CD1F` -> `0x492B40` -> `0x4F6A10`) does not
 cast: it queues native AI task 14 for the script's own tribe, which walks the shaman and casts (`0x4C9580`).

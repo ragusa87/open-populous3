@@ -671,3 +671,10 @@ Part of the original engine analysis ([index](README.md)).
   random place, replaced every 2 turns, only on cells still moving. The original: one small opaque sprite (16
   pixels, 0.18 cell at our `units::PIXEL`) per height point per turn, 5 turns long, on the point itself, until the
   effect ends. rev/spell-effects.md "Land bridge smoke".
+- `ai_script.rs` / `ScriptEnv::int_var`: `INT_MY_MANA`, `INT_<colour>_MANA` and `INT_M_SPELL_x_COST` fall to the
+  "own token id" default: the mana is always 1048 and Lightning's cost 1051, so a test of enough mana for a spell
+  always fails. The original: the tribe's bank and the spell's cost. Fix both together: with the mana alone, nearly
+  every such test would pass. rev/ai.md "INT_MY_MANA and the spell costs in a script".
+- `mana.rs` / `ManaPool::distribute`, computer branch: the whole `debt` comes out of `bank`. The original first takes
+  up to half of it back from the buildings that are training, as ours does for a human (`production::take_back`).
+  rev/economy.md "Mana distribution and cast cost".
