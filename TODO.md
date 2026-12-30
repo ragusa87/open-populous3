@@ -66,7 +66,7 @@ AGENTS.md's bar is that everything shippable works with `--no-original`; [assets
 each asset family's status in both modes. Independent of the other tiers, so it can run in parallel.
 
 - [Sound](docs/todo/sound.md): our own sounds (effects, drums and music made by code, to be listened to; no voices without an install), the moments not wired.
-- [Art](docs/todo/art.md): building and 6 spell icons, ritual scenery, vehicles, worker clips, the effect sprite
+- [Art](docs/todo/art.md): building icons, ritual scenery, vehicles, worker clips, the effect sprite
   frame mapping.
 
 ## Priority 7 — multiplayer

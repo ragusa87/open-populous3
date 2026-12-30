@@ -1126,6 +1126,13 @@ fn perched(
 /// `[ours]`: how far under its captor's mouth a grabbed unit's feet hang, cells at the units' scale: held by its middle.
 const HANG: f32 = 0.25;
 
+/// Where someone hanging `hang` under a `mouth` is drawn, from their `feet` on the ground: never under it
+/// (rev/angel-of-death.md, person state 40).
+fn hung(mouth: Vec3, hang: f32, feet: Vec3) -> Vec3 {
+    let from = mouth - Vec3::Y * hang - feet;
+    from.with_y(from.y.max(0.0))
+}
+
 /// The Angel of Death holding `u`, if any.
 fn held_by(u: &game_core::unit::Unit) -> Option<UnitId> {
     match u.action {
@@ -1489,7 +1496,8 @@ fn pull_to_eye(
             .and_then(held_by)
             .and_then(|by| mouths.iter().find(|(m, _)| m.of == by))
             .map(|(m, root)| {
-                root.transform_point(m.at) - Vec3::Y * HANG * sizes.get(ObjectGroup::Units) - feet
+                let hang = HANG * sizes.get(ObjectGroup::Units);
+                hung(root.transform_point(m.at), hang, feet)
             });
         let carried = mouth.or_else(|| {
             u.and_then(|u| clock.held_lift(u, &map.0, params.0.height_scale))
@@ -1684,6 +1692,15 @@ mod tests {
             None,
             "on foot"
         );
+    }
+
+    #[test]
+    fn a_victim_hangs_from_the_mouth_but_never_in_the_ground() {
+        let feet = Vec3::new(4.0, 1.0, 4.0);
+        let high = hung(Vec3::new(4.5, 3.0, 4.0), 0.25, feet);
+        assert_eq!(high, Vec3::new(0.5, 1.75, 0.0));
+        let low = hung(Vec3::new(4.5, 1.1, 4.0), 0.25, feet);
+        assert_eq!(low, Vec3::new(0.5, 0.0, 0.0));
     }
 
     #[test]
