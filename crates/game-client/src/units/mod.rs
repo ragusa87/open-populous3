@@ -1123,9 +1123,6 @@ fn perched(
     crate::buildings::perch(b, *heights.0.get(&b.id)?)
 }
 
-/// `[ours]`: how far under its captor's mouth a grabbed unit's feet hang, cells at the units' scale: held by its middle.
-const HANG: f32 = 0.25;
-
 /// Where someone hanging `hang` under a `mouth` is drawn, from their `feet` on the ground: never under it
 /// (rev/angel-of-death.md, person state 40).
 fn hung(mouth: Vec3, hang: f32, feet: Vec3) -> Vec3 {
@@ -1496,7 +1493,9 @@ fn pull_to_eye(
             .and_then(held_by)
             .and_then(|by| mouths.iter().find(|(m, _)| m.of == by))
             .map(|(m, root)| {
-                let hang = HANG * sizes.get(ObjectGroup::Units);
+                let hang = game_core::angel_of_death::HOLD_DROP as f32
+                    * params.0.height_scale
+                    * sizes.get(ObjectGroup::Scenery);
                 hung(root.transform_point(m.at), hang, feet)
             });
         let carried = mouth.or_else(|| {

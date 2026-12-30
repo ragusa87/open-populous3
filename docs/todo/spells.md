@@ -71,5 +71,3 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   measured; whether it interpolates positions between turns (ours glides).
 - [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics" and "Angel of Death: end, kills, rivals,
   buildings and flight constants"): its shadow growing as it appears, the shadow shattering as it goes in its blast.
-- [ ] Angel of Death's victim: feet 46 world units under the mesh's mouth point in the original (rev/angel-of-death.md
-  state 40), held by the middle in ours (`units::HANG`, 0.25 cells at the units' scale): follow it or keep ours.
