@@ -1,4 +1,4 @@
-# Handover (2026-12-29)
+# Handover (2026-12-30)
 
 What the last session left open. Delete this page once it is all taken over. The plans whose code was finished are
 deleted: what the user has to check of them is in the backlog ([TODO.md](../../TODO.md)), as is what an agent can still do
@@ -18,3 +18,8 @@ An agent does not shoot, record or pilot a run that reads the original files.
   totem and flying boat, the main menu's Continue, the encyclopaedia's bars and icons.
 - Seen by tests only, not in play: the guard's hop, a wreck's debris, the turn of a script's zoom, message icons pushing
   each other.
+- By ear, never heard by anyone: our fight drums, the menu and game music, the shaman's shout as a spell leaves her.
+- By eye: level 10's island sinking and rising, thrown people up at once where they land, formations round a bay, patrols
+  going for an enemy together, the new spell icons, the campaign's end on the end screen.
+- Computer tribes defend better (nobody runs after balloons, across the sea or to a door on a cliff): most levels last
+  about as long, High islands is clearly harder ([level-data.md](../todo/level-data.md)).

@@ -28,7 +28,7 @@ The texts are in `assets/levels/the-listeners/lang/`; this table is what they we
 
 ## Numbers
 - 49 wild people, most of them on the player's side: the advantage.
-- Simulated medium player: won at 17 to 26 minutes.
+- Simulated medium player (2026-12-30): won 6 games of 6 at 12 to 39 minutes.
 
 ## Decisions
 - The safe pyramid gives the preachers, who are then the way to the guarded one.

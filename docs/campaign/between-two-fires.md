@@ -32,7 +32,7 @@ The texts are in `assets/levels/between-two-fires/lang/`; this table is what the
 
 ## Numbers
 - 74 wild people, 60 trees. Three charges in each totem, 5 people to pray.
-- Simulated medium player: won at 30 to 38 minutes.
+- Simulated medium player (2026-12-30): won 5 games of 6 at 19 to 37 minutes, one not over at 48.
 
 ## Decisions
 - Neither enemy ever prays at a totem.

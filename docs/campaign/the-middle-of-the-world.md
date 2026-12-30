@@ -35,7 +35,7 @@ On the end screen (`ending`): Three times today a shaman fell, and three times s
 
 ## Numbers
 - 84 wild people, 68 trees.
-- Simulated medium player: won at 31 to 39 minutes.
+- Simulated medium player (2026-12-30): won 5 games of 6 at 26 to 33 minutes, one not over at 48.
 
 ## Decisions
 - The end of the story is told on the end screen of the level won (`ending`), whichever tribe falls last: message 6 goes unread when that is Yellow, as the level is won at once. It says what the README's story ends with: the four share their memories.

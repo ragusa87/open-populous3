@@ -29,7 +29,7 @@ The texts are in `assets/levels/the-shelf/lang/`; this table is what they were w
 
 ## Numbers
 - Room for more than twice as many huts in the valley as on the shelf (its test).
-- Simulated medium player: won at 8 to 15 minutes.
+- Simulated medium player (2026-12-30): won 6 games of 6 at 7 to 12 minutes.
 
 ## Decisions
 - The player's advantage is room and wood; Red's housing is held low by her script (`HOUSE_PERCENTAGE`).

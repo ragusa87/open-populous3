@@ -31,7 +31,7 @@ The texts are in `assets/levels/empty-hands/lang/`; this table is what they were
 
 ## Numbers
 - 95 wild people, 51 trees.
-- Simulated medium player: won at 21 to 38 minutes, with four of the five.
+- Simulated medium player (2026-12-30): won 5 games of 6 at 20 to 41 minutes, one not over at 48, with four of the five.
 
 ## Decisions
 - Each guard is what one kind of unit answers best: preachers against the warriors, firewarriors against the preachers, spies against the towers. Nobody replaces them once they fall.

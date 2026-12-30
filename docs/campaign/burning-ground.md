@@ -30,7 +30,7 @@ The texts are in `assets/levels/burning-ground/lang/`; this table is what they w
 
 ## Numbers
 - 51 wild people, 48 trees.
-- Simulated medium player: won at 11 to 35 minutes, without filling a pit.
+- Simulated medium player (2026-12-30): won 5 games of 6 at 7 to 16 minutes, one not over at 48, without filling a pit.
 
 ## Decisions
 - The pits are after an original mechanic (README.md "Level 5, so far"), ours shaking instead of erupting. Each smokes from the start until its

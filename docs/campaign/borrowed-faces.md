@@ -28,7 +28,7 @@ The texts are in `assets/levels/borrowed-faces/lang/`; this table is what they w
 
 ## Numbers
 - 53 wild people, 67 trees.
-- Simulated medium player: won at 23 to 36 minutes.
+- Simulated medium player (2026-12-30): won 6 games of 6 at 10 to 45 minutes.
 
 ## Decisions
 - One trouble after the other: no spies during an attack.

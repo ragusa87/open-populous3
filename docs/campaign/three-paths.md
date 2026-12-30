@@ -28,7 +28,7 @@ The texts are in `assets/levels/three-paths/lang/`; this table is what they were
 
 ## Numbers
 - 49 wild people, 60 trees.
-- Simulated medium player: won at 20 to 39 minutes.
+- Simulated medium player (2026-12-30): won 5 games of 6 at 11 to 27 minutes, one not over at 48.
 
 ## Decisions
 - The marsh is shallow sea: a Land Bridge crosses it too, another way to win.

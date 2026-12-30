@@ -31,7 +31,7 @@ The texts are in `assets/levels/the-pass-and-the-sea/lang/`; this table is what 
 
 ## Numbers
 - 74 wild people, 68 trees.
-- Simulated medium player: won at 23 to 29 minutes in three games of four, not over at 40 in one, through the pass, without the island.
+- Simulated medium player (2026-12-30): won 5 games of 6 at 9 to 31 minutes, one not over at 48, through the pass, without the island.
 
 ## Decisions
 - The story is told by Red's script, who is not on the map.
