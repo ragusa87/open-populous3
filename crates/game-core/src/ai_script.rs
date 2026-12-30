@@ -200,19 +200,13 @@ fn blue_with_build_command(map: &GameMap) -> i32 {
         .count() as i32
 }
 
-/// `COUNT_BLUE_SHAPES`: blue's building plans not built yet, a blueprint or under construction [guess: what the
-/// original counts as a "shape" is not traced; not one being taken apart].
+/// `COUNT_BLUE_SHAPES`: blue's building plans whose building does not exist yet (rev/levels.md "Campaign progress and
+/// the tutorial flag" [exe]).
 fn blue_shapes(map: &GameMap) -> i32 {
     use crate::building::Stage;
     map.buildings
         .iter()
-        .filter(|b| {
-            b.owner == TribeId::Blue
-                && matches!(
-                    b.stage(),
-                    Stage::Blueprint | Stage::UnderConstruction { .. }
-                )
-        })
+        .filter(|b| b.owner == TribeId::Blue && b.stage() == Stage::Blueprint)
         .count() as i32
 }
 
@@ -3846,7 +3840,8 @@ mod tests {
         });
         assert_eq!(
             run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")),
-            2
+            1,
+            "the plan, not what is under construction"
         );
     }
 

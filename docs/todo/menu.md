@@ -36,9 +36,6 @@ ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
 - [ ] Recheck in a game with an install that the hut steps advance now (`COUNT_BLUE_SHAPES` implemented: a plan
   placed -> message 34, then 40 / 36 / 37), and that the first stone head, woken by the totem next to it, is prayable
   by the shaman and teleports her (`GameMap::teleport_shaman`, worship.md "Gifts").
-- [ ] `COUNT_BLUE_SHAPES` (rev/levels.md "Campaign progress and the tutorial flag"): tribe 0's building
-  plans whose building object does not exist yet, any type and stage; matches ours once a plan's building is
-  created.
 
 ## Saved games
 - [ ] Multiplayer saves (savegame.md "Not yet").

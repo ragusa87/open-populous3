@@ -1004,8 +1004,8 @@ confirmed as task 24").
     assigned to a building not built yet or being taken apart (not a vehicle hut's crew) [guess: what the
     original counts is not traced]. `IS_PLAYER_IN_WORLD_VIEW` reads `GameMap::world_view` for blue, set by
     `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: while the globe is shown,
-    `camera::sync_world_view`). `COUNT_BLUE_SHAPES` counts blue's plans not built yet (a blueprint or under
-    construction) [guess: what the original counts as a shape is not traced]; the tutorial waits on it after
+    `camera::sync_world_view`). `COUNT_BLUE_SHAPES` counts blue's plans whose building does not exist yet
+    (rev/levels.md "Campaign progress and the tutorial flag" [exe]); the tutorial waits on it after
     asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
     act on the human's units. `MOVE_SHAMAN_TO_MARKER` is implemented: blue's shaman gets a plain move order to the
     centre of the marker's cell. Traced: the original always passes tribe 0 (blue), never the script's own tribe,

@@ -656,8 +656,7 @@ above), yaw 0, on the start focus, when started or restarted, not when loaded fr
 `camera::opens_in_world_view`), as the original, which switches to it instantly.
 
 Its script (`cpscr057`, red's) drives the lessons through the `BLUE` queries (ai-scripts.md): the hut lesson waits for
-`COUNT_BLUE_SHAPES` (a plan placed -> message 34; ours counts blue's plans not built yet [guess: what the original
-counts as a shape is not traced]), `COUNT_BLUE_WITH_BUILD_COMMAND` (nobody ordered to build -> message 35 and
+`COUNT_BLUE_SHAPES` (a plan placed -> message 34; blue's plans whose building does not exist yet [exe]), `COUNT_BLUE_WITH_BUILD_COMMAND` (nobody ordered to build -> message 35 and
 auto-build on), `COUNT_BLUE_IN_HOUSES` (more than 4 housed -> message 119); after the plan, 2 huts -> message 40,
 fewer than 3 counting unfinished -> 36, more than 2 built -> 37. Its second step waits for the player to leave the
 planet view (`IS_PLAYER_IN_WORLD_VIEW`, read from `GameMap::world_view`, which `Command::SetWorldView` sets whenever
