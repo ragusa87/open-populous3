@@ -12,7 +12,6 @@ undone.
 
 ## Pyramids and rewards
 - [ ] Reward icon over a vault: the dynamic ground light under the glow ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
-- [ ] HUD: show the gauge and who is praying over the totem/pyramid in the world (the tooltip has the bar).
 - [ ] Discovery cinematic leftovers: stop sound 0xCE 24 frames into the flight to the panel (needs a stoppable
   one-shot); the burst's trails (sprites 318-321, bank not identified) and its heading (ours towards the middle of
   the view); start from the minimap's centre when the vault is out of view (ours: middle of the side panel,

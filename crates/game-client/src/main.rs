@@ -98,6 +98,7 @@ mod original_models;
 mod planet_view;
 mod plant_kit;
 mod plants;
+mod prayer_bar;
 mod procedural_theme;
 mod progress_bar;
 mod range_ring;
@@ -299,6 +300,7 @@ fn main() {
                     convert_flash::ConvertFlashPlugin,
                     levelling_ring::LevellingRingPlugin,
                     vault_icon::VaultIconPlugin,
+                    prayer_bar::PrayerBarPlugin,
                     discovery::DiscoveryPlugin,
                     discovery_building::DiscoveryBuildingPlugin,
                     discovery_sparkles::DiscoverySparklesPlugin,

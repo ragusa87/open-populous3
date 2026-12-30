@@ -25,7 +25,7 @@ and buildings).
   ashes and debris polish.
 - [Wood](docs/todo/wood.md): the chop drain, the shadow under wood on the ground.
 - [Worship](docs/todo/worship.md): the level-15 prison checks, the
-  vault's ground light, an in-world prayer gauge, discovery cinematic leftovers.
+  vault's ground light, discovery cinematic leftovers.
 
 ## Priority 2 — computer players (AI) and what it needs
 The biggest remaining system, and the one that turns this into a single-player game. After priority 1 on purpose:

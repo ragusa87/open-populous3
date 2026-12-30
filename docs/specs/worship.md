@@ -183,8 +183,10 @@ painted poles. Each is lower than its look starts under the ground when a trigge
   count stays at `TriggerCount` while enough are assigned (12 assigned, one moved away: 11 praying, still 8
   counted) [player].
 - Its reward is not drawn: the player does not know what it gives before it is granted [player].
-- Tooltip (tooltips.md, done but for the bar and the filled places; nothing over the totem or pyramid itself shows
-  the gauge or who prays): its name, a people row of `TriggerCount`
+- Over the totem or pyramid itself, without the original's art only (`prayer_bar.rs`) [ours]: while someone of the player prays there or
+  their gauge is not empty, that gauge as a bar facing the camera, and under it a pip per prayer counted, lit for those there.
+- Someone praying, or on the way there, sees a square of 3 x 3 cells and comes back once the fight is over (combat.md "Spotting").
+- Tooltip (tooltips.md): its name, a people row of `TriggerCount`
   places, brave shapes or the shaman's for shaman-only totems, filled by the counted prayers (the others assigned
   do not show), and the prayer bar. It never names the reward: what a totem gives is a surprise until granted
   [player]; only a pyramid's tooltip names it. Same rule as the icon: the original gives a floating reward icon
