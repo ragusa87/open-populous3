@@ -1753,6 +1753,96 @@ mod tests {
         assert_eq!((active.start, active.interrupted_at), (map.now, None));
     }
 
+    /// The shape of level 1's opening (ai-scripts.md "Worked example: level 1's opening flyby"), in made-up numbers: an
+    /// `EVERY` block gated on the game turn that shuts itself off. The turn is the script's own, set nowhere else.
+    #[test]
+    fn a_flyby_starts_on_its_script_s_own_turn_and_only_once() {
+        use pop3_ai_script::ast::AssignOp;
+        use pop3_ai_script::flyby::{Flyby, PosKeyframe};
+        use pop3_ai_script::token::CmpOp;
+        let started = |period: i32, offset: i32, after: i32| {
+            let latch = Field::UserVar(pop3_ai_script::field::UserVar(4));
+            let compare = |op, a, b| Cond::Cmp { op, a, b };
+            let flyby = Flyby {
+                positions: vec![PosKeyframe {
+                    x: Field::Const(8),
+                    z: Field::Const(28),
+                    start: Field::Const(0),
+                    duration: Field::Const(10),
+                }],
+                ..Flyby::default()
+            };
+            let once = Stmt::If {
+                cond: compare(CmpOp::Eq, latch, Field::Const(0)),
+                then_: Block(vec![
+                    Stmt::Assign {
+                        op: AssignOp::Set,
+                        dest: latch,
+                        src: Field::Const(1),
+                    },
+                    Stmt::Flyby(flyby),
+                ]),
+                else_: None,
+            };
+            let gate = Stmt::If {
+                cond: compare(
+                    CmpOp::Gt,
+                    Field::Internal(INT_GAME_TURN),
+                    Field::Const(after),
+                ),
+                then_: Block(vec![once]),
+                else_: None,
+            };
+            let mut map = map_with_a_site(100);
+            map.tribe_scripts = vec![TribeScript {
+                owner: TribeId::Red,
+                script: Script {
+                    version: 12,
+                    block: Block(vec![Stmt::Every {
+                        period,
+                        offset: Some(offset),
+                        block: Block(vec![gate]),
+                    }]),
+                },
+                interp: Interpreter::new(),
+                partial: false,
+            }];
+            let mut starts: Vec<u32> = Vec::new();
+            for _ in 0..300 {
+                map.tick();
+                starts.extend(map.active_flyby.as_ref().map(|f| f.start.to_wire()));
+            }
+            starts.dedup();
+            starts
+        };
+        // Red, tribe 1: turns with turn + 1 + offset a multiple of the period.
+        assert_eq!(started(8, 7, 64), [72]);
+        assert_eq!(started(16, 3, 40), [44]);
+    }
+
+    /// A computer tribe whose script file is not there (as three of the original's level slots) plays without one.
+    #[test]
+    fn a_level_whose_script_file_is_missing_plays_without_it() {
+        let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/levels/the-shelf");
+        let level = "levl3012.dat";
+        let whole = GameMap::load_custom(&ours.join(level)).unwrap();
+        assert!(!whole.tribe_scripts.is_empty(), "it has one of its own");
+        let dir = std::env::temp_dir().join(format!("pop3-no-script-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for ext in ["dat", "hdr", "ver"] {
+            let file = Path::new(level).with_extension(ext);
+            std::fs::copy(ours.join(&file), dir.join(&file)).unwrap();
+        }
+        let mut map = GameMap::load_custom(&dir.join(level)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(map.tribe_scripts.is_empty());
+        for _ in 0..1000 {
+            map.tick();
+        }
+        let red = |u: &&crate::unit::Unit| u.owner == TribeId::Red && u.is_alive();
+        assert!(map.units.iter().any(|u| red(&u)), "its people are there");
+    }
+
     #[test]
     fn tend_flyby_clears_once_finished_not_before() {
         use pop3_ai_script::interp::{ResolvedFlyby, ResolvedPos};

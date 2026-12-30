@@ -27,14 +27,11 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   `STOP_CAMERA_ROTATION`.
 - [ ] Message commands left (unused by the shipped levels): `SET_MSG_DELETE_ON_RMB_ZOOM`,
   `_CREATE_RETURN_MSG_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_DELETE`, `SET_MSG_ID`.
-- [ ] Check that levels 2100/2110/2131 (no script file) fall back to no script cleanly end to end.
 
 ## Tooling
 - [ ] `cpscr081`/`cpscr099`'s smaller layouts, only if ever needed (no level slot uses them).
 
 ## Flybys and camera
-- [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
-  (a once-only `EVERY` block gated on the game turn), not a hardcoded turn.
 - [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
   fields are identified (and see [terrain.md](terrain.md)'s vertex-shader curvature: rebuilding the mesh per zoom
   step is costly).
