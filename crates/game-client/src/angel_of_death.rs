@@ -23,7 +23,7 @@ use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use game_core::angel_of_death::Flight;
-use game_core::angel_of_death::{Phase, Viewpoint};
+use game_core::angel_of_death::{APPEAR_TURNS, Phase, Viewpoint};
 use game_core::angle::{Angle, TURN};
 use game_core::map::GameMap;
 use game_core::time::{Tick, Ticks};
@@ -239,11 +239,26 @@ pub fn stand_in_wings(loop_frame: Option<u32>, swept: f32) -> (f32, f32) {
     (flap, SWEEP * swept)
 }
 
+/// How much of its size an appearing angel's body has: it grows from nothing over `GROW_TURNS` (rev/angel-of-death.md
+/// "Angel of Death: end, kills, rivals, buildings and flight constants", spawn).
+fn grown(phase: Phase) -> f32 {
+    match phase {
+        Phase::Appear { left } => {
+            ((APPEAR_TURNS.saturating_sub(left)) as f32 / GROW_TURNS as f32).min(1.0)
+        }
+        _ => 1.0,
+    }
+}
+
 /// What the simulation last had it at, to glide from: place, height, heading, pitch and bank.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Snap {
     at: (u16, u16),
     flight: Flight,
+    /// How much of its size its body has, 0 to 1.
+    grown: f32,
+    /// Its time is up: it goes whole.
+    leaving: bool,
 }
 
 impl Snap {
@@ -251,6 +266,10 @@ impl Snap {
         Snap {
             at: (u.x, u.z),
             flight: u.angel.map_or(Flight::default(), |a| a.flight),
+            grown: u.angel.map_or(1.0, |a| grown(a.phase)),
+            leaving: u
+                .angel
+                .is_some_and(|a| matches!(a.phase, Phase::Retire { .. })),
         }
     }
 }
@@ -284,6 +303,17 @@ impl Track {
     fn glide(&self, drawn: SimNow) -> (Vec2, Flight, f32) {
         let t = (drawn.tick.since(self.at) as f32 + 1.0 + drawn.frac).clamp(0.0, 1.0);
         glide_snap(self.prev, self.cur, t)
+    }
+
+    /// How much of its size it is drawn at.
+    fn size(&self, drawn: SimNow) -> f32 {
+        let t = (drawn.tick.since(self.at) as f32 + 1.0 + drawn.frac).clamp(0.0, 1.0);
+        self.prev.grown + (self.cur.grown - self.prev.grown) * t
+    }
+
+    /// Whether it breaks up when gone from the map: one whose time was up just goes.
+    pub fn shatters(&self) -> bool {
+        !self.cur.leaving
     }
 }
 
@@ -625,6 +655,8 @@ impl WorldView for AngelOfDeathView {
         if let Ok(mut t) = transforms.get_mut(self.hull) {
             t.translation.y = lift(&map.0, at, flight.height, params.0.height_scale);
             t.rotation = body_rotation(heading, flight.pitch, flight.bank);
+            // Never quite nothing: a flat pose has no inverse.
+            t.scale = Vec3::splat(track.size(now).max(0.01));
             mouth.at = t.transform_point(tip);
         }
         match &self.body {
@@ -655,6 +687,8 @@ struct Breath {
 /// end, kills, rivals, buildings and flight constants", spawn).
 const APPEAR_REACH: f32 = 640.0 / WORLD_UNITS_PER_CELL as f32;
 const APPEAR_PUFFS: u32 = 2;
+/// Turns its body takes to grow to its size (same section).
+const GROW_TURNS: u32 = 24;
 
 /// Whether an Angel of Death is on its way to show itself, or soon will be: the simulation then needs to know where the
 /// player looks.
@@ -1079,8 +1113,26 @@ mod tests {
         assert_eq!(stand_in_wings(None, 1.0), (0.0, SWEEP));
     }
 
+    #[test]
+    fn its_body_grows_as_it_appears_and_it_breaks_up_unless_its_time_was_up() {
+        assert_eq!(grown(Phase::Appear { left: APPEAR_TURNS }), 0.0);
+        let half = APPEAR_TURNS - GROW_TURNS / 2;
+        assert_eq!(grown(Phase::Appear { left: half }), 0.5);
+        assert_eq!(grown(Phase::Appear { left: 1 }), 1.0);
+        assert_eq!(grown(Phase::Hunt), 1.0);
+        let whole = snap((0, 0), 0, 0);
+        assert!(Track::new(whole, Tick::ZERO).shatters());
+        let leaving = Snap {
+            leaving: true,
+            ..whole
+        };
+        assert!(!Track::new(leaving, Tick::ZERO).shatters());
+    }
+
     fn snap(at: (u16, u16), heading: u32, height: i32) -> Snap {
         Snap {
+            grown: 1.0,
+            leaving: false,
             at,
             flight: Flight {
                 heading: Angle::new(heading),

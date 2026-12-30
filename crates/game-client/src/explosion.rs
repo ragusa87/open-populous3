@@ -2,7 +2,7 @@
 //! spinning, out from the middle and up, and each is gone the moment it lands (rev/buildings.md "Flying faces
 //! (the partial explosion)" [exe]). Started by a
 //! `BuildingExploded` message while the building's view is still drawn: its meshes are copied, so the explosion
-//! looks like whatever drew the building. A vehicle that bursts goes the same way, and a totem breaking up, piece by
+//! looks like whatever drew the building. A vehicle that bursts and an Angel of Death struck down go the same way, and a totem breaking up, piece by
 //! piece. One that loses a piece of wood throws off its highest polygons, the last piece all that is left of it. Poses follow simulation time from the start tick, seeded by the
 //! building's id. In the buildings sandbox, its row of `SANDBOX_BLASTS` blows up in a loop.
 
@@ -91,6 +91,12 @@ impl Plugin for ExplosionPlugin {
                 vehicles_explode
                     .after(crate::units::run_ticks)
                     .before(crate::views::sync_views::<VehicleView>),
+            )
+            .add_systems(
+                Update,
+                angels_break_up
+                    .after(crate::units::run_ticks)
+                    .before(crate::views::sync_views::<crate::angel_of_death::AngelOfDeathView>),
             )
             .add_systems(
                 Update,
@@ -569,6 +575,41 @@ fn vehicles_explode(
         let gone = map.0.vehicles.iter().all(|(id, _)| id.raw() != of.id);
         // A boat that sank went under water.
         if !gone || drawn.sinking || of.game != blaster.clock.game {
+            continue;
+        }
+        blaster.blow(Blown {
+            view,
+            seed: of.id,
+            start: now.tick,
+            grounded: *grounded,
+            tilted: None,
+            transform: *transform,
+            scaled: scaled.copied(),
+            plain: true,
+            spread: 0.0,
+            lost: 1.0,
+        });
+    }
+}
+
+/// An Angel of Death struck down breaks up where it flew (rev/angel-of-death.md "Angel of Death: end, kills, rivals,
+/// buildings and flight constants", critical [exe]); one whose time is up goes whole.
+fn angels_break_up(
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    views: Query<(
+        Entity,
+        &crate::views::ViewOf,
+        &crate::angel_of_death::Track,
+        &Grounded,
+        &Transform,
+        Option<&crate::object_scale::Scaled>,
+    )>,
+    mut blaster: Blaster,
+) {
+    for (view, of, track, grounded, transform, scaled) in &views {
+        let gone = map.0.units.iter().all(|u| u.id.raw() != of.id);
+        if !gone || !track.shatters() || of.game != blaster.clock.game {
             continue;
         }
         blaster.blow(Blown {

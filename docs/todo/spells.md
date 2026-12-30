@@ -68,5 +68,3 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   and whether a multiplayer game has it (ours not).
 - [ ] The wing loop's and transition's rate: 12 a second of game time `[ours]` until the original's draw rate is
   measured; whether it interpolates positions between turns (ours glides).
-- [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics" and "Angel of Death: end, kills, rivals,
-  buildings and flight constants"): its shadow growing as it appears, the shadow shattering as it goes in its blast.
