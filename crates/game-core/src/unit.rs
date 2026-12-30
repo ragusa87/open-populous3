@@ -2349,8 +2349,17 @@ impl Unit {
         self.resume_attack = Some(target);
     }
 
-    /// The order a guard is on: the shaman's (rev/ui.md "A guard's own look": an attack is layered on the guard order)
-    /// or a camp fire's (a guard-post order never completes). A computer's ring needs none: its patrol brings the guard
+    /// Where it prays, or is walking to pray.
+    pub(crate) fn prayer(&self) -> Option<WorshipAt> {
+        match self.action {
+            Action::Worshipping { at } => Some(at),
+            Action::Walking { .. } => self.to_shrine,
+            _ => None,
+        }
+    }
+
+    /// The order a fight only interrupts: a prayer's (an attack of one's own outranks the order, it does not erase it,
+    /// units.md "Order slots in the original"), a guard's of the shaman (rev/ui.md "A guard's own look") or a camp fire's (a guard-post order never completes). A computer's ring needs none: its patrol brings the guard
     /// back (`GameMap::advance_patrols`).
     pub(crate) fn guard_order(&self) -> Option<Order> {
         match self.action {
@@ -2358,11 +2367,11 @@ impl Unit {
             Action::AroundFire { fire, point, .. } if self.patrol.is_empty() => {
                 Some(Order::Campfire { fire, point })
             }
-            _ => None,
+            _ => self.prayer().map(|at| Order::Worship { at }),
         }
     }
 
-    /// A guard off to fight an enemy it saw: back to its guard `order` once the fight is behind it.
+    /// Off to fight an enemy it saw: back to its `order` (`guard_order`) once the fight is behind it.
     pub(crate) fn guard_after_fight(&mut self, order: Order) {
         self.guard_after = Some(order);
     }

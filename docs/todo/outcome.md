@@ -6,6 +6,4 @@ tier: 3 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that d
 - [ ] The client assumes the local player is always blue (`units::PLAYER`, `units/mod.rs` line 43): win/lose
   presentation (`game_end::verdict`'s `local`), spell casting, camera and HUD. Multiplayer needs it per session.
 - [ ] The in-game alliance toggle (rev/ui.md "Alliances": Shift or Alt + click on a tribe's colour button, multiplayer
-  only, texts 292 / 293). People
-  spot enemies while carrying out most orders (rev/combat.md "Auto-attack", radius per order kind): check
-  `GameMap::looking` against that table.
+  only, texts 292 / 293).

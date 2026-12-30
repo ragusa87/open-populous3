@@ -6,9 +6,12 @@ use crate::coordinator::Link;
 use crate::map::GameMap;
 use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 
+/// What the pray order adds to the sight at work ("Auto-attack" [exe], order kind 27).
+const PRAYER_SIGHT: u8 = 2;
+
 /// How far `u` looks now, cells; None when it is busy ("Auto-attack" [exe]). Walking on an order, attacking or
 /// working, only its own cell (`sight_at_work`, the order bytes of the AI's templates; a self-issued attack's
-/// full sight is not modelled [ours]); idle, hacking at a building, guarding a post (order kind 11) or the shaman
+/// full sight is not modelled [ours]), praying or on its way there `PRAYER_SIGHT` more; idle, hacking at a building, guarding a post (order kind 11) or the shaman
 /// (rev/ui.md "A guard's own look"), its full `sight`.
 pub fn sight_now(u: &Unit) -> Option<u8> {
     if !u.is_alive() || (!u.in_the_open() && !u.kind.stats().throws) || u.thrown() {
@@ -23,6 +26,9 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         | Action::Guarding { .. }
         | Action::AroundFire { .. } => Some(stats.sight),
         Action::Stranded { .. } | Action::BreakingIn { .. } => Some(0),
+        Action::Walking { .. } | Action::Worshipping { .. } if u.prayer().is_some() => {
+            Some(stats.sight_at_work + PRAYER_SIGHT)
+        }
         Action::Walking { .. }
         | Action::Scattering { .. }
         | Action::Attacking { .. }
@@ -454,6 +460,37 @@ mod tests {
             assert_eq!(u.attacks(Target::Unit(enemy)), comes, "{kind:?} {near}");
             assert_eq!(u.inside.is_none(), comes, "{kind:?} {near}");
         }
+    }
+
+    #[test]
+    fn someone_praying_sees_the_next_cell_and_goes_back_to_pray_after_the_fight() {
+        let praying = |gap| {
+            let (mut map, a, t) = watch(gap);
+            let i = map.units.iter().position(|u| u.id == a).unwrap();
+            let mut totem = crate::totem::Totem::new(
+                crate::totem::TotemKind::StoneHead,
+                (map.units[i].x, map.units[i].z),
+            );
+            totem.pray_time = u16::MAX;
+            let at = crate::unit::WorshipAt::Totem {
+                id: map.add_totem(totem),
+            };
+            map.units[i].action = Action::Worshipping { at };
+            // The enemy stays where it is.
+            map.units.iter_mut().find(|u| u.id == t).unwrap().action = Action::Hammering;
+            map.run(Ticks::new(4));
+            (map, a, t, at)
+        };
+        let (map, a, _, at) = praying(2);
+        assert_eq!(map.unit(a).unwrap().action, Action::Worshipping { at });
+        let (mut map, a, t, at) = praying(1);
+        assert_ne!(map.unit(a).unwrap().action, Action::Worshipping { at });
+        map.units.retain(|u| u.id != t);
+        let back = (0..400).any(|_| {
+            map.tick();
+            map.unit(a).unwrap().action == Action::Worshipping { at }
+        });
+        assert!(back, "{:?}", map.unit(a).unwrap().action);
     }
 
     #[test]
