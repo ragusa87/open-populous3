@@ -6,8 +6,6 @@ fixed and the dead ends not to retry). Priority tier: 3 (see [TODO.md](../../TOD
 commit that does it; add what you leave undone.
 
 ## Land colour
-- [ ] The table after `cliff0-X.dat` is `fade0-X.dat` and the 4th attribute the fog explored factor (same section):
-  with fog on, unexplored land fades to black with a one-cell soft edge. Our fog shading should match.
 - [ ] Remove the stand-ins the shared `cliff` path replaced, once checked visually against more original levels and
   effects (`just shot`/`just video` with an install): the ash darken step (`terrain_texture` ash coverage, the
   `channels` B channel) and `game-client/src/lava.rs`'s `LavaView` overlay mesh.
