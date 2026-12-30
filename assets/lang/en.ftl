@@ -239,6 +239,9 @@ key-page-up = PgUp
 key-page-down = PgDn
 key-numpad-enter = Numpad Enter
 key-numpad = Numpad
+key-ctrl = Ctrl+
+key-home = Home
+key-end = End
 key-shift = Shift+
 key-space = Space
 

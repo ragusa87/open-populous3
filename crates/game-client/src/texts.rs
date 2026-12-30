@@ -265,6 +265,23 @@ mod tests {
         assert_eq!(t_name("No such thing"), "No such thing");
     }
 
+    /// Our panel's room for what the shaman does, beside her picture: longer runs under the tabs.
+    #[test]
+    fn what_the_shaman_does_fits_beside_her_picture() {
+        const ROOM: usize = 24;
+        let en = include_str!("../../../assets/lang/en.ftl");
+        let doing = en.split_once("## What someone is doing").unwrap().1;
+        let keys = doing.lines().filter_map(|l| l.split_once(" = "));
+        let keys: Vec<&str> = keys.map(|(k, _)| k).collect();
+        for (language, table) in TABLES.iter() {
+            let shaman = &table.plain["name-shaman"];
+            for k in keys.iter().filter(|k| k.starts_with("name-")) {
+                let line = format!("{shaman} ({})", table.plain[*k]);
+                assert!(line.chars().count() <= ROOM, "{language:?}: {line}");
+            }
+        }
+    }
+
     #[test]
     fn a_text_fills_its_variables() {
         assert_eq!(t_with("speed", [("n", 4.into())]), "Speed x4");

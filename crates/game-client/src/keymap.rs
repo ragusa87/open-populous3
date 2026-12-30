@@ -190,6 +190,8 @@ pub fn key_name(code: KeyCode) -> String {
         KeyCode::ArrowRight => t("key-right").into(),
         KeyCode::PageUp => t("key-page-up").into(),
         KeyCode::PageDown => t("key-page-down").into(),
+        KeyCode::Home => t("key-home").into(),
+        KeyCode::End => t("key-end").into(),
         KeyCode::Enter => t("key-enter").into(),
         KeyCode::Space => t("key-space").into(),
         KeyCode::Equal => "+".into(),
@@ -211,7 +213,7 @@ pub fn binding_name(b: &Binding) -> String {
         Input::Code(code) => key_name(code),
         Input::Char(c) => c.to_string(),
     };
-    let ctrl = if b.mods.ctrl { "Ctrl+" } else { "" };
+    let ctrl = if b.mods.ctrl { t("key-ctrl") } else { "" };
     let shift = if b.mods.shift { t("key-shift") } else { "" };
     format!("{ctrl}{shift}{key}")
 }
