@@ -1318,24 +1318,24 @@ impl GameMap {
             return false;
         };
         self.ai_blast_intruder(owner, intruder);
-        let Some(defender) = self
-            .units
-            .iter()
-            .find(|u| {
-                u.owner == owner
-                    && u.is_alive()
-                    && u.kind.stats().fights
-                    && u.is_free()
-                    && u.post().is_none()
-                    && u.work.is_none()
-                    && u.aboard.is_none()
-                    && u.queued_patrol().is_empty()
-                    && !matches!(u.action, crate::unit::Action::Attacking { .. })
-            })
+        let ready = |u: &&crate::unit::Unit| {
+            u.owner == owner
+                && u.is_alive()
+                && u.kind.stats().fights
+                && u.is_free()
+                && u.post().is_none()
+                && u.work.is_none()
+                && u.queued_patrol().is_empty()
+        };
+        // Whoever is out already, else someone at home in a hut; a garrison and those in training stay.
+        let out = |u: &&crate::unit::Unit| ready(u) && u.in_the_open();
+        let Some(defender) = (self.units.iter().find(out))
+            .or_else(|| self.units.iter().find(|u| ready(u) && self.housed(u)))
             .map(|u| u.id)
         else {
             return false;
         };
+        self.ai_bring_out(defender);
         self.apply(&Command::OrderUnit {
             player: owner,
             unit: defender,
@@ -2980,5 +2980,46 @@ mod tests {
             "{:?}",
             map.unit(defender).unwrap().action
         );
+    }
+
+    #[test]
+    fn a_defender_housed_in_a_hut_comes_out_to_fight_but_only_when_nobody_is_out() {
+        let mut map = map_with_ai(TribeId::Blue);
+        for dz in -14..=14 {
+            for dx in -14..=14 {
+                map.terrain.set(32 + dx, 32 + dz, 100);
+            }
+        }
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (44, 32),
+            100,
+        ));
+        map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            32 * 512,
+            32 * 512,
+            0,
+        ));
+        let (door, middle) = map.building(hut).map(|b| (b.door(), b.middle())).unwrap();
+        let housed = map.spawn(TribeId::Blue, UnitKind::Warrior, middle).id;
+        map.unit_mut(housed).unwrap().inside = Some(crate::unit::Inside {
+            building: hut,
+            door,
+        });
+        let outside = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 38 * 512))
+            .id;
+        let intruder = map
+            .spawn(TribeId::Red, UnitKind::Warrior, (36 * 512, 32 * 512))
+            .id;
+        let goes = |map: &GameMap, id| map.unit(id).unwrap().attacks(Target::Unit(intruder));
+        assert!(map.ai_defend_base(TribeId::Blue));
+        assert!(goes(&map, outside) && !goes(&map, housed));
+        assert!(map.ai_defend_base(TribeId::Blue));
+        assert!(goes(&map, housed));
+        assert!(map.unit(housed).unwrap().in_the_open(), "out by the door");
     }
 }

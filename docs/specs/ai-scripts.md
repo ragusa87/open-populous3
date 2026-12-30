@@ -1587,7 +1587,8 @@ end
     `SET_BASE_MARKER`/`SET_BASE_RADIUS`, else the home point and settlement), through the same `Command::Cast` as a human click (`Spell::at_point`).
     `mana` is read and dropped: the book's cost and charges already gate casting.
   - Counter-attack (`STATE_DEFEND`/`STATE_DEFEND_BASE`, `ai_defend_base`/`tend_ai_defense`): on the same rhythm, one
-    idle fighter from anywhere in the tribe goes for the nearest intruder within the base watch - distinct
+    idle fighter from anywhere in the tribe goes for the nearest intruder within the base watch: whoever is out
+    already first, else someone at home in a hut, who comes out for it (tower garrisons and trainees stay) - distinct
     from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
   - Garrisons (`ai_garrison.rs`), vehicle building and attacks by vehicle (`ai_vehicles.rs`) are guesses (the
     `POPULATE_DRUM_TOWER` and `BUILD_VEHICLE` rows, `ATTACK`'s `attack_type`, `VEHICLE_PATROL`). Not modelled: the
