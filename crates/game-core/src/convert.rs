@@ -337,6 +337,26 @@ mod tests {
     }
 
     #[test]
+    fn a_wildman_stepped_inland_onto_someone_s_spot_stays_to_be_converted() {
+        let mut map = land();
+        for z in 30..50 {
+            for x in 41..=44 {
+                map.terrain.set(x, z, 0);
+            }
+        }
+        let from = cells_off(1, 0);
+        let to = inland_of(&map.terrain, from).unwrap();
+        map.spawn(TribeId::Blue, UnitKind::Brave, to);
+        map.add_effect(effect(TribeId::Blue, AT, false));
+        let w = map.spawn(Owner::Wild, UnitKind::Wildman, from).id;
+        map.run(FIRST_TRY + Ticks::new(CHECK_EVERY.get() - 1));
+        let u = map.unit(w).unwrap();
+        let spot = crate::slots::spot_of;
+        assert_eq!(u.action, crate::unit::Action::Idle);
+        assert_eq!(spot((u.x, u.z)), spot(to), "on the brave's own spot");
+    }
+
+    #[test]
     fn inland_is_just_inside_the_nearest_land_cell() {
         let mut terrain = land().terrain;
         for z in 30..50 {

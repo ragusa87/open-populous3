@@ -3098,9 +3098,11 @@ impl GameMap {
         }
         dirty.extend(self.cast_when_in_range());
         for id in arriving {
-            // Not a builder on his job: he would never get his wood to a crowded door.
+            // Not a builder on his job: he would never get his wood to a crowded door. Nor a wildman: one stepped
+            // inland to be converted would be sent back to the shore.
             if let Some(i) = self.unit_index(id)
                 && self.units[i].action == Action::Idle
+                && self.units[i].kind != UnitKind::Wildman
                 && self.units[i].in_the_open()
                 && self.units[i].work.is_none()
             {

@@ -470,7 +470,7 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   the others to their spot's centre: a group stands packed shoulder to shoulder. One `Command::OrderUnit` per
   unit, so lockstep peers get the same orders.
 - Arriving (end of a walk, or landing from a teleport) on a spot taken meanwhile: the unit walks on to the
-  nearest free spot (`GameMap::tick`).
+  nearest free spot (`GameMap::tick`); not a wildman, whom Convert may just have sent inland to be taken there.
 - Standing idle (`game_core::idle`, rev/people.md "Bored poses"): a follower (not a wildman) idle on the
   ground with nothing lined up: every 32 turns on its own phase (its id) a roll gives a shuffle at 13/32 (it turns
   ±135°, 3 eighths, on the spot in one turn, + for an odd hold and - for an even one, `idle::turned`, then stands
