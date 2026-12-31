@@ -156,6 +156,12 @@ File formats are reverse-engineered from the original files; community tools are
   renders with Direct3D: the game's world is left-handed (x right, y up, z away), so we mirror z to draw it in
   Bevy, see [architecture.md](docs/architecture.md) "Handedness". Our own write-up of the engine internals this
   and other sources feed into is [docs/specs/rev/](docs/specs/rev/README.md).
+- [Populous Ascension](https://github.com/Josh-Ascension/Populous_3_Ascension) (Narsil Media, checked at `24f2668`): another
+  remake, in Godot, decoded from the same executable. Used to validate ours: the rules and numbers its documentation
+  states (`docs/`, CC0) compared with our specs and code, for combat, buildings on moving ground, vehicles, wood and
+  spell costs, computer players, scripts, sound and the camera. Most agree; the two that do not are `[spec]` questions
+  in [buildings.md](docs/todo/buildings.md) (uneven ground) and [ai.md](docs/todo/ai.md) (training). Its code and tests
+  (GPLv3) are not reused.
 - The PopRe wiki page [Constant](https://wiki.popre.net/Constant) and Brandan Lasley's decoded
   `New_Constants.dat` (2012): the names of the balance constants, cross-checked on the decoded file, see
   [constants.md](docs/specs/constants.md).
