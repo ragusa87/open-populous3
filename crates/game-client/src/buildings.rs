@@ -124,6 +124,7 @@ pub struct RespawnBuildings;
 impl Plugin for BuildingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ModelHeights>()
+            .init_resource::<crate::doorway::Doorways>()
             .add_systems(
                 Update,
                 (respawn_buildings.in_set(RespawnBuildings), place_labels).chain(),
@@ -371,6 +372,7 @@ impl Skins {
 #[derive(SystemParam)]
 struct BuildingExtras<'w> {
     heights: ResMut<'w, ModelHeights>,
+    doorways: ResMut<'w, crate::doorway::Doorways>,
     chimneys: ResMut<'w, crate::chimney::Chimneys>,
     flame_frames: ResMut<'w, FlameFrames>,
     clock: Res<'w, crate::units::SimClock>,
@@ -407,6 +409,7 @@ fn respawn_buildings(
         *game = extras.clock.game;
         drawn.clear();
         extras.heights.0.clear();
+        extras.doorways.0.clear();
         extras.chimneys.0.clear();
         existing
             .iter()
@@ -448,6 +451,7 @@ fn respawn_buildings(
     }
     for id in &gone {
         extras.heights.0.remove(id);
+        extras.doorways.0.remove(id);
         extras.chimneys.0.remove(id);
     }
     if fresh.is_empty() {
@@ -511,6 +515,11 @@ fn respawn_buildings(
             .then(|| kit_staged(&mut kit, kind, owner, pieces, &mut meshes))
             .flatten();
         let stand_in = original.is_none() && generated.is_none();
+        if generated.is_some()
+            && let Some(door) = generated_buildings::doorway(kind)
+        {
+            extras.doorways.0.insert(b.id, door);
+        }
         let built_vault = (stage == Stage::Built).then_some(b.vault).flatten();
         let vault_model = built_vault
             .filter(|_| original.is_some() && posable_vaults)

@@ -96,7 +96,7 @@ Every GLB links the atlas next to it (`surfaces.png`); UVs and texture apply to 
 glTF imports into Blender for hand editing;
 Blender is useful for reviewing silhouettes but is not required for regeneration or runtime.
 One cell = one model unit, Y up, origin on ground at the engine's building centre, entry local -Z,
-boat jetty +Z. Respect `BuildingKind::footprint` dimensions/offsets. Neutral materials retain
+boat jetty +Z. A door off the middle is named `Door` ([buildings.md](buildings.md) "Doors"). Respect `BuildingKind::footprint` dimensions/offsets. Neutral materials retain
 their colour; only the material named `Tribe` is recoloured. Include a separate timber scaffold.
 Models must keep the existing blueprint, construction/dismantling, shaking and smoke paths.
 

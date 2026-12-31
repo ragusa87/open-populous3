@@ -159,15 +159,17 @@ fn sync_shadows(
 fn follow_units(
     map: Res<CurrentMap>,
     clock: Res<SimClock>,
+    doorways: Res<crate::doorway::Doorways>,
     mut shadows: Query<(&UnitShadow, &mut Grounded, &Children)>,
     mut bodies: Query<&mut Visibility, With<ShadowBody>>,
 ) {
     for (shadow, mut ground, children) in &mut shadows {
         let unit = map.0.unit(shadow.0);
+        let mut hidden = false;
         if let Some(u) = unit {
-            ground.at = clock.cell_pos(u);
+            (ground.at, hidden) = clock.door_pos(u, &map.0, &doorways);
         }
-        let shown = unit.is_some_and(casts_shadow);
+        let shown = !hidden && unit.is_some_and(casts_shadow);
         for &child in children {
             if let Ok(mut vis) = bodies.get_mut(child) {
                 *vis = if shown {

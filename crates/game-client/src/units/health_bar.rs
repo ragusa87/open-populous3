@@ -59,6 +59,7 @@ fn fill_place(fraction: f32) -> (f32, f32) {
 fn show_bars(
     mut commands: Commands,
     map: Res<CurrentMap>,
+    (clock, doorways): (Res<super::SimClock>, Res<crate::doorway::Doorways>),
     selection: Res<Selection>,
     hovered: Res<Hovered>,
     option: Res<HealthBars>,
@@ -81,7 +82,9 @@ fn show_bars(
         };
         let under_mouse = hover.health && hovered.0 == Some(HoverTarget::Unit(u.id));
         let picked = selection.contains(u.id) || under_mouse;
-        let shown = bar_shown(u, picked, generated, option.0) && !unseen(&map.0, u);
+        let shown = bar_shown(u, picked, generated, option.0)
+            && !unseen(&map.0, u)
+            && !clock.door_pos(u, &map.0, &doorways).1;
         let health = u.health.current() as f32 / u.health.max() as f32;
         let (x, width) = fill_place(health);
         let bar = children.iter().find(|&c| bars.contains(c));
@@ -198,6 +201,8 @@ mod tests {
         app.init_resource::<Selection>()
             .init_resource::<Hovered>()
             .init_resource::<HealthBars>()
+            .init_resource::<super::super::SimClock>()
+            .init_resource::<crate::doorway::Doorways>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<StandardMaterial>>()
             .insert_resource(CurrentMap(map));

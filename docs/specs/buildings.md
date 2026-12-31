@@ -572,6 +572,16 @@ Units enter and leave a building only through its door (the facing's side, local
   fall in their own walls at some facings), and the footprint's middle.
 - Entering: walk to the door, then from the door to the building's centre.
 - Leaving: walk from where they are to the building's centre, then to the door, then on along their route.
+- The model's own doorway [ours] (client `doorway.rs`, our own models only): the simulation keeps the line above for
+  every model, so that games stay in step whatever art each player has; the picture bends it. A model says where its
+  door is with a node named `Door` (`generated_buildings::doorway`: the middle of that mesh, or an empty node's place).
+  People are then drawn from the door point to 0.35 cells in front of the doorway, square over its threshold, then on to
+  the middle, and back out the same way; an attacker breaking in to the middle too. They take the simulation's time for
+  it: how far along the straight line they are is how far along this way they are drawn. Once 0.15 cells past the
+  doorway of a built building they are hidden, with their shadow, health bar and markers (not the attacker, nor a
+  prison's shaman). So the three hut sizes keep one footprint and one door point, and a smaller house, its wall
+  further in, only has a longer walk up to it. A model without the node: the straight line, seen up to the middle.
+  The wood pile, the queue and the fights at the door stay at the simulation's door point.
 A blueprint is not a building yet: braves walk on and off its footprint freely to flatten it. As soon as it turns
 into a wooden structure (footprint flat, Under construction) it is a building: from then on, including while
 dismantling, braves go in and out by the door. Later the same holds for any building units go into (houses,

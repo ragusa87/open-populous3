@@ -23,7 +23,11 @@ is an optional review/editing file, not an extra runtime dependency.
 
 - One unit = one map cell, right-handed Y-up, ground Y=0. Entry faces -Z; boat piers extend +Z.
   Blender converts glTF to its Z-up convention automatically.
-- Both named meshes have baked positions, flat normals, triangle primitives, `TEXCOORD_0` UVs and no
+- Optional node `Door`: where people walk in (`docs/specs/buildings.md` "Doors"), anywhere on the -Z side. Either the
+  door's own mesh (its frame included, transforms applied; drawn with `Body`, the middle of its bounds is the doorway)
+  or an empty node on the threshold. Without it, people walk straight in from the middle of the -Z side. This kit's
+  doors are all in the middle and have none.
+- The named meshes have baked positions, flat normals, triangle primitives, `TEXCOORD_0` UVs and no
   node transforms, skins, animations or extensions. Positions/UVs/material factors are read synchronously from
   embedded bytes by `generated_buildings.rs`; the client does not load the glTF scenes as entities.
 - `Tribe` material is replaced by the owner's colour (blue/red/yellow/green, neutral grey).

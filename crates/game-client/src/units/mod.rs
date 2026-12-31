@@ -146,6 +146,7 @@ impl SimClock {
             .map(|u| Before {
                 id: u.id,
                 at: (u.x, u.z),
+                passing: crate::doorway::passing(u),
                 height: u.motion.height.or_else(|| held_height(map, u)),
             })
             .collect();
@@ -163,6 +164,23 @@ impl SimClock {
     pub fn cell_pos(&self, unit: &Unit) -> Vec2 {
         let prev = self.before(unit).map_or((unit.x, unit.z), |b| b.at);
         glide(prev, (unit.x, unit.z), self.alpha())
+    }
+
+    /// Where `unit` is drawn (cells), going through its building's door as the model has it, and whether the walls hide
+    /// it by then (`doorway::through`). Just out of the door, it still glides from inside.
+    pub fn door_pos(
+        &self,
+        unit: &Unit,
+        map: &game_core::map::GameMap,
+        doorways: &crate::doorway::Doorways,
+    ) -> (Vec2, bool) {
+        let was = || {
+            self.before(unit)
+                .filter(|b| !jumped(b.at, (unit.x, unit.z)))
+                .and_then(|b| b.passing)
+        };
+        let building = crate::doorway::passing(unit).or_else(was);
+        crate::doorway::through(map, doorways, building, unit, self.cell_pos(unit))
     }
 
     /// Drawn height above the ground of `unit`, grabbed by an Angel of Death, in render units: its captor's
@@ -208,6 +226,8 @@ impl SimClock {
 struct Before {
     id: UnitId,
     at: (u16, u16),
+    /// The building it was going through the door of.
+    passing: Option<game_core::building::BuildingId>,
     height: Option<i32>,
 }
 
@@ -1298,7 +1318,10 @@ fn animate_views(
         &mut Visibility,
     )>,
     (mut sprite_mats, mut ghosts): (ResMut<Assets<UnitSpriteMaterial>>, ResMut<GhostMaterials>),
-    heights: Res<crate::buildings::ModelHeights>,
+    (heights, doorways): (
+        Res<crate::buildings::ModelHeights>,
+        Res<crate::doorway::Doorways>,
+    ),
     params: Res<CurveParamsRes>,
 ) {
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
@@ -1311,7 +1334,7 @@ fn animate_views(
         if hover.health != health {
             hover.health = health;
         }
-        let at = clock.cell_pos(u);
+        let (at, _) = clock.door_pos(u, &map.0, &doorways);
         ground.at = perched(&map.0, &heights, u)
             .or_else(|| riding(&map.0, u, at, clock.alpha(), params.0.height_scale))
             .map_or(at, |p| p.0);
@@ -1319,7 +1342,8 @@ fn animate_views(
     }
     for (body, mut height, mut mesh, mut mat, mut vis) in &mut bodies {
         let unit = map.0.unit(body.0);
-        let hidden = unit.is_some_and(|u| unseen(&map.0, u));
+        let hidden =
+            unit.is_some_and(|u| unseen(&map.0, u) || clock.door_pos(u, &map.0, &doorways).1);
         vis.set_if_neq(if hidden {
             Visibility::Hidden
         } else {
