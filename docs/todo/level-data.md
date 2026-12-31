@@ -11,6 +11,17 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 - [ ] Human check: the campaign's 12 levels played in order with `--no-original`, notes in each page's "Tests" (docs/campaign/). So far only a
   simulated player has: 1 to 3 may be too short, 6 too long; are the warnings in time, the texts clear, the ending too, the French natural?
 
+## Undiscovered Worlds (the original's add-on, 12 levels in `levluw/`)
+Nothing in ours knows it yet. Read from the player's own install, as the base game; nothing with `--no-original`.
+- [ ] With an install of it: run its `levluw/` folder with `just run` and note what loads and what does not (its scripts,
+  some missing from `levels/`: [ai-scripts.md](../specs/ai-scripts.md); its texts; its `constant.dat`).
+- [ ] Find it in the install (`pop3_format::install`) and list it as a second campaign in the main menu, its progress
+  and its saves kept apart from the base game's, and never written into the base game's `SAVGAM00.HDR`.
+- [ ] [spec] What its executable does differently. Leads from the code comments of
+  [Populous Ascension](https://github.com/Josh-Ascension/Populous_3_Ascension) (GPLv3: confirm, copy nothing): the same
+  rules, balance table and script commands; its own save files (`MDSGAM`); the full pause menu on every level; nobody
+  indoors gets back on a balloon by themselves. Also its level order and its texts' numbers.
+
 ## Level flags
 - [ ] Shaman omni (0x02, level 25), what is left (level-format.md "Level flags"): a cast's shot
   falling from the sky behind the viewer (rev/spells.md "Shaman-less cast"). Human check: level 25 plays through.
