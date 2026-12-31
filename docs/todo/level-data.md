@@ -12,10 +12,11 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
   simulated player has: 1 to 3 may be too short, 6 too long; are the warnings in time, the texts clear, the ending too, the French natural?
 
 ## Undiscovered Worlds (the original's add-on, 12 levels in `levluw/`)
-Nothing in ours knows it yet. Read from the player's own install, as the base game; nothing with `--no-original`.
-- [ ] With an install of it: run its `levluw/` folder with `just run` and note what loads and what does not (its scripts,
+The GOG version already includes it (the user, 2026-12-31); a 1998 retail install does not. Nothing in ours knows it yet.
+Read from the player's own install, as the base game; nothing with `--no-original`.
+- [ ] With a GOG install: run its `levluw/` folder with `just run` and note what loads and what does not (its scripts,
   some missing from `levels/`: [ai-scripts.md](../specs/ai-scripts.md); its texts; its `constant.dat`).
-- [ ] Find it in the install (`pop3_format::install`) and list it as a second campaign in the main menu, its progress
+- [ ] Find it in the install already found (`pop3_format::install`; no `levluw/`, no second campaign) and list it as a second campaign in the main menu, its progress
   and its saves kept apart from the base game's, and never written into the base game's `SAVGAM00.HDR`.
 - [ ] [spec] What its executable does differently. Leads from the code comments of
   [Populous Ascension](https://github.com/Josh-Ascension/Populous_3_Ascension) (GPLv3: confirm, copy nothing): the same
