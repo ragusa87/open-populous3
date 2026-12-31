@@ -41,6 +41,17 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
   (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).
 
+## Swarm
+- [ ] [spec] The bees (rev/spell-effects.md "Insect plague"; ours, `swarm.rs` [client], is 24 dots looping, mostly
+  invented). Leads from the code comments of
+  [Populous Ascension](https://github.com/Josh-Ascension/Populous_3_Ascension) (GPLv3: confirm, copy nothing):
+  (1) are all 60 made on the first turn; (2) is each drawn as six marks, its own point and five offsets that shrink to
+  nothing, of a fixed size on screen (2 x 2 pixels in the software build, a small moth triangle in Direct3D), and is the
+  colour of the 15 in 16 black; (3) how the cloud steers them; (4) in a raid, do they fly to the door, hide inside until
+  the people are thrown out, then come back out; (5) do they thin out over the last 16 turns; (6) is their "reference
+  unit" only the whirlwind that caught them ("Whirlwind leftovers"), not a victim they circle, and do they sink back to
+  the swarm once released instead of hanging in the air.
+
 ## Ghost Army
 - [ ] With an install, the mist burst's and the ghost's flash sprites (ours: 20 puffs of `units/dust.rs`, where the
   original scatters 81; its flash is the one lightning's bolt also uses, 0.67 s).
