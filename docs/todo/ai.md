@@ -14,6 +14,13 @@ live: when red trains, and what the bridge really triggers".
   likely overshooting; it stations its shaman by a drum tower. Confirm live, compare.
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
   only red's base defence reacts, sending its warrior and braves together.
+- [ ] [spec] The training goal (`train`, task 6, rev/ai.md "The goal sweep's order"), whose evaluator was never read:
+  whether people already walking to training or inside count towards the `PREF_*_PEOPLE` share, and the share of what;
+  how it chooses between several kinds or buildings (at random?); what `MAX_TRAIN_AT_ONCE` limits; how many it sends a
+  sweep. Ours (`ai_next_trainee`, guessed) counts finished people only, takes the first kind short in a fixed order,
+  sends 2 a sweep and ignores `MAX_TRAIN_AT_ONCE`: 10 braves wanting 10 % warriors made 6, not 1. The CC0 docs of
+  [Populous Ascension](https://github.com/Josh-Ascension/Populous_3_Ascension/blob/main/docs/engine/decodes/ai_train_pace.md)
+  say those on their way count and the choice is random: to confirm.
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
