@@ -1,6 +1,6 @@
 //! Trees on the map as 3D models standing on the terrain: the original tree objects (bank 0, 60-71,
-//! textured from the theme atlas) when the original files are allowed, else the CC0 Quaternius
-//! Stylized Nature MegaKit (see assets/CREDITS.md). The tree's variant picks the model, its size
+//! textured from the theme atlas) when the original files are allowed, else our own (`model_path`, see
+//! assets/CREDITS.md). The tree's variant picks the model, its size
 //! scales it, size 0 hides it. Each tree keeps its own turn so groves do not look copied.
 //! The tree under the cursor (`HoveredTree`): resting on it for `HOVER_SECS`, or right-clicking it,
 //! shows its tooltip (`tooltip`).
@@ -22,28 +22,27 @@ use game_core::tribes::TribeId;
 use pop3_format::catalog::tree_object_in_bank;
 use pop3_format::{Atlas, Theme, WORLD_UNITS_PER_CELL};
 
-/// Open-source models (`assets/3d/nature/<name>.gltf`), by variant modulo their count.
-const MODELS: [&str; 10] = [
-    "CommonTree_1",
-    "CommonTree_2",
-    "CommonTree_3",
-    "CommonTree_4",
-    "CommonTree_5",
-    "Pine_1",
-    "Pine_2",
-    "Pine_3",
-    "Pine_4",
-    "Pine_5",
-];
-/// The conifers among `MODELS`.
-const PINES: std::ops::Range<usize> = 5..10;
+/// Our own models stand in `assets/3d/nature/<landscape>_<1 to LOOKS>.glb` (tools/generate_trees.py): each landscape has
+/// its own trees, this many of them.
+const LOOKS: usize = 4;
 
-/// The open-source model of a tree's variant: only conifers stand in the cold landscapes.
+/// The file, under `assets/`, of the model of a tree's `variant` where our trees are drawn.
+fn model_path(variant: usize, landscape: Landscape) -> String {
+    let name = match landscape {
+        Landscape::Meadow => "Meadow",
+        Landscape::Jungle => "Jungle",
+        Landscape::Desert => "Desert",
+        Landscape::Snow => "Snow",
+        Landscape::Highland => "Highland",
+        Landscape::Lava => "Lava",
+    };
+    format!("3d/nature/{name}_{}.glb", variant % LOOKS + 1)
+}
+
+/// Its place among `TreeModels`.
 fn model_index(variant: u8, landscape: Landscape) -> usize {
-    match landscape {
-        Landscape::Snow | Landscape::Highland => PINES.start + variant as usize % PINES.len(),
-        _ => variant as usize % MODELS.len(),
-    }
+    let set = Landscape::ALL.iter().position(|&l| l == landscape);
+    set.unwrap_or(0) * LOOKS + variant as usize % LOOKS
 }
 
 /// Theme whose atlas textures the original trees on maps without one (generated, sandboxes).
@@ -104,21 +103,31 @@ pub fn tree_at(cursor: Vec2, trees: &[TreeOnScreen]) -> Option<usize> {
         .map(|t| t.index)
 }
 
-/// The open-source models, loaded only when a map needs them (`load_models`, `respawn_trees`).
+/// Our own models, loaded only when a map needs them (`load_models`, `respawn_trees`): `LOOKS` for each landscape, in
+/// `Landscape::ALL` order.
 #[derive(Resource, Default)]
 struct TreeModels(Vec<Handle<WorldAsset>>);
 
 impl TreeModels {
     fn load(&mut self, assets: &AssetServer) -> &[Handle<WorldAsset>] {
         if self.0.is_empty() {
-            self.0 = MODELS
+            self.0 = Landscape::ALL
                 .iter()
-                .map(|m| {
-                    assets.load(GltfAssetLabel::Scene(0).from_asset(format!("3d/nature/{m}.gltf")))
-                })
+                .flat_map(|&l| (0..LOOKS).map(move |k| model_path(k, l)))
+                .map(|path| assets.load(GltfAssetLabel::Scene(0).from_asset(path)))
                 .collect();
         }
         &self.0
+    }
+
+    /// The model of a tree's `variant` in `landscape`.
+    fn of(
+        &mut self,
+        assets: &AssetServer,
+        variant: u8,
+        landscape: Landscape,
+    ) -> Handle<WorldAsset> {
+        self.load(assets)[model_index(variant, landscape)].clone()
     }
 }
 
@@ -325,9 +334,7 @@ fn respawn_trees(
                 };
                 view.with_child((
                     model,
-                    WorldAssetRoot(
-                        models.load(&assets)[model_index(tree.variant, map.0.landscape)].clone(),
-                    ),
+                    WorldAssetRoot(models.of(&assets, tree.variant, map.0.landscape)),
                     Transform::from_scale(Vec3::splat(tree_scale(tree.visual_size()))),
                 ));
             }
@@ -414,12 +421,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_conifers_stand_in_the_snow() {
-        for v in 0..VARIANTS {
-            assert!(MODELS[model_index(v, Landscape::Snow)].starts_with("Pine"));
+    fn each_landscape_has_its_own_trees() {
+        let all: Vec<_> = Landscape::ALL
+            .iter()
+            .flat_map(|&l| (0..LOOKS).map(move |k| model_path(k, l)))
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        for landscape in Landscape::ALL {
+            for v in 0..VARIANTS {
+                let path = model_path(v as usize, landscape);
+                assert_eq!(all[model_index(v, landscape)], path);
+                seen.insert(path);
+            }
         }
-        let meadow: Vec<_> = (0..10).map(|v| model_index(v, Landscape::Meadow)).collect();
-        assert_eq!(meadow, (0..10).collect::<Vec<_>>());
+        assert_eq!(seen.len(), all.len(), "every model stands somewhere");
     }
 
     #[test]
@@ -506,11 +521,15 @@ mod tests {
     }
 
     #[test]
-    fn every_variant_has_a_bundled_model() {
-        for m in MODELS {
+    fn every_model_is_bundled() {
+        for (k, l) in Landscape::ALL
+            .iter()
+            .flat_map(|&l| (0..LOOKS).map(move |k| (k, l)))
+        {
             let path = format!(
-                "{}/../../assets/3d/nature/{m}.gltf",
-                env!("CARGO_MANIFEST_DIR")
+                "{}/../../assets/{}",
+                env!("CARGO_MANIFEST_DIR"),
+                model_path(k, l)
             );
             assert!(std::path::Path::new(&path).exists(), "{path}");
         }
