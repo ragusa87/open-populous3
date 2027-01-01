@@ -8,7 +8,8 @@ run *args:
 build *args:
     cargo build --workspace {{args}}
 
-# Bake the unit sprites (assets/units) from the CC0 characters in assets/3d/characters: just bake-units [kind]
+# The first, CC0 unit sprites from assets/3d/characters, into target/baked-units: the game's own (assets/units) come from
+# the artwork repository (docs/specs/unit-art.md "Our units"): just bake-units [kind]
 bake-units *kind:
     cargo run --release -p unit-baker -- {{kind}}
 

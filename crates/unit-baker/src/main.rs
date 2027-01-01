@@ -1,7 +1,7 @@
-//! Bakes the unit sprites (docs/specs/unit-art.md, "Baked atlases"): renders every kind's rigged CC0
+//! Bakes the first unit sprites, no longer the game's (docs/specs/unit-art.md, "The first sheets"): renders every kind's rigged CC0
 //! character from `assets/3d/characters/` in each pose, direction and frame, seen from 30 deg above,
-//! tribe materials in a magenta key, then writes `assets/units/<kind>.png` (the frames cropped and
-//! packed) and `assets/units/<kind>.txt` (their index).
+//! tribe materials in a magenta key, then writes `target/baked-units/<kind>.png` (the frames cropped
+//! and packed) and `<kind>.txt` (their index).
 //!
 //!   cargo run --release -p unit-baker [-- KIND]
 
@@ -84,7 +84,8 @@ fn main() {
         .join("3d/characters")
         .canonicalize()
         .expect("assets/3d/characters");
-    let out = assets.join("units");
+    let out = assets.join("../target/baked-units");
+    std::fs::create_dir_all(&out).expect("target/baked-units");
     App::new()
         .add_plugins(
             DefaultPlugins

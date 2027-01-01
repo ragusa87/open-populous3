@@ -43,7 +43,8 @@ the matching spec still says. `docs/plans/handover.md`, when present, is the las
 - `crates/pop3-format`: pure parsers of original game files. No Bevy, no game logic.
 - `crates/game-core`: deterministic simulation (terrain, map, spell, unit, command). No Bevy, no floats in state.
 - `crates/game-net`: lockstep wire codec over TCP. Depends on game-core only.
-- `crates/unit-baker`: renders `assets/3d/characters` into `assets/units` atlases (`just bake-units`); `crates/unit-atlas` is their index format.
+- `assets/units`: our units' atlases, made in the artwork repository (docs/specs/unit-art.md "Our units"); `crates/unit-atlas` is their index format. `crates/unit-baker` made the
+  first ones from `assets/3d/characters` and is unused now (`just bake-units` writes to `target/baked-units`).
 - `crates/level-maker`: our own levels as code, written into `assets/levels` (`just make-levels`; docs/specs/level-format.md "Making a level").
 - `crates/game-client`: Bevy app, one plugin per concern (world, camera, hud, editor, dev).
 - `docs/`: architecture, roadmap, `docs/specs/*`. Update the matching spec when behaviour changes.
