@@ -84,12 +84,15 @@ pub fn frame_count(pose: Pose) -> usize {
         | Pose::PreachHigh => 4,
         Pose::Walk | Pose::Fall | Pose::CarryWalk | Pose::Panic => 8,
         Pose::Cast | Pose::Jump => 12,
-        // No CC0 clip authored yet (unit-art.md "Planned poses"): the fallback pose's own frame count.
+        // Not drawn by this generator: the fallback pose's own frame count.
         Pose::Carbonized => frame_count(Pose::Fall),
         Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch => frame_count(Pose::Idle),
         Pose::Eat | Pose::Drink => frame_count(Pose::Idle),
         Pose::Scratch | Pose::Pushup => frame_count(Pose::Idle),
         Pose::SetFire => frame_count(Pose::Pray),
+        Pose::Victory | Pose::Unreachable | Pose::PedalBack | Pose::ShovedFall => {
+            frame_count(pose.fallback())
+        }
     }
 }
 
@@ -230,6 +233,9 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
             ..base
         },
         Pose::SetFire => body(Pose::Pray, view, f),
+        Pose::Victory | Pose::Unreachable | Pose::PedalBack | Pose::ShovedFall => {
+            body(pose.fallback(), view, f)
+        }
         Pose::Strike | Pose::Trade | Pose::Hack | Pose::Throw => {
             let swing = [24.0, 20.0, 14.0, 12.0][f % 4];
             Body {
@@ -276,11 +282,11 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
                 ..base
             }
         }
-        // No CC0 clip authored yet (unit-art.md "Planned poses"): the fallback pose's own figure.
+        // Not drawn by this generator: the fallback pose's own figure.
         Pose::Carbonized => body(Pose::Fall, view, f),
         Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch => body(Pose::Idle, view, f),
         Pose::Eat | Pose::Drink => body(Pose::Idle, view, f),
-        // No CC0 clip authored yet (unit-art.md "Planned poses"): the fallback pose's own figure.
+        // Not drawn by this generator: the fallback pose's own figure.
         Pose::Scratch | Pose::Pushup => body(Pose::Idle, view, f),
     }
 }

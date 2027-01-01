@@ -138,9 +138,7 @@ fn update_preview(
                 sprites.frame_for(
                     u,
                     None,
-                    !u.aboard
-                        .and_then(|v| map.0.vehicle(v))
-                        .is_some_and(crate::vehicles::under_way),
+                    u.aboard.and_then(|v| map.0.vehicle(v)),
                     rig.yaw,
                     &clock,
                     *now,

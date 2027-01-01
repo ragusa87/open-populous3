@@ -11,6 +11,7 @@ pub mod atlas;
 pub(crate) mod dust;
 pub mod health_bar;
 pub mod markers;
+mod ours;
 pub mod palette;
 pub(crate) mod procedural;
 pub mod selection;
@@ -83,6 +84,8 @@ pub struct SimClock {
     acc: f32,
     /// Where each unit was before the last ticks run, to glide between them; sorted by id like `GameMap::units`.
     before: Vec<Before>,
+    /// Who is being thrown by a shove and when that was first drawn (`ours::frame`), in `GameMap::units`' order.
+    thrown: Vec<(UnitId, game_core::time::Tick)>,
     /// Ticks the last step ran (the game speed then), kept while paused: the drawn moment trails the map by
     /// one step (`SimNow::drawn`).
     step: u32,
@@ -150,6 +153,23 @@ impl SimClock {
                 height: u.motion.height.or_else(|| held_height(map, u)),
             })
             .collect();
+    }
+
+    /// Notes who is being thrown on `map`, `ran` ticks having just run: drawn from the moment before them on.
+    fn note_thrown(&mut self, map: &game_core::map::GameMap, ran: u32) {
+        let start = SimNow::drawn(map.now, ran, 0.0).tick;
+        let thrown = map
+            .units
+            .iter()
+            .filter(|u| ours::is_thrown(u))
+            .map(|u| (u.id, self.thrown(u.id).unwrap_or(start)))
+            .collect();
+        self.thrown = thrown;
+    }
+
+    /// When `unit` began being thrown, if it is.
+    fn thrown(&self, unit: UnitId) -> Option<game_core::time::Tick> {
+        self.thrown.iter().find(|t| t.0 == unit).map(|t| t.1)
     }
 
     /// Where `unit` was before the last ticks; None for a unit new since.
@@ -302,6 +322,8 @@ pub struct Portrait {
 #[derive(Resource, Default)]
 pub struct UnitSprites {
     kinds: Vec<Vec<Vec<Vec<Vec<UnitFrame>>>>>,
+    /// Which kinds are drawn from our own sheets (`PreparedKind::ours`), in the same order.
+    ours: Vec<bool>,
 }
 
 /// Whether nobody else stands idle in the unit's cell, its shared standing place.
@@ -319,21 +341,20 @@ fn stands_alone(map: &game_core::map::GameMap, u: &Unit) -> bool {
 impl UnitSprites {
     /// The frame showing `unit` from a camera at `yaw`; praying towards `worship` when it
     /// worships its shaman (`worship::worship_facing`).
-    /// `still`: the vehicle it is aboard is not under way, so its pedalling holds its first frame.
+    /// `aboard`: the vehicle it is on; not under way, its pedalling holds its first frame.
     /// `alone`: nobody else stands in its place (`stands_alone`), or no room for push-ups (rev/preach.md "Sermon and
     /// wildmen timings").
     /// `celebrating`: the match has ended and this unit is on the winning side (`GameMap::on_winning_side`) — an
-    /// otherwise-idle unit's victory bounce (`victory_bounce`) is shown arms-up (`Pose::Stranded`) instead of just
-    /// standing there, our own stand-in: no real "happy" pose is traced in the original. A unit mid-action keeps its
-    /// own pose unchanged. The shaman has
-    /// no Stranded art at all (`sheets::plays`); she gets her own cast pose instead (the
+    /// otherwise-idle unit cheers: our own art's `Pose::Victory` (`ours::pose`), and with the original's, where no real
+    /// "happy" pose is traced, arms up (`Pose::Stranded`) under its `victory_bounce`. A unit mid-action keeps its own
+    /// pose unchanged. The shaman has no Stranded art there; she gets her own cast pose instead (the
     /// closest thing to "excited" she has) — forced with no `Action::Casting` under it, so `frame_index` loops it
     /// by time instead of a one-shot countdown, same as Stranded already does for everyone else.
     pub fn frame_for(
         &self,
         unit: &Unit,
         worship: Option<u8>,
-        still: bool,
+        aboard: Option<&game_core::vehicle::Vehicle>,
         yaw: f32,
         clock: &SimClock,
         now: SimNow,
@@ -353,16 +374,22 @@ impl UnitSprites {
         if dance.is_some() {
             pose = Pose::Jump;
         }
-        if celebrating && matches!(pose, Pose::Idle | Pose::CarryIdle) {
-            pose = if sheets::plays(shown, Pose::Stranded) {
-                Pose::Stranded
-            } else if sheets::plays(shown, Pose::Cast) {
-                Pose::Cast
-            } else {
-                pose
+        let ours = self.ours(shown);
+        if ours {
+            pose = ours::pose(pose, unit, celebrating, aboard.map(|v| v.kind));
+        } else if celebrating && matches!(pose, Pose::Idle | Pose::CarryIdle) {
+            pose = match shown {
+                UnitKind::Shaman => Pose::Cast,
+                _ => Pose::Stranded,
             };
         }
-        let kind = UnitKind::ALL.iter().position(|&k| k == shown)?;
+        // The art it is drawn from, its timing staying the shown kind's.
+        let drawn = if ours {
+            ours::look(unit, shown, pose)
+        } else {
+            shown
+        };
+        let kind = UnitKind::ALL.iter().position(|&k| k == drawn)?;
         // Wildmen have no tribe (`Owner::Wild`): one look for all. A disguised spy wears the look the player sees.
         let tribe = unit
             .shown_owner(now.tick)
@@ -393,10 +420,34 @@ impl UnitSprites {
                 )
             }
             None if let Some(frame) = dance => frame.min(frames.len().saturating_sub(1)),
-            None if pose == Pose::Pedal && still => 0,
+            None if matches!(pose, Pose::Pedal | Pose::PedalBack)
+                && !aboard.is_some_and(crate::vehicles::under_way) =>
+            {
+                0
+            }
+            None if ours
+                && let Some(frame) = ours::frame(
+                    pose,
+                    frames.len(),
+                    unit,
+                    clock.thrown(unit.id),
+                    now,
+                    clock.alpha(),
+                ) =>
+            {
+                frame
+            }
             None => frame_index(pose, frames.len(), &unit.action, now, clock.alpha()),
         };
         frames.get(frame)
+    }
+
+    /// Whether `kind` is drawn from our own sheets, with their own poses and timing (`ours`).
+    fn ours(&self, kind: UnitKind) -> bool {
+        UnitKind::ALL
+            .iter()
+            .position(|&k| k == kind)
+            .is_some_and(|i| self.ours.get(i) == Some(&true))
     }
 }
 
@@ -526,14 +577,17 @@ impl crate::boot::BootJob for UnitSpritesJob {
                         .map_err(|e| warn!("original {kind:?} sprites: {e}"))
                         .ok()
                 });
-                let tribes = original
-                    .or_else(|| sheets::sheet_art(kind))
-                    .unwrap_or_else(|| {
-                        info!("{kind:?}: generated sprites");
-                        art::generated_art(kind)
-                    });
+                let sheets = match original {
+                    Some(_) => None,
+                    None => sheets::sheet_art(kind),
+                };
+                let ours = sheets.is_some();
+                let tribes = original.or(sheets).unwrap_or_else(|| {
+                    info!("{kind:?}: generated sprites");
+                    art::generated_art(kind)
+                });
                 progress.step();
-                (kind, tribes)
+                KindArt { kind, tribes, ours }
             })
             .collect();
         prepare_kinds(arts, &progress)
@@ -552,11 +606,14 @@ impl crate::boot::BootJob for UnitSpritesJob {
             return crate::boot::InstallProgress::Done;
         }
         let kind = kinds.remove(0);
+        let ours = kind.ours;
         world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
             world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
                 world.resource_scope(|world, mut mats: Mut<Assets<UnitSpriteMaterial>>| {
                     let tribes = upload_kind(kind, &mut images, &mut meshes, &mut mats);
-                    world.resource_mut::<UnitSprites>().kinds.push(tribes);
+                    let mut sprites = world.resource_mut::<UnitSprites>();
+                    sprites.kinds.push(tribes);
+                    sprites.ours.push(ours);
                 });
             });
         });
@@ -568,18 +625,25 @@ impl crate::boot::BootJob for UnitSpritesJob {
     }
 }
 
+/// One kind's art, every tribe's, and whether it is our own sheets.
+struct KindArt {
+    kind: UnitKind,
+    tribes: Vec<art::TribeArt>,
+    ours: bool,
+}
+
 /// Prepares every kind on its own thread: they share nothing. A `progress` step per kind done; the result keeps
 /// `arts`' order.
-fn prepare_kinds(
-    arts: Vec<(UnitKind, Vec<art::TribeArt>)>,
-    progress: &crate::boot::Progress,
-) -> PreparedKinds {
+fn prepare_kinds(arts: Vec<KindArt>, progress: &crate::boot::Progress) -> PreparedKinds {
     std::thread::scope(|s| {
         let running: Vec<_> = arts
             .into_iter()
-            .map(|(kind, tribes)| {
+            .map(|art| {
                 s.spawn(move || {
-                    let prepared = prepare_kind(kind, &tribes);
+                    let prepared = PreparedKind {
+                        ours: art.ours,
+                        ..prepare_kind(art.kind, &art.tribes)
+                    };
                     progress.step();
                     prepared
                 })
@@ -597,6 +661,8 @@ fn prepare_kinds(
 pub struct PreparedKind {
     arts: Vec<PreparedArt>,
     portrait: Option<PreparedPortrait>,
+    /// From our own sheets, not the original's files nor generated.
+    ours: bool,
 }
 
 /// One index atlas, its colour table (`rows` rows per tribe, in `tribes` order) and where each frame is.
@@ -634,7 +700,11 @@ fn prepare_kind(kind: UnitKind, tribes: &[art::TribeArt]) -> PreparedKind {
         .then(|| tribes.get(PLAYER.as_usize()))
         .flatten()
         .map(prepare_portrait);
-    PreparedKind { arts, portrait }
+    PreparedKind {
+        arts,
+        portrait,
+        ours: false,
+    }
 }
 
 fn prepare_art(art: palette::IndexedArt) -> PreparedArt {
@@ -998,6 +1068,9 @@ pub(crate) fn run_ticks(
         }
     }
     clock.ran = ran;
+    if ran > 0 {
+        clock.note_thrown(&map.0, ran);
+    }
     if ran < due {
         clock.stalled();
     }
@@ -1188,16 +1261,6 @@ fn victory_bounce(now: SimNow, start: Option<game_core::time::Tick>, id: u32) ->
     HOP * 4.0 * t * (1.0 - t)
 }
 
-/// Turns a guard's hop lasts, as the dance goes round its camp fire's ring.
-const DANCE_TURNS: f32 = 4.0;
-
-/// How high a guard of our own art is in its dance, `danced` turns (and `frac` of one) after its go
-/// (`GameMap::guard_dance`): the original's jump is in its frames (`art::dance_frame`), our sheets have none.
-fn dance_hop(danced: Option<u8>, frac: f32) -> f32 {
-    let t = danced.map_or(0.0, |d| ((d as f32 + frac) / DANCE_TURNS).min(1.0));
-    HOP * 4.0 * t * (1.0 - t)
-}
-
 /// `victory_bounce`'s `start`, gated to the winning side (`GameMap::on_winning_side`): nobody on the losing side
 /// gets a happy jump.
 fn bounce_start(
@@ -1273,25 +1336,31 @@ pub fn riding(
 /// gone; 0.66 is the other candidate if a later look disagrees.
 const GHOST_ALPHA: f32 = 0.34;
 
-/// Translucent clones of the shared kind+tribe materials for `GHOST_ALPHA`, one per material, made once: an
+/// How solid a spirit out of its body is drawn with our art (`ours::is_spirit`) [guess, by eye: clearly see-through,
+/// still seen against grass].
+const SPIRIT_ALPHA: f32 = 0.55;
+
+/// Translucent clones of the shared kind+tribe materials, one per material and opacity (its bits), made once: an
 /// invisible unit can't have its shared material edited (every other unit of its kind and tribe would fade too).
 #[derive(Resource, Default)]
-struct GhostMaterials(HashMap<AssetId<UnitSpriteMaterial>, Handle<UnitSpriteMaterial>>);
+struct GhostMaterials(HashMap<(AssetId<UnitSpriteMaterial>, u32), Handle<UnitSpriteMaterial>>);
 
-/// The material to draw `base` with while translucent.
+/// The material to draw `base` with while see-through at `alpha`.
 fn ghost_material(
     base: &Handle<UnitSpriteMaterial>,
+    alpha: f32,
     ghosts: &mut GhostMaterials,
     mats: &mut Assets<UnitSpriteMaterial>,
 ) -> Handle<UnitSpriteMaterial> {
-    if let Some(h) = ghosts.0.get(&base.id()) {
+    let key = (base.id(), alpha.to_bits());
+    if let Some(h) = ghosts.0.get(&key) {
         return h.clone();
     }
-    let Some(ghost) = mats.get(base).map(|m| m.ghost(GHOST_ALPHA)) else {
+    let Some(ghost) = mats.get(base).map(|m| m.ghost(alpha)) else {
         return base.clone();
     };
     let handle = mats.add(ghost);
-    ghosts.0.insert(base.id(), handle.clone());
+    ghosts.0.insert(key, handle.clone());
     handle
 }
 
@@ -1351,14 +1420,10 @@ fn animate_views(
         });
         let frame = unit.and_then(|u| {
             let worship = worship::worship_facing(u);
-            let still = !u
-                .aboard
-                .and_then(|v| map.0.vehicle(v))
-                .is_some_and(crate::vehicles::under_way);
             sprites.frame_for(
                 u,
                 worship,
-                still,
+                u.aboard.and_then(|v| map.0.vehicle(v)),
                 rig.yaw,
                 &clock,
                 *now,
@@ -1379,14 +1444,17 @@ fn animate_views(
         // frame of a kind+tribe+alpha-mode, so a unit's material can need to change (invisible turning on/off)
         // on a tick whose mesh (its own small UV quad) doesn't - `set_if_neq` keeps this cheap either way.
         if let Some(f) = frame {
-            let translucent = unit.is_some_and(|u| {
-                u.owner == PLAYER
-                    && (u.statuses.invisible.seen_through(now.tick) || u.statuses.ghost)
+            let alpha = unit.and_then(|u| {
+                let ghost = u.owner == PLAYER
+                    && (u.statuses.invisible.seen_through(now.tick) || u.statuses.ghost);
+                let spirit = || sprites.ours(u.kind) && ours::is_spirit(u);
+                ghost
+                    .then_some(GHOST_ALPHA)
+                    .or_else(|| spirit().then_some(SPIRIT_ALPHA))
             });
-            let material = if translucent {
-                ghost_material(&f.material, &mut ghosts, &mut sprite_mats)
-            } else {
-                f.material.clone()
+            let material = match alpha {
+                Some(alpha) => ghost_material(&f.material, alpha, &mut ghosts, &mut sprite_mats),
+                None => f.material.clone(),
             };
             mat.set_if_neq(MeshMaterial3d(material));
         }
@@ -1471,11 +1539,13 @@ fn pull_to_eye(
     eye: Query<&Transform, (With<GameCamera>, Without<UnitView>)>,
     views: Query<(&UnitView, &Grounded, &Transform, &Children)>,
     mouths: Query<(&crate::angel_of_death::Mouth, &Transform), Without<UnitView>>,
-    water: (
-        Res<crate::world::TerrainMaterial>,
-        Res<Assets<crate::ground_material::GroundMaterial>>,
-        Res<Assets<Image>>,
-        Res<LevelList>,
+    (water, sprites): (
+        (
+            Res<crate::world::TerrainMaterial>,
+            Res<Assets<crate::ground_material::GroundMaterial>>,
+            Res<Assets<Image>>,
+        ),
+        Res<UnitSprites>,
     ),
     mut parts: Query<
         (
@@ -1574,14 +1644,9 @@ fn pull_to_eye(
                 + spirit_lift(u, clock.alpha()) * params.0.height_scale
                 + surface(u) * in_view
         }) - sink;
-        let bounce = u.map_or(0.0, |u| {
+        // Our own art jumps in its pictures (`Pose::Victory`).
+        let bounce = u.filter(|u| !sprites.ours(u.kind)).map_or(0.0, |u| {
             victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw())
-                + dance_hop(
-                    map.0.guard_dance(u).filter(|_| {
-                        !water.3.original_art && u.carrying == 0 && u.kind != UnitKind::Shaman
-                    }),
-                    now.frac,
-                )
         });
         let shown = in_unit_view(perch.or(riding).or(carried), sizes.get(ObjectGroup::Units));
         let local = view.rotation.inverse() * (offset + shown) + Vec3::Y * (lift + bounce) * scale;
@@ -1649,7 +1714,14 @@ mod tests {
         let kinds = [UnitKind::Brave, UnitKind::Wildman];
         let progress = crate::boot::Progress::default();
         let parallel = prepare_kinds(
-            kinds.iter().map(|&k| (k, art::generated_art(k))).collect(),
+            kinds
+                .iter()
+                .map(|&kind| KindArt {
+                    kind,
+                    tribes: art::generated_art(kind),
+                    ours: false,
+                })
+                .collect(),
             &progress,
         );
         assert_eq!(progress.done(), kinds.len() as u32);
@@ -1814,14 +1886,6 @@ mod tests {
         );
         assert_eq!(art::dance_frame(UnitKind::Shaman, false, Some(0)), None);
         assert_eq!(art::dance_frame(UnitKind::Brave, true, Some(0)), None);
-    }
-
-    #[test]
-    fn a_dancing_guard_hops_once() {
-        assert_eq!(dance_hop(None, 0.5), 0.0);
-        assert_eq!(dance_hop(Some(0), 0.0), 0.0);
-        assert_eq!(dance_hop(Some(2), 0.0), HOP);
-        assert_eq!(dance_hop(Some(9), 0.3), 0.0, "back down for good");
     }
 
     #[test]

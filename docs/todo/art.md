@@ -5,13 +5,16 @@ Open work on art for the `--no-original` path and on using the original sprites.
 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Art (assets.md)
-CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
-- [ ] The characters rebuilt from a new 3D model (the user's decision); the present sprites are left as they are until then.
+Our units, CC0 trees, the generated building kit and the spell and building icons already ship.
+- [ ] **Before a release, for the owner: the licence of our units.** Their bodies and props were made with
+  Tripo3D from Nano Banana pictures; the plan and its terms are still "to fill in" in the artwork repository's notes
+  beside each model. Fill them in, say under which licence they ship, and correct their row in `assets/CREDITS.md`.
+- [ ] For the owner: the units are 27 MB of pictures inside the program (14 MB before). Is that fine?
+- [ ] For the owner: remove `assets/3d/characters`, `crates/unit-baker` and `just bake-units`, which nothing uses any more?
 - [ ] The user's new building models in place of the kit (`generated_buildings.rs`, contract in
   `assets/3d/buildings/README.md`). They come as FBX in separate parts, one texture each: join and shrink them to the
   contract (or read a texture per model), the door's part named `Door`, the flag's material `Tribe`, a scaffold each.
   A vault whose door is off the middle also needs its sliding slab moved (`vault::slab_at`).
-- [ ] Worker action clips for the units (chop, carry, build, pray...; unit-art.md).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
 
 - [ ] Human check with an install: our art on real levels, `POP3_START=game just run levl2001.dat --open-graphics`, then a

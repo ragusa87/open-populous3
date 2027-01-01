@@ -1,7 +1,7 @@
-//! Open-source unit art baked by `unit-baker` (docs/specs/unit-art.md, "Baked atlases") from CC0
-//! Quaternius characters (see assets/CREDITS.md): per kind, an atlas PNG of frames cropped around
-//! their pixels at 4 pixels per base pixel, tribe-coloured parts in magenta, and its index (where
-//! each pose, direction and frame sits, and its feet). Each tribe swaps the magenta hue for its colour.
+//! Our own unit art (docs/specs/unit-art.md, "Our units"): per kind, an atlas PNG of frames cropped around their
+//! pixels at 4 pixels per base pixel, tribe-coloured parts in magenta, and its index (where each pose, direction and
+//! frame sits, and its feet), both made in the artwork repository. Each tribe swaps the magenta hue for its colour;
+//! a wildman has none.
 
 use super::art::{DIRS, Frame, Pose, TribeArt};
 use super::procedural::tribe_rgb;
@@ -10,12 +10,11 @@ use bevy::image::{CompressedImageFormats, Image, ImageSampler, ImageType};
 use bevy::prelude::{Color, Hsva};
 use game_core::unit::UnitKind;
 use pop3_format::catalog::TRIBES;
+use std::sync::LazyLock;
 
 /// Image pixels per base pixel (1 base pixel = 1/88 cell).
 pub const SCALE: usize = 4;
 const MAGENTA_HUE: f32 = 300.0;
-/// Wildmen wear the brave's clothes in this colour (no tribe).
-const WILD_HIDE: [u8; 3] = [150, 112, 70];
 
 macro_rules! baked {
     ($kind:literal) => {
@@ -35,8 +34,7 @@ pub fn bundled(kind: UnitKind) -> (&'static [u8], &'static str) {
         UnitKind::Preacher => baked!("preacher"),
         UnitKind::Spy => baked!("spy"),
         UnitKind::Firewarrior => baked!("firewarrior"),
-        // No model of their own: the brave's, in a neutral hide colour (`sheet_art`).
-        UnitKind::Wildman => baked!("brave"),
+        UnitKind::Wildman => baked!("wildman"),
         // Never actually loaded: not in `UnitKind::ALL` (its own 3D view draws it instead, `angel_of_death.rs`).
         UnitKind::AngelOfDeath => baked!("brave"),
     }
@@ -71,7 +69,10 @@ pub fn pose_name(pose: Pose) -> &'static str {
         Pose::SetFire => "set_fire",
         Pose::Pedal => "pedal",
         Pose::Listen => "listen",
-        Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => "preach",
+        Pose::Preach => "preach",
+        Pose::PreachRaise => "preach_raise",
+        Pose::PreachHold => "preach_hold",
+        Pose::PreachHigh => "preach_high",
         Pose::Carbonized => "carbonized",
         Pose::TauntHide => "taunt_hide",
         Pose::TauntWave => "taunt_wave",
@@ -80,48 +81,35 @@ pub fn pose_name(pose: Pose) -> &'static str {
         Pose::Drink => "drink",
         Pose::Scratch => "scratch",
         Pose::Pushup => "pushup",
+        Pose::Victory => "victory",
+        Pose::Unreachable => "unreachable",
+        Pose::PedalBack => "pedal_back",
+        Pose::ShovedFall => "shoved_fall",
     }
 }
 
-/// Whether a kind's sheets have a pose: only the shaman casts, and she has no stranded pose (idle stands in); the wood
-/// jump, tumbling, panic, carbonize and taunt poses are not rendered yet (`Pose::fallback` stands in).
+/// The poses each kind's index has, one bit each (`Pose::ALL`'s order), in `UnitKind::ALL` order.
+static PLAYED: LazyLock<Vec<u64>> = LazyLock::new(|| {
+    const { assert!(Pose::ALL.len() <= u64::BITS as usize) };
+    UnitKind::ALL
+        .iter()
+        .map(|&kind| {
+            let entries = unit_atlas::parse(bundled(kind).1).unwrap_or_default();
+            Pose::ALL
+                .iter()
+                .filter(|&&pose| entries.iter().any(|e| e.pose == pose_name(pose)))
+                .fold(0, |bits, &pose| bits | 1 << pose as u32)
+        })
+        .collect()
+});
+
+/// Whether a kind's sheets have a pose of their own (`Pose::fallback` stands in otherwise): read off its index once,
+/// then asked for each unit drawn.
 pub fn plays(kind: UnitKind, pose: Pose) -> bool {
-    match pose {
-        Pose::Cast => kind == UnitKind::Shaman,
-        Pose::Stranded => kind != UnitKind::Shaman,
-        Pose::Chop
-        | Pose::CarryWalk
-        | Pose::CarryIdle
-        | Pose::Jump
-        | Pose::Hammer
-        | Pose::Flung
-        | Pose::Tumble
-        | Pose::Spirit
-        | Pose::Panic
-        | Pose::Strike
-        | Pose::Trade
-        | Pose::Kick
-        | Pose::Reel
-        | Pose::Shoved
-        | Pose::Hack
-        | Pose::Throw
-        | Pose::Pedal
-        | Pose::Listen
-        | Pose::Preach
-        | Pose::PreachRaise
-        | Pose::PreachHold
-        | Pose::PreachHigh
-        | Pose::Carbonized
-        | Pose::TauntHide
-        | Pose::TauntWave
-        | Pose::TauntPunch
-        | Pose::Eat
-        | Pose::Drink
-        | Pose::Scratch
-        | Pose::Pushup
-        | Pose::SetFire => false,
-        _ => true,
-    }
+    UnitKind::ALL
+        .iter()
+        .position(|&k| k == kind)
+        .is_some_and(|i| PLAYED[i] >> pose as u32 & 1 == 1)
 }
 
 /// PNG bytes to RGBA (width, height, pixels).
@@ -253,11 +241,7 @@ pub fn sheet_art(kind: UnitKind) -> Option<Vec<TribeArt>> {
     Some(
         (0..TRIBES)
             .map(|tribe| {
-                let rgb = if kind == UnitKind::Wildman {
-                    WILD_HIDE
-                } else {
-                    tribe_rgb(tribe)
-                };
+                let rgb = tribe_rgb(tribe);
                 TribeArt {
                     poses: poses
                         .iter()
@@ -301,6 +285,66 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// What each unit may be seen doing (the artwork repository's specifications/open-populous3-units.md, "Always true").
+    #[test]
+    fn only_the_right_unit_has_each_trade() {
+        let who = |pose| -> Vec<UnitKind> {
+            UnitKind::ALL
+                .into_iter()
+                .filter(|&k| plays(k, pose))
+                .collect()
+        };
+        use UnitKind::*;
+        for pose in [
+            Pose::Chop,
+            Pose::CarryWalk,
+            Pose::CarryIdle,
+            Pose::Hammer,
+            Pose::Scratch,
+        ] {
+            assert_eq!(who(pose), [Brave], "{pose:?}");
+        }
+        for pose in [
+            Pose::Preach,
+            Pose::PreachRaise,
+            Pose::PreachHold,
+            Pose::PreachHigh,
+        ] {
+            assert_eq!(who(pose), [Preacher], "{pose:?}");
+        }
+        assert_eq!(who(Pose::Cast), [Shaman]);
+        assert_eq!(who(Pose::Throw), [Firewarrior]);
+        assert_eq!(who(Pose::SetFire), [Spy]);
+        assert_eq!(who(Pose::Eat), [Wildman]);
+        assert_eq!(who(Pose::Drink), [Wildman]);
+        for pose in [Pose::Strike, Pose::Trade, Pose::Kick, Pose::Hack] {
+            assert!(!plays(Wildman, pose), "a wildman never fights: {pose:?}");
+        }
+        for pose in [Pose::Idle, Pose::Walk, Pose::Fall, Pose::Flung] {
+            assert_eq!(who(pose).len(), UnitKind::ALL.len(), "{pose:?}");
+        }
+    }
+
+    #[test]
+    fn a_pose_falls_back_on_one_already_filled() {
+        for &pose in &Pose::ALL {
+            assert!(pose.fallback() as usize <= pose as usize, "{pose:?}");
+        }
+    }
+
+    #[test]
+    fn a_wildman_wears_no_tribe_colour() {
+        let art = sheet_art(UnitKind::Wildman).unwrap();
+        for tribe in 1..art.len() {
+            for dir in 0..DIRS {
+                assert_eq!(
+                    art[0].frames(Pose::Walk, dir),
+                    art[tribe].frames(Pose::Walk, dir)
+                );
             }
         }
     }

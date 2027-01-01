@@ -15,7 +15,8 @@ winning side — the winner and its allies still in, `GameMap::on_winning_side`;
 None`) nobody gets it: every living unit of theirs permanently shielded (`shield_everyone_once_ended`: sets `Unit::statuses.shield` directly rather than casting
 Magical Shield, which covers only the nearest 6 - a whole side at once is a different shape) and,
 client-side, a small happy jump and celebrating pose on every one of theirs (`units/mod.rs::victory_bounce`,
-`bounce_start`, our own invented stand-in, not traced from the original) — the "victory lap" epilogue. The losing
+`bounce_start`, our own invented stand-in, not traced from the original; our own units jump in their pictures instead,
+unit-art.md "What the game plays differently with them") — the "victory lap" epilogue. The losing
 side's survivors just stand there, frozen like everyone else, not celebrating.
 
 Client-side, the original's flow (rev/ui.md "Player input: the keymap and HUD clicks"): once the outcome is set the

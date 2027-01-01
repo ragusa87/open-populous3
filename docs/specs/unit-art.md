@@ -1,8 +1,9 @@
 # Unit artwork (open-source sprites)
 
 Brief for drawing or generating free unit sprites to replace the generated figures (`units/procedural.rs`)
-and to ship instead of the original art (copyrighted, never shipped). Loaded today: atlases baked from a 3D
-model (see "Baked atlases"); hand-drawn sheets as described under "Delivery" are to be loaded once some exist.
+and to ship instead of the original art (copyrighted, never shipped). Loaded today: our seven units, atlases made
+from 3D models (see "Our units"). The sections before it are the brief for drawing sheets by hand, kept for whoever
+wants to; nothing loads such sheets.
 
 ## Style
 - Pixel art, hard edges: every pixel is fully opaque or fully transparent (the engine cuts alpha at 50%:
@@ -86,96 +87,62 @@ Use no other magenta anywhere in the art. Skin, hair, wood, metal and the spy's 
 - Licence: any that AGENTS.md "Licence and original data" accepts. List author, licence and source of every sheet in
   `assets/CREDITS.md`; for generated art, the tool and model too.
 
-## Baked atlases (loaded today)
-The `unit-baker` binary (`crates/unit-baker`) renders the rigged, animated CC0 characters (glTF) into the unit
-art the game embeds:
+## Our units (loaded today)
+The seven units of the artwork repository ([populous-artwork](https://github.com/ragusa87/populous-artwork), its
+Universe A), used for every kind whenever the original files are not (`--no-original`, no install): shaman, brave,
+warrior, preacher, spy, firewarrior, wildman. What each pose means to the owner and when the game plays it: that
+repository's `specifications/unit-poses.md`.
 
-  just bake-units           # every kind
-  just bake-units shaman    # one kind
+Always true of them, and tested (`units/sheets.rs`, `only_the_right_unit_has_each_trade`): the shaman alone has a staff
+and casts; only braves chop, carry and build; only the preacher, a woman with a book, preaches; only the firewarrior
+throws; only the spy sets fire, with empty hands; a wildman wears no tribe's colour and never fights. Never show
+another combination, not even in a test picture.
 
-Inputs: `assets/3d/characters/*.gltf`, and the table in `unit-baker/src/kinds.rs` (per kind: model, head height,
-tribe materials, skin colour, poses). `assets/3d/characters/` holds sources for the baker only: the game never
-loads them, so a shipped game's `assets/` folder may leave it out.
+**Made there, not here**: `tools/pose-theatre/bake/game.py <folder> --later` in that repository writes, per unit,
+`<kind>.png` and `<kind>.txt`; both are copied to `assets/units/` unchanged (not its `_check.png`). Needs Python with
+NumPy and Pillow, Node with Playwright, `three@0.147`; about a minute a unit. `--later` adds `victory`, `unreachable`,
+`pedal_back` and `shoved_fall`. A wrong picture is corrected there, never by hand here.
 
-Rendering: every pose, direction (0-7, all rendered: no mirroring) and frame in a 320 x 288 cell, 4 pixels per
-base pixel, feet at (160, 256) (bigger than a drawn cell: a lying body and the cast jump must fit), orthographic,
-seen from 30 deg above. The tribe materials are rendered in the magenta key, the material named `Skin` in the
-kind's skin colour (the Quaternius characters ship a near-black skin; tan `d29a6e`). Pose to clip (`shots.rs`):
-idle Idle (8 frames over the loop), walk Walk (12), pray SitDown (its last moment), cast Jump (12), fall Death (8,
-the last two lying), drown RecieveHit (4, sunk 45% under a ripple line), stranded Victory (4, looping over 45-80%
-of the clip, see below). Scale: the head top (3.1 model units) is 34 base px above the feet. Each cell then gets
-hard alpha, a 2 px dark outline and, sunk, ripples at the water line (`finish.rs`), and is cropped to its opaque
-pixels, the feet pixel kept inside.
-
-Not bit-reproducible: two bakes differ by 1-2 edge pixels in a few frames (GPU rasterisation), so unlike the
-building kit there is no `--check`; rendering on the CPU or comparing with a tolerance would allow one.
-
-Only the poses a kind plays are baked: the shaman has no `stranded` (she idles instead), the followers no `cast`
-(only the shaman casts). Wildmen have no atlas: they reuse the brave's.
-
-Output, per kind (`atlas.rs`):
-- `assets/units/<kind>.png`: every cropped frame packed on shelves (tallest first) in an atlas 2048 px wide;
-  identical frames (the fall's last two) share one rectangle. Saved losslessly as small as possible: indexed when
-  it has under 256 colours, else RGB with black as the transparent colour (alpha is only 0 or 255 and no opaque
-  pixel is black), else RGBA; deflate level 9, the smallest of a few row filters.
-- `assets/units/<kind>.txt`: the index (`crates/unit-atlas`). A first line `unit-atlas 1`, then one line per frame
-  (lines starting with `#` are comments, the baker writes a few describing the columns):
+Format, per kind:
+- `assets/units/<kind>.png`: every frame cropped around its pixels and packed in an atlas 2048 px wide, 4 pixels per
+  base pixel, 8 directions (no mirroring), hard alpha, a dark outline, the tribe's parts in magenta; under 256 colours.
+- `assets/units/<kind>.txt`: the index (`crates/unit-atlas`, whose writer it must match letter for letter). A first
+  line `unit-atlas 1`, then one line per frame (lines starting with `#` are comments):
 
       pose dir frame x y width height feet_x feet_y
-      idle 0 0 1758 772 80 172 40 169
+      idle 0 0 1914 2630 54 139 27 138
 
   The rectangle's top-left corner and size in the atlas, then the feet in pixels from that corner. Frames of a
-  pose and direction come in play order, from 0.
+  pose and direction come in play order, from 0. A pose name the game does not know refuses the whole file.
 
-The game embeds both files per kind with `include_bytes!` / `include_str!` (`units/sheets.rs`): a missing one is a
-compile error. At startup it cuts each frame out by its index entry and swaps the magenta hue for each tribe's; a
-pose the kind never plays shows its idle loop. Every kind uses them whenever the original files are not
-(`--no-original`, no install): shaman = witch (robe and hat in the tribe colour), brave = worker (shirt), warrior =
-soldier (top), preacher = wizard (robe; his hat stays dark so he is not mistaken for the shaman), spy = ninja
-(details), firewarrior = cowboy (jacket).
+The game embeds both with `include_bytes!` / `include_str!` (`units/sheets.rs`): a missing one is a compile error.
+At startup it cuts each frame out by its index entry and swaps the magenta hue for each tribe's. Which poses a kind has
+is read off its index (`sheets::plays`); for one it has not, `Pose::fallback` stands in, as wanted: a shaman never
+sits down to listen, a wildman never fights. Missing though wanted: `hack` for the preacher, the spy and the
+firewarrior, who stand still at a wall ([todo/units.md](../todo/units.md)).
 
-### Stranded sheet
-The Quaternius characters have no "arms up" clip. Of the candidates, `Defeat` puts the hands on the head and
-`Victory` raises both arms and pumps them, so `Victory` stands in. Sampled over its length (worker, back view,
-where the stance reads best): 0-20% arms rising from the sides, 20-40% arms half up and spread, 45-80% both arms
-fully above the head, 80-100% coming back down. The sheet loops 4 frames over 45-80% (`Timing::Span`), at 4 fps;
-an earlier span (22-67%) showed the arms only shoulder high. The baker shoots it for every follower, not the
-shaman (stranded, she stands: idle stands in). With the original files the followers hold a frame of anim 12 instead (animations.md).
+### What the game plays differently with them
+The original's poses and timings stay as they are with its files. Ours have poses it lacks, and movements that must
+start at their first picture (`units/ours.rs`, asked only for a kind drawn from our sheets, `UnitSprites::ours`) [ours]:
+- **Won** (outcome.md): `victory`, a cheer that jumps, each unit at its own moment; the code's hop (`victory_bounce`)
+  is for the other arts only. The shaman cheers too, where the original's casts.
+- **Stranded** (`Action::Stranded`): `unreachable`, an arm stretched up towards the place. The `stranded` pictures are
+  a shorter cheer, unused now but as a fallback.
+- **Balloon**: pedalled backwards (`pedal_back`), a boat forwards (`pedal`).
+- **Shoved** in a challenge, or carried out of a building: `shoved_fall`, ten pictures, one a turn, once, then held
+  [guess: the length]. From the moment the shove is first drawn (`SimClock::thrown`, not saved: a game loaded during a
+  shove plays it from its start).
+- **From the first picture**: a swing of the axe a piece of wood, a blow at a wall, a jump into or out of a vehicle
+  (spread over the action's own turns), a taunt (once over its 12 turns).
+- **A spy setting fire** seen by another tribe, who see a brave otherwise: the spy's own crouch, a brave having none
+  (units.md "Spies") [guess: the original plays that movement too there, without the outfit; ours shows the outfit].
+- **A camp fire's dance**: the jump is in the pictures, the code no longer adds a hop.
+- **A spirit** out of its body: the pale standing figure drawn see-through (`SPIRIT_ALPHA` 0.55 [guess, by eye]).
 
-### Planned poses (CC0 stand-ins)
-The original animations identified in animations.md, and how the Quaternius models could stand in for them. Each
-model ships 17 clips (Death, Defeat, Idle, Jump, PickUp, Punch, RecieveHit, Roll, Run, Run_Carry, Shoot_OneHanded,
-SitDown, StandUp, SwordSlash, Victory, Walk, Walk_Carry), no props, and hand bones `Fist.L` / `Fist.R`.
-
-| Original anim | Action | Kinds | CC0 clip | Baker needs |
-|---|---|---|---|---|
-| 9 / 10 | walking / standing with wood (in the game: `carry_walk`, `carry_idle`, walk / idle stand in) | brave | Walk_Carry (loop) / its first moment | a log prop between `Fist.L` and `Fist.R` |
-| 11 | cutting wood (in the game: `chop`, idle stands in) | brave | SwordSlash (loop) | an axe prop in `Fist.R` |
-| 12 | flattening the ground, a guard's dance | all but shaman and wildman | Jump (loop over the hop) | none |
-| 14 | receiving a punch | all | RecieveHit (once) | none |
-| 15, 25, 50 | punch, kick, dodge and punch | fighters | Punch (loop); Roll for the dodge | none (no kick clip: Punch stands in) |
-| 7 | firewarrior throwing fire | firewarrior | Shoot_OneHanded (once) | a fireball sprite at the hand, or the spell effect |
-| 17 | spy setting fire to a building | spy | PickUp (crouch moment, loop) | a torch prop (optional) |
-| 18 | sitting while being converted | brave | SitDown end (as pray) | none |
-| 51 | pedalling a vehicle (`Pose::Pedal`, used) | all | SitDown end, legs still (the `pray` sheet stands in) | none (no pedalling clip) |
-| 52 | running from bees | all | Run (loop) | none |
-| 16 / 19, 37 | tilted in a tornado / tumbling | all | Idle or Death frame, turned by the renderer | rotate the model about its feet per frame |
-| 38 | spirit rising, calm (the ordinary case: not drowning) | followers | Death last frame, sunk | a see-through copy rising, drawn in post (alpha sprite), 4 clip-turns only (not a long rise) |
-| 40 | spirit rising, climbing (dying while drowning - always for a wildman, regardless of cause of death; others only if they died in a drowning-eligible spot) | followers, wild | Death last frame, lifted | a REAL rising copy (not drawn in post): continuous upward motion for the full clip, no alpha fade needed since it already reads as "leaving"; for a wildman only, also spin the copy about its vertical axis every frame (rev/people.md "Death and the spirit rise") |
-| 97, 98 | carbonized by lightning (`Pose::Carbonized`, used; 98 never) | all but the shaman and wildmen (97), shaman (98) | Death or Idle frame | every material black in post (like the magenta key) |
-| 89, 90, 48 | itching, push-ups, hiding the eyes | brave, warrior | none | new clips authored in Blender |
-
-The bored-pose picker itself (89/90/91, rev/people.md "Bored poses") is wired for original assets
-(`units::art::bored`, `Pose::Scratch`/`Pushup`; the spy's juggling, 92, is never played by the original, so
-not by ours): only the CC0 clips above are still missing,
-same as the taunts (48-50) - until then `Pose::fallback` holds plain `Idle` for the generated figure. 90 and
-91 are not two phases of one cycle: the original plays 91 (headband) for a warrior and 90 (firewarrior gear) for
-a firewarrior (rev/people.md "Bored poses"), as ours does.
-
-Three kinds of work, from easiest: a new `PoseShot` in the baker on an existing clip; a small baker feature (a prop on a
-hand bone, a per-frame model rotation, an all-black tint, a rising ghost copy); new clips, only for the idle
-fidgets, which can stay on the plain idle. Add a pose to a kind's `poses` in `kinds.rs` only in the commit that adds
-its action, and only for the kinds that play it: the embedded atlases weigh 14 MB, about 0.4 MB per kind and pose.
+### The first sheets (replaced)
+Until 2026-12 the sheets were baked by `crates/unit-baker` from CC0 Quaternius characters (`assets/3d/characters`), six
+poses a kind, the wildman in the brave's clothes. Both are kept until the owner decides to remove them; the baker now
+writes to `target/baked-units`, so that it cannot overwrite our units.
 
 ## Generating with an image model
 Models do not keep a fixed grid or anchor reliably: generate one direction or pose at a time, larger, then

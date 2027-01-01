@@ -710,7 +710,7 @@ it (instead of walking there).
   guarding it within 4 cells), holds `RING_HOLD` (6) turns, then rolls 32: under 2 with 6 or more guards a dance
   wave (the next slot every 2 turns, slot by slot: each guard standing on its point plays the flattening jump once,
   4 turns, a firewarrior 8, a wood carrier and the shaman just standing: `GameMap::guard_dance`, `art::dance_frame`, rev/orders.md "Guard posts
-  (the camp fire)" [exe]; our own sheets have no jump and hop instead, `units::dance_hop`), under 4 with 4 or more a
+  (the camp fire)" [exe]; our own sheets jump in their pictures too), under 4 with 4 or more a
   shrink (`RING` 608 down to `RING_SMALL` 152 by 57 a turn, then back up), else a turn (`RING_TURN` 45/2048 a turn
   for 6 turns); it turns while shrinking and growing too. Its m = min(n, 100) points sit at the ring's angle +
   i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`campfire::side_radius`: by the

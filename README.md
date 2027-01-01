@@ -40,8 +40,8 @@ can eventually run and be fully playable **without the original files at all**:
 - `just run-generated` (or `--no-original` / `POP3_NO_ORIGINAL=1`) starts with nothing original read:
   generated terrain, deterministic ground theme, generated objects and reincarnation markers.
 - Some families are already fully open: all 16 building kinds (a reproducible, procedurally
-  textured low-poly kit, see [assets/3d/buildings/README.md](assets/3d/buildings/README.md)), CC0
-  character models baked into unit sheets, CC0 trees, and a generated wood pile sprite.
+  textured low-poly kit, see [assets/3d/buildings/README.md](assets/3d/buildings/README.md)), our own
+  seven units (from the project's artwork repository), CC0 trees, and a generated wood pile sprite.
 - Others still fall back to a placeholder or are missing outright (vehicles, scenery, spell VFX,
   audio, campaign content...).
 
