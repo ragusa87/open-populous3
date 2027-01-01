@@ -5,16 +5,17 @@ Open work on art for the `--no-original` path and on using the original sprites.
 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Art (assets.md)
-Our units, CC0 trees, the generated building kit and the spell and building icons already ship.
-- [ ] **Before a release, for the owner: the licence of our units.** Their bodies and props were made with
-  Tripo3D from Nano Banana pictures; the plan and its terms are still "to fill in" in the artwork repository's notes
-  beside each model. Fill them in, say under which licence they ship, and correct their row in `assets/CREDITS.md`.
+Our units, trees, the three huts, the generated building kit and the spell and building icons already ship.
+- [ ] **Before a release, for the owner: the licence of our units and of the three huts.** They were made with Tripo3D on
+  the Pro plan (the artwork repository's `specifications/generation-pipeline.md`): read its terms in full, fill in the
+  tool and plan of the medium and large huts' pictures in their notes there, say under which licence they all ship, and correct their rows in `assets/CREDITS.md`.
 - [ ] For the owner: the units are 27 MB of pictures inside the program (14 MB before). Is that fine?
 - [ ] For the owner: remove `assets/3d/characters`, `crates/unit-baker` and `just bake-units`, which nothing uses any more?
-- [ ] The user's new building models in place of the kit (`generated_buildings.rs`, contract in
-  `assets/3d/buildings/README.md`). They come as FBX in separate parts, one texture each: join and shrink them to the
-  contract (or read a texture per model), the door's part named `Door`, the flag's material `Tribe`, a scaffold each.
-  A vault whose door is off the middle also needs its sliding slab moved (`vault::slab_at`).
+- [ ] The user's other building models in place of the kit's, as the three huts (contract in
+  `assets/3d/buildings/README.md`; each ready file comes from the artwork repository, whose
+  `specifications/open-populous3-buildings.md` says how). The boat hut is next, waiting for its 3D model. A vault whose door is off the middle also needs its sliding slab moved (`vault::slab_at`).
+- [ ] The user's own tree models, if any come: today's are made by a script (`tools/generate_trees.py`), which tree stands in
+  which landscape a guess ([trees.md](../specs/trees.md)).
 - [ ] The rest of the inventory's P1/P2 rows (assets.md "Inventory and remaining deliverables").
 
 - [ ] Human check with an install: our art on real levels, `POP3_START=game just run levl2001.dat --open-graphics`, then a

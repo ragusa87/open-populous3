@@ -69,7 +69,8 @@ normal over 1 cell either side, slopes and the planet's curve, so no side sinks 
   catalog constant, never a raw level-encoded model number, so a building looks the same regardless of the
   level's own object-bank byte (objects.md "Banks": we stay on bank 0; only trees differ per bank).
 - Otherwise, and for named types without an identified original object: the generated kit in
-  `assets/3d/buildings/` (16 models: all named kinds, including hut sizes 1-3). Procedurally textured clay,
+  `assets/3d/buildings/` (16 models: all named kinds; the three hut sizes are the artwork repository's own models, brought
+  to the same contract, the others made by our script). Procedurally textured clay,
   timber, thatch and stone with only the `Tribe` material recoloured (grey when neutral).
   `generated_buildings.rs` reads embedded GLB Body/Scaffold meshes into the same `MeshData` stage path;
   material colours become linear vertex colours, multiplied by a shared 512 x 512 grayscale surface atlas.
@@ -112,7 +113,8 @@ By stage (`Building::stage`, client `construction.rs`):
   the next, in a new direction each time (`blow_tilt`).
 - A built building people stay in (huts, drum towers: `BuildingKind::capacity`) with people inside (`inside` >
   0): grey puffs rise from the middle of its highest points
-  (`chimney`, the top of the roof; the generated hut has a central raised smoke vent), growing and drifting, then shrinking away (`effects::CHIMNEY`). Other kinds show
+  (`construction::chimney`, the top of the roof; where the model has a node named `Chimney`, there instead: on our huts the
+  highest point is the flag, `generated_buildings::chimney`), growing and drifting, then shrinking away (`effects::CHIMNEY`). Other kinds show
   nothing for busy yet.
 - Torches: a built building's flames burn, animated like the camp fire's (`flame.rs`, see "Camp fire"; each
   building starts at its own frame), and cast no shadow. Original objects: their blended faces (tile 92, see
@@ -574,7 +576,8 @@ Units enter and leave a building only through its door (the facing's side, local
 - Leaving: walk from where they are to the building's centre, then to the door, then on along their route.
 - The model's own doorway [ours] (client `doorway.rs`, our own models only): the simulation keeps the line above for
   every model, so that games stay in step whatever art each player has; the picture bends it. A model says where its
-  door is with a node named `Door` (`generated_buildings::doorway`: the middle of that mesh, or an empty node's place).
+  door is with a node named `Door` (`generated_buildings::doorway`: the middle of that mesh, or an empty node's place);
+  our three huts do, the medium and the large one's a little beside the middle and turned 15 degrees.
   People are then drawn from the door point to 0.35 cells in front of the doorway, square over its threshold, then on to
   the middle, and back out the same way; an attacker breaking in to the middle too. They take the simulation's time for
   it: how far along the straight line they are is how far along this way they are drawn. Once 0.15 cells past the

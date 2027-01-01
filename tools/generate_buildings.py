@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generated Open Populous building kit. No image inputs or third-party geometry.
+"""Generated Open Populous building kit: every building but the three huts, which are the artwork repository's
+(assets/3d/buildings/README.md). No image inputs or third-party geometry.
 
 Python 3 standard library; writes deterministic glTF 2.0 binary assets. Import a GLB
 into Blender to inspect/edit it. Code: AGPL-3.0-or-later; generated artwork: CC0-1.0.
@@ -15,8 +16,7 @@ import struct
 from building_textures import PALETTE, atlas_png, atlas_uv, png_pixels
 
 NAMES = (
-    "hut_small", "hut_medium", "hut_large", "drum_tower", "temple", "spy_hut",
-    "warrior_hut", "firewarrior_hut", "reconversion", "wall", "gate", "boat_hut",
+    "drum_tower", "temple", "spy_hut", "warrior_hut", "firewarrior_hut", "reconversion", "wall", "gate", "boat_hut",
     "airship_hut", "guard_post", "vault", "prison",
 )
 
@@ -145,39 +145,6 @@ class Building:
         m.roof(x,z,hx*.25,hz+.012,peak-(peak-wall)*.25+.018,peak+.018,"Tribe")
         m.box((x,.88,z-hz-.025), (.35,.18,.035), "Tribe")
 
-    def hut(self, size):
-        m = self.body
-        r, wall, peak = (.66+.13*size, .57+.11*size, 1.16+.18*size)
-        m.round((0,0,0),r,r,.12,"Stone")
-        m.round((0,.12,0),r*.9,r*.86,wall-.12,"Clay")
-        m.round((0,wall-.15,0),r*.89,r*.89,.12,"Tribe")
-        # Three overlapping thatch courses, not a smooth featureless cone.
-        for i in range(3):
-            t = i/3
-            rr = r*1.09*(1-t)+.07*t
-            rt = r*1.09*(1-(i+1)/3)+.07*(i+1)/3
-            m.round((0,wall+(peak-wall)*t,0),rr,rt,(peak-wall)/3+.018,"Thatch" if i%2 == 0 else "ThatchShade")
-        # Coloured roof binding remains visible at an aerial camera angle.
-        t, band = .55, .085
-        radius_at = lambda t: r*1.09*(1-t)+.07*t
-        m.round((0,wall+(peak-wall)*t+.022,0),radius_at(t)+.012,
-                radius_at(t+band)+.012,(peak-wall)*band,"Tribe")
-        self.lodge(0,-r*.72,.3,.3,.58,.84,open_sides=True)
-        m.box((0,.35,-r*.88),(.39,.53,.035),"Dark")
-        for i in range(8):
-            a = i*math.tau/8
-            x,z = math.sin(a)*r*.86,math.cos(a)*r*.86
-            self.post((x,.1,z),(x,wall,z),.045)
-            self.frame.beam((x,wall,z),(0,peak,0),.045)
-        # Highest point is the smoke vent; the runtime's chimney() finds it.
-        m.round((0,peak,0),.105,.09,.12,"Wood",8)
-        if size >= 2:
-            m.box((r*.77,.4,0),(.08,.26,.28),"Dark")
-            m.box((r*.82,.55,0),(.14,.06,.38),"Linen")
-        if size == 3:
-            m.box((-r*.77,.4,0),(.08,.26,.28),"Dark")
-            m.box((-r*.82,.55,0),(.14,.06,.38),"Linen")
-
     def tower(self):
         m = self.body
         for x in (-.38,.38):
@@ -203,9 +170,7 @@ class Building:
 def make(name):
     b = Building()
     m = b.body
-    if name.startswith("hut_"):
-        b.hut(NAMES.index(name)+1)
-    elif name == "drum_tower":
+    if name == "drum_tower":
         b.tower()
     elif name == "temple":
         for i in range(3):

@@ -41,7 +41,7 @@ is not the intended art), **Missing**, **Ours** (our own design in both modes, b
 
 | Family | With the original install | `--no-original` | Left to do | Priority |
 |---|---|---|---|---|
-| Buildings (models) | **Done**: object-bank models in tribe colours, theme-atlas textured (`buildings.rs`); unidentified ids fall back to the kit | **Done**: generated kit for every named kind (`generated_buildings.rs`, `assets/3d/buildings/`); unknown ids a labelled box | Both: per-part assembly, damage/rubble. No-original: style variants, add-ons | P1 |
+| Buildings (models) | **Done**: object-bank models in tribe colours, theme-atlas textured (`buildings.rs`); unidentified ids fall back to the kit | **Done**: our three huts, from the artwork repository's Universe A, and a generated kit for every other named kind (`generated_buildings.rs`, `assets/3d/buildings/`); unknown ids a labelled box | Both: per-part assembly, damage/rubble. No-original: style variants, add-ons | P1 |
 | Construction / scaffold | **Done**: timber frame of the model's edges, built parts rising in bands (`construction.rs`) | **Done**: the kit's own scaffold mesh plus the staged body (`generated_buildings::scaffold`) | Both: part-by-part order instead of height bands, production looks | P1 |
 | Build panel icons | **Done**: panel pictures in gold frames, with the "?" state (`hud/original_build.rs`) | **Done**: our own icons (`assets/icons/buildings`, `hud/build.rs`), the "?" as text | — | — |
 | Followers | **Done**: the original person animations for every kind, outfit layers (`units/art.rs`) | **Done**: our own six, from the artwork repository's Universe A, with every pose but one (`units/sheets.rs`, `units/ours.rs`, `assets/units/`, [unit-art.md](unit-art.md) "Our units") | No-original: hitting a wall for three kinds, smoother fights ([todo/units.md](../todo/units.md)); the licence, before a release ([todo/art.md](../todo/art.md)) | P1 |
@@ -68,12 +68,13 @@ is not the intended art), **Missing**, **Ours** (our own design in both modes, b
 | Loading screen | **Ours**: the same Bevy screen in both modes (`boot/screen.rs`) | **Ours**: the same | — | — |
 
 P1 = next gameplay readability work; P2 = world/presentation breadth.
-Do not treat an asset as missing just because it is generated: procedural terrain and CC0 trees already ship.
+Do not treat an asset as missing just because it is generated: procedural terrain and trees already ship.
 Do not mark gameplay implemented merely because its art exists.
 
 ## Building kit design and delivery (implemented)
 
-The first pass replaced the tribe-coloured placeholder boxes: **16 generated GLBs now ship**,
+The first pass replaced the tribe-coloured placeholder boxes: **16 generated GLBs shipped** (13 now: on 2027-01-01 the
+three huts became the artwork repository's, and the pictures below still show the generated ones),
 covering every named `BuildingKind`, with separate scaffolds and runtime tribe recolouring.
 Unknown IDs retain diagnostic boxes. Remaining building work is animation, coherent assembly
 chunks, damage/rubble, style variants and add-ons. Construction gameplay is still planned.
@@ -107,7 +108,7 @@ redirected to an empty directory. Add provenance to `assets/CREDITS.md`.
 
 ### Verification of this first pass
 
-- `python3 tools/generate_buildings.py --check` (part of `just test`): atlas pixels and all 16 GLBs
+- `python3 tools/generate_buildings.py --check` (part of `just test`): atlas pixels and all the generated GLBs
   reproducible. GLBs are compared by content, floats within 1e-5, since another platform's `math`
   library may round them differently (`tools/test_generate_buildings.py`).
 - `POP3_INSTALL=<empty dir> cargo test --workspace`: workspace tests,

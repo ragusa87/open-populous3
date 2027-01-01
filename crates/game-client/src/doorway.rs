@@ -207,4 +207,44 @@ mod tests {
             assert_eq!(passing(&u), None);
         }
     }
+
+    #[test]
+    fn our_huts_people_go_in_and_out_through_the_door_of_the_model() {
+        let cells = |p: (u16, u16)| Vec2::new(p.0 as f32, p.1 as f32) / 512.0;
+        for (size, facing) in (1..=3).flat_map(|s| [0, 2, 4, 6].map(|f| (s, f))) {
+            let kind = BuildingKind::Hut { size };
+            let sill = crate::generated_buildings::doorway(kind).unwrap();
+            let mut map = GameMap::sandbox_walk();
+            let mut hut = Building::new(kind, TribeId::Blue, 20000, 20000, facing);
+            hut.flat = true;
+            let id = map.add_building(hut);
+            let b = map.building(id).unwrap().clone();
+            let mut u = map.spawn(TribeId::Blue, UnitKind::Brave, b.door()).clone();
+            u.inside = Some(Inside {
+                building: id,
+                door: b.door(),
+            });
+            let doorways = Doorways(HashMap::from([(id, sill)]));
+            let (outside, middle) = (cells(b.door()), cells(b.middle()));
+            for (action, from, to) in [
+                (Action::Entering { to: b.middle() }, outside, middle),
+                (Action::Walking { to: b.door() }, middle, outside),
+            ] {
+                u.action = action;
+                let walk: Vec<_> = (0..=400)
+                    .map(|k| from.lerp(to, k as f32 / 400.0))
+                    .map(|at| through(&map, &doorways, passing(&u), &u, at))
+                    .collect();
+                let name = format!("size {size}, facing {facing}, {action:?}");
+                let door = to_map(&b, sill);
+                assert!(walk.iter().any(|(p, _)| p.distance(door) < 0.02), "{name}");
+                // Out of sight behind the walls, in sight once out of the door.
+                let (first, last) = (walk[0].1, walk[400].1);
+                assert_eq!((first, last), (to == outside, to == middle), "{name}");
+                for (p, hidden) in &walk {
+                    assert!(*hidden || to_local(&b, *p).y < sill.y + 0.2, "{name}: {p}");
+                }
+            }
+        }
+    }
 }

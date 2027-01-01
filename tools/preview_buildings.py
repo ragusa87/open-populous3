@@ -15,6 +15,9 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_buildings import NAMES
 
+# The artwork repository's (assets/3d/buildings/README.md).
+HUTS = ("hut_small", "hut_medium", "hut_large")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -25,7 +28,7 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
-    for i, name in enumerate(NAMES):
+    for i, name in enumerate(HUTS + NAMES):
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=str(root / "assets/3d/buildings" / f"{name}.glb"))
         imported = set(bpy.data.objects) - before

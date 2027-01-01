@@ -2,7 +2,8 @@
 //! rendering. No install discovery or original data. GLBs are also directly editable in Blender.
 //! Contract: named Body/Scaffold meshes, baked cell-space positions, triangle primitives with
 //! normals, atlas UVs and material colours. Only the material named Tribe follows the owner. A node
-//! named Door, optional, says where people go in: the door's own mesh, drawn with the body, or an empty node.
+//! named Door, optional, says where people go in: the door's own mesh, drawn with the body, or an empty node. A node
+//! named Chimney, optional, says where the smoke of the people inside comes out.
 
 use crate::game_frame::{GamePos, mirrored};
 use crate::original_models::MeshData;
@@ -183,12 +184,17 @@ pub fn doorway(kind: BuildingKind) -> Option<Vec2> {
     decoded(kind)?.door
 }
 
-/// Where the node named `Door` stands in the model (x and z), its parents' transforms applied: the middle of its mesh,
-/// else its own origin.
-fn door_marker(glb: &gltf::Gltf) -> Option<Vec2> {
-    fn find(node: gltf::Node, parent: Mat4) -> Option<Vec2> {
+/// Where the smoke of the kind's people comes out (cells, building frame, drawn: `game_frame`), where its model marks it.
+pub fn chimney(kind: BuildingKind) -> Option<Vec3> {
+    decoded(kind)?.chimney
+}
+
+/// Where the node called `name` stands in the model (the game's frame), its parents' transforms applied: the middle of
+/// its mesh, else its own origin.
+fn marker(glb: &gltf::Gltf, name: &str) -> Option<Vec3> {
+    fn find(node: gltf::Node, parent: Mat4, name: &str) -> Option<Vec3> {
         let here = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
-        if node.name() == Some("Door") {
+        if node.name() == Some(name) {
             let boxes = node
                 .mesh()
                 .into_iter()
@@ -197,14 +203,17 @@ fn door_marker(glb: &gltf::Gltf) -> Option<Vec2> {
                 .map(|b| (Vec3::from(b.min), Vec3::from(b.max)));
             let whole = boxes.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
             let middle = whole.map_or(Vec3::ZERO, |(min, max)| (min + max) / 2.0);
-            let at = here.transform_point3(middle);
-            return Some(Vec2::new(at.x, at.z));
+            return Some(here.transform_point3(middle));
         }
-        node.children().find_map(|child| find(child, here))
+        node.children().find_map(|child| find(child, here, name))
     }
     glb.scenes()
         .flat_map(|scene| scene.nodes())
-        .find_map(|node| find(node, Mat4::IDENTITY))
+        .find_map(|node| find(node, Mat4::IDENTITY, name))
+}
+
+fn door_marker(glb: &gltf::Gltf) -> Option<Vec2> {
+    marker(glb, "Door").map(|at| Vec2::new(at.x, at.z))
 }
 
 fn decoded(kind: BuildingKind) -> Option<&'static Decoded> {
@@ -218,6 +227,8 @@ struct Decoded {
     tribe: [Vec<bool>; 2],
     /// See `doorway`.
     door: Option<Vec2>,
+    /// See `chimney`.
+    chimney: Option<Vec3>,
 }
 
 /// A copy of `mesh` with the vertices flagged in `tribe` in the owner's colour.
@@ -289,6 +300,7 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
         model: Model { body, scaffold },
         tribe: [body_tribe, scaffold_tribe],
         door: door_marker(&glb),
+        chimney: marker(&glb, "Chimney").map(|at| GamePos(at).into()),
     })
 }
 
@@ -346,6 +358,37 @@ mod tests {
         let door = model("Door").unwrap();
         assert!(door.distance(Vec2::new(0.4, -0.7)) < 1e-6, "{door}");
         assert_eq!(model("Body"), None);
+    }
+
+    #[test]
+    fn a_chimney_marker_keeps_its_height() {
+        let json = r#"{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[
+            {"name":"Root","translation":[0.1,0.2,0],"children":[1]},
+            {"name":"Chimney","translation":[0.3,1,-0.7]}]}"#;
+        let glb = gltf::Gltf::from_slice(json.as_bytes()).unwrap();
+        let at = marker(&glb, "Chimney").unwrap();
+        assert!(at.distance(Vec3::new(0.4, 1.2, -0.7)) < 1e-6, "{at}");
+        assert_eq!(marker(&glb, "Door"), None);
+    }
+
+    #[test]
+    fn every_hut_marks_its_door_and_smokes_from_its_roof_not_its_flag() {
+        let blue = Owner::Tribe(TribeId::Blue);
+        for size in 1..=3 {
+            let kind = BuildingKind::Hut { size };
+            assert!(doorway(kind).is_some(), "size {size}");
+            let at = chimney(kind).unwrap();
+            let body = body(kind, blue).unwrap();
+            let roof = body
+                .positions
+                .iter()
+                .zip(&body.colors)
+                .filter(|(_, c)| **c != tribe_color(blue).to_linear().to_f32_array())
+                .map(|(p, _)| Vec3::from(*p));
+            let near = roof.map(|p| p.distance(at)).fold(f32::MAX, f32::min);
+            assert!(near < 0.1, "size {size}: {near} from the roof");
+        }
+        assert_eq!(chimney(BuildingKind::DrumTower), None);
     }
 
     #[test]
