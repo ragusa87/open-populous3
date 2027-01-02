@@ -218,7 +218,14 @@ fn door_marker(glb: &gltf::Gltf) -> Option<Vec2> {
 
 fn decoded(kind: BuildingKind) -> Option<&'static Decoded> {
     static KIT: OnceLock<Vec<Option<Decoded>>> = OnceLock::new();
-    KIT.get_or_init(|| MODELS.iter().map(|bytes| decode(bytes)).collect())[index(kind)?].as_ref()
+    KIT.get_or_init(|| {
+        KINDS
+            .iter()
+            .zip(MODELS)
+            .map(|(&kind, bytes)| decode(bytes, set_back(kind)))
+            .collect()
+    })[index(kind)?]
+    .as_ref()
 }
 
 /// A decoded model and, per mesh, which vertices take the owner's colour.
@@ -243,8 +250,17 @@ fn painted(mesh: &MeshData, tribe: &[bool], owner: Owner) -> MeshData {
     out
 }
 
-/// Decode just our bundled contract, not an arbitrary scene loader.
-fn decode(bytes: &[u8]) -> Option<Decoded> {
+/// How far back (+z, cells) a model is moved to stand in the middle of its footprint: the small hut's is made at the
+/// front of it, the back left empty.
+fn set_back(kind: BuildingKind) -> f32 {
+    match kind {
+        BuildingKind::Hut { size: 1 } => 0.44,
+        _ => 0.0,
+    }
+}
+
+/// Decode just our bundled contract, not an arbitrary scene loader. The whole model is moved `back`.
+fn decode(bytes: &[u8], back: f32) -> Option<Decoded> {
     let glb = gltf::Gltf::from_slice(bytes).ok()?;
     let blob = glb.blob.as_deref()?;
     let read = |name, with: Option<&str>| -> Option<(MeshData, Vec<bool>)> {
@@ -284,7 +300,8 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
             for tri in indices.as_chunks::<3>().0 {
                 for i in mirrored([tri[0], tri[1], tri[2]]) {
                     out.indices.push(out.positions.len() as u32);
-                    out.positions.push(drawn(*positions.get(i as usize)?));
+                    let [x, y, z] = *positions.get(i as usize)?;
+                    out.positions.push(drawn([x, y, z + back]));
                     out.normals.push(drawn(*normals.get(i as usize)?));
                     out.uvs.push(*uvs.get(i as usize)?);
                     out.colors.push(colour);
@@ -299,8 +316,8 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
     Some(Decoded {
         model: Model { body, scaffold },
         tribe: [body_tribe, scaffold_tribe],
-        door: door_marker(&glb),
-        chimney: marker(&glb, "Chimney").map(|at| GamePos(at).into()),
+        door: door_marker(&glb).map(|at| at + Vec2::new(0.0, back)),
+        chimney: marker(&glb, "Chimney").map(|at| GamePos(at + Vec3::Z * back).into()),
     })
 }
 
@@ -401,6 +418,17 @@ mod tests {
                 "min":[-0.3,0,-0.9],"max":[0.5,0.7,-0.7]}]}"#;
         let door = door_marker(&gltf::Gltf::from_slice(json.as_bytes()).unwrap()).unwrap();
         assert!(door.distance(Vec2::new(0.1, -0.8)) < 1e-6, "{door}");
+    }
+
+    #[test]
+    fn the_small_hut_stands_in_the_middle_of_its_footprint() {
+        let kind = BuildingKind::Hut { size: 1 };
+        for mesh in [body(kind, Owner::Wild), scaffold(kind, Owner::Wild)] {
+            let at = mesh.unwrap().positions.into_iter().map(Vec3::from);
+            let (min, max) = at.fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+            let middle = (min + max) / 2.0;
+            assert!(middle.x.abs() < 0.1 && middle.z.abs() < 0.1, "{middle}");
+        }
     }
 
     #[test]

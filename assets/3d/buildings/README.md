@@ -88,7 +88,8 @@ production, repairs, destruction and progressive construction still need simulat
 ([populous-artwork](https://github.com/ragusa87/populous-artwork), its Universe A), copied unchanged. To change one, change
 it there, run its `concept/universes/tools/check_game_glb.py` on it and copy it again; its instructions are in
 `specifications/open-populous3-buildings.md`. They keep the contract above, the footprints and the door points: only the
-picture is another. Known and accepted for now: they fill the front of their footprint and leave its back empty; half
+picture is another. Known and accepted for now: they fill the front of their footprint and leave its back empty (the small
+one is moved to the middle when read, `generated_buildings::set_back`); half
 built, the underside of the roof is plain tribe colour and the large one's upper floor stands on posts in the air; the door
 does not open.
 
