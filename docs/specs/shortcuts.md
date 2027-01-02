@@ -88,7 +88,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Input | Original | Ours |
 |---|---|---|
 | Left click (plan held) | place the plan | same |
-| Ctrl + left click (plan held) | place several plans (Alt too; a plain click stops holding the plan, walls excepted) | - |
+| Ctrl + left click (plan held) | place several plans (Alt too; a plain click stops holding the plan, walls excepted) | same |
 | Space (plan held) | rotate the plan | same |
 | Shift + right click on a plan, guard post or swamp | remove it | plan not flat yet, camp fire |
 | Shift + left click on a building | one follower comes out | same (the player's own building, its lowest-id occupant, regardless of the current selection; `Command::Eject`) |

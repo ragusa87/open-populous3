@@ -154,7 +154,7 @@ impl Shortcut {
 
 /// Mouse and other inputs, the same in both keymaps, for the shortcuts page: the keys
 /// of their texts.
-pub const MOUSE: [(&str, &str); 15] = [
+pub const MOUSE: [(&str, &str); 16] = [
     ("mouse-groups", "mouse-groups-how"),
     ("mouse-before", "mouse-before-how"),
     ("mouse-numbers", "mouse-numbers-how"),
@@ -162,6 +162,7 @@ pub const MOUSE: [(&str, &str); 15] = [
     ("mouse-box", "mouse-box-how"),
     ("mouse-order", "mouse-order-how"),
     ("mouse-deselect", "mouse-deselect-how"),
+    ("mouse-plans", "mouse-plans-how"),
     ("mouse-put-out", "mouse-put-out-how"),
     ("mouse-scroll", "mouse-scroll-how"),
     ("mouse-rotate", "mouse-rotate-how"),
