@@ -1604,6 +1604,18 @@ impl Unit {
         }
     }
 
+    /// Chains `order` before the orders matching `last` that end the chain.
+    pub(crate) fn enqueue_before(&mut self, order: Order, last: impl Fn(&Order) -> bool) {
+        if self.action.can_take_orders() {
+            let at = self
+                .queue
+                .iter()
+                .rposition(|o| !last(o))
+                .map_or(0, |k| k + 1);
+            self.queue.insert(at, order);
+        }
+    }
+
     /// Chains `order` for when it is back on its feet, thrown or not: what it was doing is over.
     pub(crate) fn chain_after_landing(&mut self, order: Order) {
         if self.is_alive() {

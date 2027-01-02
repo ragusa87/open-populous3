@@ -177,8 +177,8 @@ impl GameMap {
         self.remove_building(i);
     }
 
-    /// A plan nobody has worked on for `PLAN_CHECKS` checks is taken away, its wood lost (rev/buildings.md "Flattening
-    /// jobs, levelling and plans").
+    /// A plan nobody has worked on, nor has chained for later [ours], for `PLAN_CHECKS` checks is taken away, its
+    /// wood lost (rev/buildings.md "Flattening jobs, levelling and plans").
     pub(crate) fn drop_unattended_plans(&mut self, now: crate::time::Tick) {
         if !PLAN_CHECK.fires(now, 0) {
             return;
@@ -188,7 +188,7 @@ impl GameMap {
                 continue;
             }
             let id = self.buildings[b].id;
-            let attended = self.workers(id).next().is_some();
+            let attended = self.workers(id).next().is_some() || self.is_chained(&self.buildings[b]);
             let plan = &mut self.buildings[b];
             plan.unattended = if attended { 0 } else { plan.unattended + 1 };
             if plan.unattended >= PLAN_CHECKS {
@@ -303,7 +303,7 @@ impl GameMap {
     }
 
     /// Unit `i` takes `Order::Build`: a brave of the owner is assigned if the building still needs
-    /// work and has room for him; otherwise he walks next to its door.
+    /// work and has room for him; otherwise he walks next to its door, after his chained orders if he has any.
     pub(crate) fn assign(&mut self, i: usize, site: (u16, u16)) {
         let Some(b) = self.building_at_corner(site).map(|b| &self.buildings[b]) else {
             return;
@@ -319,11 +319,57 @@ impl GameMap {
             self.units[i].work = Some(id);
             self.units[i].gather = Gather::New;
         } else {
-            self.units[i].start(Order::MoveTo {
+            let walk = Order::MoveTo {
                 x: door.0,
                 z: door.1,
-            });
+            };
+            if self.units[i].queued().is_empty() {
+                self.units[i].start(walk);
+            } else {
+                self.units[i].enqueue(walk);
+            }
         }
+    }
+
+    /// Chains the building of `order` for unit `i`: before its walks to sites that were full, the one it is on
+    /// included (rev/buildings.md "Several plans at once: built in turn").
+    pub(crate) fn chain_build(&mut self, i: usize, order: Order) {
+        let doors: Vec<(u16, u16)> = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == self.units[i].owner && b.stage() != Stage::Built)
+            .map(Building::door)
+            .collect();
+        let to_site = |o: &Order| matches!(*o, Order::MoveTo { x, z } if doors.contains(&(x, z)));
+        let u = &mut self.units[i];
+        if let Action::Walking { to } = u.action
+            && u.work.is_none()
+        {
+            let walk = Order::MoveTo { x: to.0, z: to.1 };
+            if to_site(&walk) {
+                u.start(Order::Stop);
+                u.enqueue_before(walk, to_site);
+            }
+        }
+        u.enqueue_before(order, to_site);
+    }
+
+    /// Whether `u` works on a building not finished yet: its chained orders wait for that.
+    pub(crate) fn is_building(&self, u: &Unit) -> bool {
+        u.work.and_then(|id| self.building(id)).is_some_and(|b| {
+            matches!(
+                b.stage(),
+                Stage::Blueprint | Stage::UnderConstruction { .. }
+            )
+        })
+    }
+
+    /// Whether a living brave of its tribe has building `b` among its chained orders.
+    fn is_chained(&self, b: &Building) -> bool {
+        let build = Order::Build { site: (b.x, b.z) };
+        self.units
+            .iter()
+            .any(|u| u.owner == b.owner && u.is_alive() && u.queued().contains(&build))
     }
 
     /// Unit `i` leaves the building it works on (another order), with the wood it carries.
@@ -408,13 +454,27 @@ impl GameMap {
     }
 
     /// Those inside the building `building` matching `evict` walk out by its `door` to a free spot
-    /// around it, released, then stand idle.
+    /// around it, released, their chained orders forgotten, then stand idle.
     pub(crate) fn send_out(
         &mut self,
         building: BuildingId,
         door: (u16, u16),
         evict: impl Fn(&Unit) -> bool,
     ) {
+        for id in self.walk_out(building, door, evict) {
+            if let Some(i) = self.unit_index(id) {
+                self.units[i].clear_queue();
+            }
+        }
+    }
+
+    /// `send_out`, their chained orders kept; who left.
+    fn walk_out(
+        &mut self,
+        building: BuildingId,
+        door: (u16, u16),
+        evict: impl Fn(&Unit) -> bool,
+    ) -> Vec<UnitId> {
         let out: Vec<(UnitId, (u16, u16))> = self
             .units
             .iter()
@@ -428,9 +488,9 @@ impl GameMap {
         for u in self.units.iter_mut().filter(|u| ids.contains(&u.id)) {
             let to = spots.iter().find(|s| s.0 == u.id).map_or(door, |s| s.1);
             u.work = None;
-            u.clear_queue();
             u.start(Order::MoveTo { x: to.0, z: to.1 });
         }
+        ids
     }
 
     /// Everyone inside the building `building` is released and walks out by its `door` to a free spot
@@ -441,22 +501,22 @@ impl GameMap {
     }
 
     /// The braves working on `building` are released once its construction, repair or growth
-    /// completes: they walk out by `door`; anyone else inside - the building's own long-standing
+    /// completes: they walk out by `door`, then go on with their chained orders; anyone else inside - the building's own long-standing
     /// occupants, housed there before this round of work started - stay put, matching the project's
     /// own "the hut stays usable all along" rule for growth (huts-and-training.md rule 6) and equally
     /// for a damaged-but-occupied building repaired the same way (buildings.md "Damage and repair").
     fn release_builders(&mut self, building: BuildingId, door: (u16, u16)) {
-        self.send_out(building, door, |u| u.work == Some(building));
+        self.walk_out(building, door, |u| u.work == Some(building));
     }
 
-    /// Every free assigned brave (idle, nothing chained) goes on with his building; returns the ground
+    /// Every free assigned brave goes on with his building, before his chained orders until it is built; returns the ground
     /// levelled around sites that became flat.
     pub(crate) fn work(&mut self) -> Vec<DirtyRect> {
         let mut dirty = Vec::new();
         for i in 0..self.units.len() {
             let u = &self.units[i];
             let Some(building) = u.work else { continue };
-            if !u.is_alive() || !u.is_free() || !u.queued().is_empty() {
+            if !u.is_alive() || !u.is_free() || !(u.queued().is_empty() || self.is_building(u)) {
                 continue;
             }
             match self
@@ -1381,6 +1441,127 @@ mod tests {
         map.units[i].work = None;
         (51..101).for_each(|n| check(&mut map, n));
         assert!(map.building(id).is_none());
+    }
+
+    const HUT: BuildingKind = BuildingKind::Hut { size: 1 };
+
+    /// Two hut plans in a row, the second chained for `units`; their ids.
+    fn two_plans(map: &mut GameMap, units: &[UnitId]) -> [BuildingId; 2] {
+        let first = place(map, HUT, corner(24, 0), units);
+        let second = place(map, HUT, corner(24, 6), &[]);
+        for &unit in units {
+            chain(
+                map,
+                unit,
+                Order::Build {
+                    site: corner(24, 6),
+                },
+            );
+        }
+        [first, second].map(|b| map.buildings[b].id)
+    }
+
+    fn chain(map: &mut GameMap, unit: UnitId, order: Order) {
+        map.apply(&Command::QueueOrder {
+            player: TribeId::Blue,
+            unit,
+            order,
+        });
+    }
+
+    fn is_built_id(map: &GameMap, id: BuildingId) -> bool {
+        map.building(id).is_some_and(|b| b.stage() == Stage::Built)
+    }
+
+    fn twelve_braves(map: &mut GameMap) -> Vec<UnitId> {
+        for k in 0..12u16 {
+            let at = (corner(20, 3).0 + 170 * k, corner(20, 3).1);
+            map.spawn(TribeId::Blue, UnitKind::Brave, at);
+        }
+        let mut all = braves(map, 100);
+        all.split_off(all.len() - 12)
+    }
+
+    #[test]
+    fn plans_placed_in_a_row_are_built_in_turn() {
+        let mut map = sandbox();
+        let units = braves(&map, 6);
+        let [first, second] = two_plans(&mut map, &units);
+        run_until(&mut map, 8000, |m| is_built_id(m, first)).expect("the first is built");
+        assert_eq!(
+            map.building(second).unwrap().used,
+            0,
+            "nobody left the first"
+        );
+        run_until(&mut map, 8000, |m| is_built_id(m, second)).expect("then the second");
+    }
+
+    #[test]
+    fn braves_beyond_a_full_site_take_the_next_plan_at_once() {
+        let mut map = sandbox();
+        let units = twelve_braves(&mut map);
+        let sites = two_plans(&mut map, &units);
+        map.tick();
+        assert_eq!(sites.map(|id| map.workers(id).count()), [6, 6]);
+        let door = map.building(sites[0]).unwrap().door();
+        let extra = map.workers(sites[1]).next().unwrap();
+        assert_eq!(
+            extra.queued(),
+            [Order::MoveTo {
+                x: door.0,
+                z: door.1
+            }],
+            "to the full one only after"
+        );
+    }
+
+    #[test]
+    fn a_plan_chained_later_comes_before_the_walks_to_full_sites() {
+        let mut map = sandbox();
+        let units = twelve_braves(&mut map);
+        let [_, second] = two_plans(&mut map, &units);
+        map.tick();
+        assert_eq!(map.unit(units[11]).unwrap().work, Some(second));
+        let third = Order::Build {
+            site: corner(18, 6),
+        };
+        place(&mut map, HUT, corner(18, 6), &[]);
+        chain(&mut map, units[11], third);
+        assert_eq!(map.unit(units[11]).unwrap().queued()[0], third);
+    }
+
+    #[test]
+    fn a_cancelled_plan_is_skipped() {
+        let mut map = sandbox();
+        let units = braves(&map, 3);
+        let [first, second] = two_plans(&mut map, &units);
+        let site = corner(18, 6);
+        place(&mut map, HUT, site, &[]);
+        let third = map.buildings[map.building_at_corner(site).unwrap()].id;
+        for &unit in &units {
+            chain(&mut map, unit, Order::Build { site });
+        }
+        for id in [first, second] {
+            let at = map.building(id).unwrap().middle();
+            map.apply(&Command::CancelBuilding {
+                player: TribeId::Blue,
+                at,
+            });
+        }
+        map.tick();
+        map.tick();
+        assert_eq!(map.workers(third).count(), 3);
+    }
+
+    #[test]
+    fn a_plan_chained_by_a_busy_brave_is_kept() {
+        let mut map = sandbox();
+        let units = braves(&map, 1);
+        let [_, second] = two_plans(&mut map, &units);
+        for n in 1..=60 {
+            map.drop_unattended_plans(crate::time::Tick::from_wire(n * 128));
+        }
+        assert!(map.building(second).is_some());
     }
 
     #[test]

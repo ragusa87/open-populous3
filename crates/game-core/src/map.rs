@@ -2389,7 +2389,12 @@ impl GameMap {
                         && self.units[i].aboard.is_none()
                 }) {
                     self.units[i].clear_patrol();
-                    if self.units[i].is_free() && self.units[i].queued().is_empty() {
+                    if matches!(order, Order::Build { .. }) {
+                        self.chain_build(i, order);
+                    } else if self.units[i].is_free()
+                        && self.units[i].queued().is_empty()
+                        && !self.is_building(&self.units[i])
+                    {
                         self.start_order(i, order);
                         self.units[i].note_ordered(&order);
                     } else {
@@ -4240,7 +4245,10 @@ impl GameMap {
     /// Every living idle unit starts its next chained order that is still valid.
     fn start_chained(&mut self) {
         for i in 0..self.units.len() {
-            while self.units[i].is_free() && !self.in_training(&self.units[i]) {
+            while self.units[i].is_free()
+                && !self.in_training(&self.units[i])
+                && !self.is_building(&self.units[i])
+            {
                 let Some(order) = self.units[i].pop_queued() else {
                     break;
                 };

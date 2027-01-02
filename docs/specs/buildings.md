@@ -211,6 +211,12 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
   removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
   section: the guard post's own marks.
+- Plans placed in a row are built in turn by the selected braves (rev/buildings.md "Several plans at once: built in
+  turn" [exe]; `Blueprint::in_turn`, `GameMap::chain_build`): the first since the Build tab's tile was clicked replaces
+  their orders, the next are chained, the last plain click's too; at most 8, later ones are laid with nobody sent. A
+  brave whose turn comes at a full site goes on to his next plan and walks to the full one after them all; a cancelled
+  plan is skipped. Selected people who are not braves go to the first plan's door [ours]. A plan in a brave's chain
+  does not go for want of workers [ours].
 - The braves selected when placing are assigned to it. Later, selecting braves and clicking the site assigns them
   (`Command::Assign { player, site, units }`).
 - A site needs at least one assigned brave to progress (none: it just waits); each kind has only a maximum.

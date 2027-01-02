@@ -6,8 +6,8 @@
 //! tribe's own, `placement::plan_refused`). A boat hut turns itself to put its
 //! jetty over the water when it can (`best_facing`). Space turns it a quarter turn, right click
 //! puts it away, left click places it where it can stand (`Command::PlaceBuilding`), sends the
-//! selected braves to build it (`GameMap::build_orders`) and puts it away. Meanwhile clicks do not
-//! select or order units. See docs/specs/buildings.md "Blueprint".
+//! selected braves to build it (`GameMap::build_orders`) and puts it away; with Ctrl or Alt it stays for
+//! another, which they build next (`Blueprint::in_turn`). Meanwhile clicks do not select or order units. See docs/specs/buildings.md "Blueprint".
 //! A camp fire's blueprint is the cell under the mouse, red where it cannot be lit
 //! (`campfire::can_place`); a left click lights it (`Command::PlaceCampfire`) and puts it away.
 
@@ -16,6 +16,7 @@ use crate::grounded::{ground_point, pick_ground};
 use crate::hud::PanelArea;
 use crate::texts::t;
 use crate::ui_button::Interaction;
+use crate::units::selection::chained;
 use crate::units::{PLAYER, world_units};
 use crate::virtual_cursor::CursorLook;
 use crate::world::CurrentMap;
@@ -28,6 +29,7 @@ use game_core::campfire;
 use game_core::command::Command;
 use game_core::map::GameMap;
 use game_core::placement::{Refusal, best_facing, blocked_at, can_plan, plan_refused};
+use game_core::unit::Order;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Height above the ground (render units), and grid lines per cell: the mark's grid follows the
@@ -51,12 +53,40 @@ pub enum Plan {
 pub struct Blueprint {
     pub plan: Option<Plan>,
     pub facing: u8,
+    /// Plans units were sent to since the last pick.
+    sent: u8,
 }
+
+/// Most plans in a row units are sent to (rev/buildings.md "Several plans at once: built in turn").
+const PLANS_IN_TURN: u8 = 8;
 
 impl Blueprint {
     /// Picks what to place; the turn is kept from the previous one.
     pub fn pick(&mut self, plan: Plan) {
         self.plan = Some(plan);
+        self.sent = 0;
+    }
+
+    /// The `orders` going with a building plan just placed: as they are for the first since the pick, chained for
+    /// the braves alone after it, none past `PLANS_IN_TURN`.
+    pub fn in_turn(&mut self, orders: Vec<Command>) -> Vec<Command> {
+        if orders.is_empty() || self.sent == PLANS_IN_TURN {
+            return Vec::new();
+        }
+        self.sent += 1;
+        if self.sent == 1 {
+            return orders;
+        }
+        let builds = |c: &Command| {
+            matches!(
+                c,
+                Command::OrderUnit {
+                    order: Order::Build { .. },
+                    ..
+                }
+            )
+        };
+        chained(orders.into_iter().filter(builds).collect())
     }
 
     pub fn put_away(&mut self) {
@@ -412,7 +442,7 @@ fn blueprint_input(
             refused.0 = Some((cell.x.floor() as i32, cell.y.floor() as i32));
             return;
         };
-        let orders = map.0.place_orders(&place, &selection.units);
+        let orders = blueprint.in_turn(map.0.place_orders(&place, &selection.units));
         schedule.issue(place);
         orders.into_iter().for_each(|c| schedule.issue(c));
         sounds.write(crate::audio::PlaySound::flat(
@@ -923,6 +953,33 @@ mod tests {
         assert_eq!(b.facing, 2, "the turn is kept");
         b.put_away();
         assert!(!b.is_active());
+    }
+
+    #[test]
+    fn plans_placed_since_a_pick_are_chained_up_to_eight() {
+        let unit = GameMap::sandbox_buildings().units[0].id;
+        let order = |order| Command::OrderUnit {
+            player: PLAYER,
+            unit,
+            order,
+        };
+        let build = order(Order::Build { site: (512, 512) });
+        let orders = vec![build.clone(), order(Order::MoveTo { x: 512, z: 512 })];
+        let hut = Plan::Building(BuildingKind::Hut { size: 1 });
+        let mut held = Blueprint::default();
+        held.pick(hut);
+        assert!(held.in_turn(Vec::new()).is_empty(), "nobody: not counted");
+        assert_eq!(held.in_turn(orders.clone()), orders, "the first at once");
+        for _ in 1..8 {
+            assert_eq!(
+                held.in_turn(orders.clone()),
+                chained(vec![build.clone()]),
+                "the braves alone, chained"
+            );
+        }
+        assert!(held.in_turn(orders.clone()).is_empty(), "the ninth: nobody");
+        held.pick(hut);
+        assert_eq!(held.in_turn(orders.clone()), orders, "a new row");
     }
 
     #[test]
