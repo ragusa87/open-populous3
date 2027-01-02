@@ -783,7 +783,8 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked == 0 || checked >= 11, "found {checked} boat huts");
+        // The levels' eleventh is on level 10's island, sunk at the start (`crate::sunken`).
+        assert!(checked == 0 || checked >= 10, "found {checked} boat huts");
     }
 
     #[test]
