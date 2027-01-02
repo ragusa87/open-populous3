@@ -10,6 +10,7 @@ use bevy::image::{CompressedImageFormats, Image, ImageSampler, ImageType};
 use bevy::prelude::{Color, Hsva};
 use game_core::unit::UnitKind;
 use pop3_format::catalog::TRIBES;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// Image pixels per base pixel (1 base pixel = 1/88 cell).
@@ -142,10 +143,10 @@ pub fn frame_at(
     if w == 0 || h == 0 || x + w > width || y + h > height {
         return None;
     }
-    let pixels = (y..y + h)
-        .flat_map(|row| &rgba[(row * width + x) * 4..(row * width + x + w) * 4])
-        .copied()
+    let rows: Vec<&[u8]> = (y..y + h)
+        .map(|row| &rgba[(row * width + x) * 4..(row * width + x + w) * 4])
         .collect();
+    let pixels = rows.concat();
     Some(Frame {
         width: w,
         height: h,
@@ -183,29 +184,55 @@ pub fn frames(png: &[u8], index: &str) -> Result<Vec<Vec<Vec<Frame>>>, String> {
     Ok(poses)
 }
 
-/// Magenta parts take the tribe's hue (shading kept); everything else is untouched.
-pub fn recolour(frame: &Frame, tribe: [u8; 3]) -> Frame {
-    let target = Hsva::from(Color::srgb_u8(tribe[0], tribe[1], tribe[2])).hue;
-    let mut out = frame.clone();
-    for px in out
-        .rgba
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .filter(|p| p[3] != 0)
-    {
-        let hsva = Hsva::from(Color::srgb_u8(px[0], px[1], px[2]));
-        let off = (hsva.hue - MAGENTA_HUE).abs();
-        if off.min(360.0 - off) <= 30.0 && hsva.saturation > 0.3 {
-            let c = Color::from(Hsva {
-                hue: target,
-                ..hsva
-            })
-            .to_srgba();
-            px[..3].copy_from_slice(&[c.red, c.green, c.blue].map(|v| (v * 255.0).round() as u8));
+/// The sheets' colours in a tribe's: magenta parts take its hue (shading kept), everything else is untouched. A sheet
+/// has 256 colours at most, each worked out once.
+pub struct Recolour {
+    hue: f32,
+    known: HashMap<[u8; 3], [u8; 3]>,
+}
+
+impl Recolour {
+    pub fn to(tribe: [u8; 3]) -> Self {
+        Recolour {
+            hue: Hsva::from(Color::srgb_u8(tribe[0], tribe[1], tribe[2])).hue,
+            known: HashMap::new(),
         }
     }
-    out
+
+    pub fn frame(&mut self, frame: &Frame) -> Frame {
+        let mut out = frame.clone();
+        let mut last = None;
+        for px in out
+            .rgba
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .filter(|p| p[3] != 0)
+        {
+            let from = [px[0], px[1], px[2]];
+            let to = match last {
+                Some((same, to)) if same == from => to,
+                _ => {
+                    let hue = self.hue;
+                    *self.known.entry(from).or_insert_with(|| swapped(from, hue))
+                }
+            };
+            last = Some((from, to));
+            px[..3].copy_from_slice(&to);
+        }
+        out
+    }
+}
+
+/// `rgb` with the hue `to` when it is magenta.
+fn swapped(rgb: [u8; 3], to: f32) -> [u8; 3] {
+    let hsva = Hsva::from(Color::srgb_u8(rgb[0], rgb[1], rgb[2]));
+    let off = (hsva.hue - MAGENTA_HUE).abs();
+    if off.min(360.0 - off) > 30.0 || hsva.saturation <= 0.3 {
+        return rgb;
+    }
+    let c = Color::from(Hsva { hue: to, ..hsva }).to_srgba();
+    [c.red, c.green, c.blue].map(|v| (v * 255.0).round() as u8)
 }
 
 /// Every tribe's art for a kind from its baked atlas; None if a pose it plays is missing (or the
@@ -241,13 +268,13 @@ pub fn sheet_art(kind: UnitKind) -> Option<Vec<TribeArt>> {
     Some(
         (0..TRIBES)
             .map(|tribe| {
-                let rgb = tribe_rgb(tribe);
+                let mut recolour = Recolour::to(tribe_rgb(tribe));
                 TribeArt {
                     poses: poses
                         .iter()
                         .map(|dirs| {
                             dirs.iter()
-                                .map(|frames| frames.iter().map(|f| recolour(f, rgb)).collect())
+                                .map(|frames| frames.iter().map(|f| recolour.frame(f)).collect())
                                 .collect()
                         })
                         .collect(),
@@ -418,7 +445,7 @@ mod tests {
             rgba: vec![200, 0, 200, 255, 214, 150, 100, 255],
             scale: 1,
         };
-        f = recolour(&f, tribe_rgb(1));
+        f = Recolour::to(tribe_rgb(1)).frame(&f);
         assert!(
             f.rgba[0] > 150 && f.rgba[1] < 40 && f.rgba[2] < 40,
             "magenta to red: {:?}",

@@ -569,28 +569,24 @@ impl crate::boot::BootJob for UnitSpritesJob {
                 .ok()
         });
         progress.step();
-        let arts = UnitKind::ALL
-            .iter()
-            .map(|&kind| {
-                let original = originals.as_ref().and_then(|o| {
-                    o.art(kind)
-                        .map_err(|e| warn!("original {kind:?} sprites: {e}"))
-                        .ok()
-                });
-                let sheets = match original {
-                    Some(_) => None,
-                    None => sheets::sheet_art(kind),
-                };
-                let ours = sheets.is_some();
-                let tribes = original.or(sheets).unwrap_or_else(|| {
-                    info!("{kind:?}: generated sprites");
-                    art::generated_art(kind)
-                });
-                progress.step();
-                KindArt { kind, tribes, ours }
-            })
-            .collect();
-        prepare_kinds(arts, &progress)
+        let art = |kind| {
+            let original = originals.as_ref().and_then(|o| {
+                o.art(kind)
+                    .map_err(|e| warn!("original {kind:?} sprites: {e}"))
+                    .ok()
+            });
+            let sheets = match original {
+                Some(_) => None,
+                None => sheets::sheet_art(kind),
+            };
+            let ours = sheets.is_some();
+            let tribes = original.or(sheets).unwrap_or_else(|| {
+                info!("{kind:?}: generated sprites");
+                art::generated_art(kind)
+            });
+            KindArt { tribes, ours }
+        };
+        prepare_kinds(&UnitKind::ALL, art, &progress)
     }
 
     /// One kind per frame.
@@ -627,22 +623,28 @@ impl crate::boot::BootJob for UnitSpritesJob {
 
 /// One kind's art, every tribe's, and whether it is our own sheets.
 struct KindArt {
-    kind: UnitKind,
     tribes: Vec<art::TribeArt>,
     ours: bool,
 }
 
-/// Prepares every kind on its own thread: they share nothing. A `progress` step per kind done; the result keeps
-/// `arts`' order.
-fn prepare_kinds(arts: Vec<KindArt>, progress: &crate::boot::Progress) -> PreparedKinds {
+/// Reads (`art`) and prepares every kind on its own thread: they share nothing. Two `progress` steps per kind, read then
+/// ready; the result keeps `kinds`' order.
+fn prepare_kinds(
+    kinds: &[UnitKind],
+    art: impl Fn(UnitKind) -> KindArt + Sync,
+    progress: &crate::boot::Progress,
+) -> PreparedKinds {
+    let art = &art;
     std::thread::scope(|s| {
-        let running: Vec<_> = arts
-            .into_iter()
-            .map(|art| {
+        let running: Vec<_> = kinds
+            .iter()
+            .map(|&kind| {
                 s.spawn(move || {
+                    let read = art(kind);
+                    progress.step();
                     let prepared = PreparedKind {
-                        ours: art.ours,
-                        ..prepare_kind(art.kind, &art.tribes)
+                        ours: read.ours,
+                        ..prepare_kind(kind, &read.tribes)
                     };
                     progress.step();
                     prepared
@@ -1713,18 +1715,12 @@ mod tests {
     fn kinds_prepared_in_parallel_keep_their_order_and_match_one_at_a_time() {
         let kinds = [UnitKind::Brave, UnitKind::Wildman];
         let progress = crate::boot::Progress::default();
-        let parallel = prepare_kinds(
-            kinds
-                .iter()
-                .map(|&kind| KindArt {
-                    kind,
-                    tribes: art::generated_art(kind),
-                    ours: false,
-                })
-                .collect(),
-            &progress,
-        );
-        assert_eq!(progress.done(), kinds.len() as u32);
+        let art = |kind| KindArt {
+            tribes: art::generated_art(kind),
+            ours: false,
+        };
+        let parallel = prepare_kinds(&kinds, art, &progress);
+        assert_eq!(progress.done(), 2 * kinds.len() as u32);
         let pixels = |k: &PreparedKind| {
             k.arts
                 .iter()
