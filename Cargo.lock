@@ -2908,7 +2908,7 @@ dependencies = [
 
 [[package]]
 name = "game-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy",
  "dirs",
@@ -2928,7 +2928,7 @@ dependencies = [
 
 [[package]]
 name = "game-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ciborium",
  "flate2",
@@ -2940,7 +2940,7 @@ dependencies = [
 
 [[package]]
 name = "game-net"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "game-core",
 ]
@@ -3609,7 +3609,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "level-maker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "game-core",
  "png",
@@ -4670,7 +4670,7 @@ dependencies = [
 
 [[package]]
 name = "pop3-ai-script"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde-big-array",
@@ -4678,7 +4678,7 @@ dependencies = [
 
 [[package]]
 name = "pop3-format"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pop3-ai-script",
  "serde",
@@ -5765,11 +5765,11 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "unit-atlas"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "unit-baker"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bevy",
  "png",
