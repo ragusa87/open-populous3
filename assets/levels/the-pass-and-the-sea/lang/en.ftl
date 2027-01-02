@@ -1,4 +1,5 @@
 name = The pass and the sea
+objective = Defeat Green. Yellow can be left alone.
 briefing =
     Green lives in a hollow behind a wall of rock, with one pass through it. From there she eats your coast, a bay at a time.
 

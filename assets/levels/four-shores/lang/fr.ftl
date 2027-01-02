@@ -1,4 +1,5 @@
 name = Quatre rivages
+objective = Priez au totem de l'île au sud du village de Verte, ou battez Verte.
 briefing =
     La mer vous protège, du moins à ce qu'il semble. Verte connaît la terre comme vous votre propre main, et sait la faire surgir de l'eau.
 

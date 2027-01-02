@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use game_core::message::{Buttons, Dialog, MessageId, MessageKind};
 
 /// An icon: 32 x 25 at 640 x 480.
-const ICON: (f32, f32) = (32.0, 25.0);
+pub(super) const ICON: (f32, f32) = (32.0, 25.0);
 /// The sprite drawn near the right edge of an icon with a zoom position.
 const ZOOM_MARK: usize = 177;
 /// The large gold buttons: normal, hovered, pressed.
@@ -364,7 +364,7 @@ fn tribe_bar(tribe: game_core::tribes::TribeId) -> impl Bundle {
     )
 }
 
-fn icon_node(y: i32) -> Node {
+pub(super) fn icon_node(y: i32) -> Node {
     Node {
         position_type: PositionType::Absolute,
         top: percent(y as f32 * 100.0 / super::stack::SCREEN as f32),

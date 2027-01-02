@@ -321,6 +321,10 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   palette.
 - **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
   kind's colour as its top edge and title, its first button in that colour.
+- **The objective** [ours] (`messages/goal.rs`): with our look, on a level whose texts have an `objective` (ours), a star
+  stands at the foot of the column for the whole level and the messages rest on it. Pointed at, it shows the objective beside it;
+  a click keeps it shown until the next. It is the client's only, no message of the simulation: it does not hold the turn and
+  cannot be deleted. Never with the original's panel.
 - `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,
   battle, preach, firebolt, worship, return; `open`: the last one's dialog open).
 - **Alerts in the world**: a separate, already traced record draws a floating label at an event's position

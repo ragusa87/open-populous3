@@ -21,7 +21,7 @@ pub mod script_flash;
 mod shaman;
 pub mod spells;
 mod stats;
-mod style;
+pub(crate) mod style;
 mod view_menu;
 
 use crate::editor::EditorState;

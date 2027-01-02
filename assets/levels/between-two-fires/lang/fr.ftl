@@ -1,4 +1,5 @@
 name = Entre deux feux
+objective = Battez Rouge et Verte.
 briefing =
     Rouge et Verte sont de nouveau en guerre, pour le champ où finit la dernière. Votre village en garde la porte sud.
 

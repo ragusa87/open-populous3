@@ -1,4 +1,5 @@
 name = Le col et la mer
+objective = Battez Verte. Jaune peut être laissée en paix.
 briefing =
     Verte vit dans un creux, derrière un mur de roche percé d'un seul col. De là elle ronge votre côte, une baie après l'autre.
 

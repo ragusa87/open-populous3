@@ -1,4 +1,5 @@
 name = Borrowed faces
+objective = Defeat Yellow.
 briefing =
     Your village lies in a bowl of rock with one way in. Everybody who comes through it wears your colours. Not all of them are yours.
 

@@ -12,7 +12,7 @@ The design comes first: `docs/campaign/README.md` (story, order, stages) and one
      (level-format.md "Shaping the land"; what it should look like: docs/campaign/README.md "The land"), people, buildings, trees, the header's spells and buildings;
    - a computer tribe's script in a file beside it (docs/specs/ai-scripts.md "Source language", "DO commands"), given to
      `Made::script`;
-   - its texts by hand in `assets/levels/<level>/lang/en.ftl` (`name`, `briefing`, `message-<n>`), its row in
+   - its texts by hand in `assets/levels/<level>/lang/en.ftl` (`name`, `objective`, `briefing`, `message-<n>`), its row in
      `assets/CREDITS.md`, its line in `assets/levels/campaign.txt` when it has a place in the order;
    - a test beside the level asking `Checks` what its page needs: ways that exist, ways that must not, room to build;
    - `just make-levels`.

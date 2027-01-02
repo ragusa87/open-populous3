@@ -1,4 +1,5 @@
 name = The shelf
+objective = Defeat Red.
 briefing =
     Red smoke rises from a narrow shelf under the northern cliffs. Another shaman woke there, and she remembers the wars.
 

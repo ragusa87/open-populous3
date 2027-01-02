@@ -1,4 +1,5 @@
 name = Premiers feux
+objective = Formez un peuple de 30 personnes.
 briefing =
     Vous vous réveillez dans un cercle de pierres, seule, sans nom et sans un seul souvenir.
 

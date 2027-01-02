@@ -1,4 +1,5 @@
 name = First fires
+objective = Gather a people of 30.
 briefing =
     You wake in a circle of stones, alone, without a name and without a single memory.
 

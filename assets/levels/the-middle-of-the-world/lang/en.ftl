@@ -1,4 +1,5 @@
 name = The middle of the world
+objective = Defeat Red, Green and Yellow.
 briefing =
     Four villages around one mountain, and four shamans who each hold a part of the same memory. Each believes that only one of them can be whole.
 

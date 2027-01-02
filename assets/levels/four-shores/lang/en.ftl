@@ -1,4 +1,5 @@
 name = Four shores
+objective = Pray at the totem on the island south of Green's village, or defeat Green.
 briefing =
     The sea keeps you safe, or so it seems. Green knows the land the way you know your own hand, and she can make it rise from the water.
 

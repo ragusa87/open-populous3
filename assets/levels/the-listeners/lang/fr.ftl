@@ -1,4 +1,5 @@
 name = Ceux qui écoutent
+objective = Battez Jaune.
 briefing =
     Deux murs de roche barrent le désert, avec une seule brèche entre eux. Les prêcheurs de Jaune y sont assis et parlent, et qui s'arrête pour écouter ne revient pas.
 

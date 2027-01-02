@@ -1,4 +1,5 @@
 name = Trois chemins
+objective = Battez Verte.
 briefing =
     Un marais s'étend entre vous et Verte, au-dessus d'un village noyé depuis longtemps. Trois chemins le traversent, larges de quelques pas.
 

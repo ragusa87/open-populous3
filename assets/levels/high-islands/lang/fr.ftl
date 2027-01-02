@@ -1,4 +1,5 @@
 name = Hautes îles
+objective = Battez Rouge.
 briefing =
     De la neige, des falaises, et trop de mer entre elles pour le moindre pont. Rouge vient par les airs et repart de même.
 

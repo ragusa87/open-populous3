@@ -1,4 +1,5 @@
 name = Three paths
+objective = Defeat Green.
 briefing =
     A marsh lies between you and Green, over a village that drowned long ago. Three paths cross it, a few steps wide.
 
