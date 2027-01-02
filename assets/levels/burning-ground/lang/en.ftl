@@ -1,4 +1,5 @@
 name = Burning ground
+objective = Defeat Red.
 briefing =
     The ground here is young and badly closed. Six pits are left in it, and the earth shakes around each of them until it is filled.
 

@@ -91,10 +91,18 @@ pub enum Pose {
     Pushup,
     /// A spy crouched at a wall setting it on fire, firebrand in hand (arson.rs; original anim 17; our art: kneeling).
     SetFire,
+    /// The winners' cheer, jumping for joy (our art only, `ours`).
+    Victory,
+    /// Reaching an arm towards the place it cannot get to (our art only).
+    Unreachable,
+    /// Aboard a balloon, pedalling backwards (our art only; `Pedal` in a boat).
+    PedalBack,
+    /// Shoved away: knocked onto its backside, once, then held (our art only).
+    ShovedFall,
 }
 
 impl Pose {
-    pub const ALL: [Pose; 38] = [
+    pub const ALL: [Pose; 42] = [
         Pose::Idle,
         Pose::Walk,
         Pose::Pray,
@@ -133,10 +141,14 @@ impl Pose {
         Pose::Scratch,
         Pose::Pushup,
         Pose::SetFire,
+        Pose::Victory,
+        Pose::Unreachable,
+        Pose::PedalBack,
+        Pose::ShovedFall,
     ];
 
-    /// The pose drawn instead where a pose has no art of its own (wood poses: braves only; wood and
-    /// tumbling poses: not in the open-source sheets yet).
+    /// The pose drawn instead where a pose has no art of its own (wood poses: braves only). The one it names comes
+    /// before it in `ALL`, so that `sheets::sheet_art` has filled it by then.
     pub fn fallback(self) -> Pose {
         match self {
             Pose::Chop | Pose::CarryIdle | Pose::Hammer => Pose::Idle,
@@ -157,6 +169,10 @@ impl Pose {
             Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch => Pose::Idle,
             Pose::Eat | Pose::Drink => Pose::Idle,
             Pose::Scratch | Pose::Pushup => Pose::Idle,
+            Pose::Victory => Pose::Stranded,
+            Pose::Unreachable => Pose::Idle,
+            Pose::PedalBack => Pose::Pedal,
+            Pose::ShovedFall => Pose::Shoved,
             pose => pose,
         }
     }
@@ -176,17 +192,18 @@ impl Pose {
     }
 
     /// Frames per second of looping poses.
-    fn fps(self) -> f32 {
+    pub(super) fn fps(self) -> f32 {
         match self {
-            Pose::Walk | Pose::CarryWalk | Pose::Pedal => 10.0,
-            Pose::Panic => 12.0,
+            Pose::Walk | Pose::CarryWalk | Pose::Pedal | Pose::PedalBack => 10.0,
+            Pose::Panic | Pose::Victory => 12.0,
             Pose::Drown | Pose::Flung | Pose::Tumble => 8.0,
             Pose::Pray
             | Pose::Preach
             | Pose::PreachRaise
             | Pose::PreachHold
             | Pose::PreachHigh
-            | Pose::Stranded => 4.0,
+            | Pose::Stranded
+            | Pose::Unreachable => 4.0,
             Pose::Scratch | Pose::Pushup => 12.0,
             _ => 6.0,
         }
@@ -220,6 +237,10 @@ impl Pose {
             Pose::Eat | Pose::Drink => ShamanAnim::Idle,
             // Never actually shown for her either (follower-kind-specific, `bored`): exhaustiveness only.
             Pose::Scratch | Pose::Pushup => ShamanAnim::Idle,
+            // Our art's own poses: never asked of the original's.
+            Pose::Victory | Pose::Unreachable | Pose::PedalBack | Pose::ShovedFall => {
+                self.fallback().original()
+            }
         }
     }
 }
@@ -261,7 +282,7 @@ fn challenge_pose(role: game_core::challenge::Role, carrying: bool) -> Pose {
 
 /// How long a taunt (combat.md "Challenge") holds its pose once it fires: a guess, roughly the length
 /// of the shortest of the 3 original anims (animations.md 48-50) at an ordinary 6 fps.
-const TAUNT_DISPLAY: Ticks = Ticks::new(12);
+pub(super) const TAUNT_DISPLAY: Ticks = Ticks::new(12);
 
 /// The pose of a `kind` struck by lightning `turns` ago: carbonized for one turn before the strike's blast tumbles it,
 /// but for a shaman, walking then, and a wildman, standing (rev/fire.md "Lightning, from cast to corpse").
@@ -456,7 +477,8 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         }
         Action::Holding { .. } => Pose::CarryIdle,
         // Nothing special to show for it, as the original (rev/spell-art.md "Poses, invisibility, cursors and spell
-        // art"); `Pose::Stranded` is the cheer of a won match (`UnitSprites::frame_for`).
+        // art"); `Pose::Stranded` is the cheer of a won match (`UnitSprites::frame_for`), our art's own pose for this is
+        // `Pose::Unreachable` (`ours::pose`).
         Action::Stranded { .. } if carrying => Pose::CarryIdle,
         Action::Stranded { .. } => Pose::Idle,
         Action::Worshipping { .. } => Pose::Pray,
@@ -788,6 +810,11 @@ pub fn original_anim(
     pose: Pose,
     tribe: u8,
 ) -> (usize, Option<Outfit>, Option<usize>) {
+    // Our art's own poses are never asked of the original's: what they fall back on, to have a loop for each.
+    let pose = match pose {
+        Pose::Victory | Pose::Unreachable | Pose::PedalBack | Pose::ShovedFall => pose.fallback(),
+        pose => pose,
+    };
     match kind {
         UnitKind::Shaman => (pose.original().anim(tribe), None, None),
         UnitKind::Wildman => {
@@ -824,6 +851,9 @@ pub fn original_anim(
                 Pose::Drink => WildmanAnim::Drink,
                 // Never actually shown for a wildman (follower-kind-specific, `bored`): exhaustiveness only.
                 Pose::Scratch | Pose::Pushup => WildmanAnim::Stand,
+                Pose::Victory | Pose::Unreachable | Pose::PedalBack | Pose::ShovedFall => {
+                    unreachable!("replaced above")
+                }
             };
             (anim.anim(), None, None)
         }
@@ -888,6 +918,9 @@ pub fn original_anim(
                 Pose::Scratch => PersonAnim::Scratch,
                 Pose::Pushup if kind == UnitKind::Warrior => PersonAnim::PushupHeadband,
                 Pose::Pushup => PersonAnim::Pushup,
+                Pose::Victory | Pose::Unreachable | Pose::PedalBack | Pose::ShovedFall => {
+                    unreachable!("replaced above")
+                }
             };
             (
                 anim.anim(),

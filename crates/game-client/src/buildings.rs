@@ -263,7 +263,7 @@ fn kit_staged(
     if pieces.is_none() {
         if let std::collections::hash_map::Entry::Vacant(e) = cache.built.entry(key) {
             let full = generated_buildings::body(kind, owner)?;
-            let top = chimney(&full);
+            let top = generated_buildings::chimney(kind).unwrap_or_else(|| chimney(&full));
             e.insert((meshes.add(to_mesh(full)), top));
         }
         let (mesh, top) = cache.built[&key].clone();
@@ -275,6 +275,9 @@ fn kit_staged(
         });
     }
     let mut staged = staged(&generated_buildings::body(kind, owner)?, pieces, meshes);
+    if let Some(top) = generated_buildings::chimney(kind) {
+        staged.top = top;
+    }
     if let std::collections::hash_map::Entry::Vacant(e) = cache.frames.entry(key) {
         let frame = meshes.add(to_mesh(generated_buildings::scaffold(kind, owner)?));
         e.insert(frame);

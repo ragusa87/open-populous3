@@ -8,7 +8,8 @@ run *args:
 build *args:
     cargo build --workspace {{args}}
 
-# Bake the unit sprites (assets/units) from the CC0 characters in assets/3d/characters: just bake-units [kind]
+# The first, CC0 unit sprites from assets/3d/characters, into target/baked-units: the game's own (assets/units) come from
+# the artwork repository (docs/specs/unit-art.md "Our units"): just bake-units [kind]
 bake-units *kind:
     cargo run --release -p unit-baker -- {{kind}}
 
@@ -71,6 +72,7 @@ test:
     cargo test --workspace
     python3 -m unittest discover -s tools -q
     python3 tools/generate_buildings.py --check > /dev/null
+    python3 tools/generate_trees.py --check > /dev/null
 
 # Every open backlog item waiting on a spec session ([spec]), in full: where a spec session starts
 spec-queue:

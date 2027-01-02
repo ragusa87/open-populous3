@@ -13,9 +13,9 @@ What a match plays through today. Bugs and gaps here are the most visible, and t
 AI drives units through the same orders and coordinators as a human; the content tier dresses up the same spells
 and buildings).
 
-- [Combat](docs/todo/combat.md): CC0 fight poses (needs Blender), the shaman's own conversion look (spec).
+- [Combat](docs/todo/combat.md): the shaman's own conversion look (spec).
 - [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation edge cases (spec), the burning buildings' stats, the landing dust and totem smoke as world views.
-- [Units](docs/todo/units.md): settling/wildmen/spies leftovers, vehicle extras, building selection, unidentified anims, CC0 clips.
+- [Units](docs/todo/units.md): settling/wildmen/spies leftovers, vehicle extras, building selection, unidentified anims, our units' last poses.
 - [Spells](docs/todo/spells.md): Angel of Death leftovers, Armageddon's client and tuning,
   Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): nothing open.
@@ -63,7 +63,7 @@ AGENTS.md's bar is that everything shippable works with `--no-original`; [assets
 each asset family's status in both modes. Independent of the other tiers, so it can run in parallel.
 
 - [Sound](docs/todo/sound.md): our own sounds (effects, drums and music made by code, to be listened to; no voices without an install), the moments not wired.
-- [Art](docs/todo/art.md): building icons, ritual scenery, vehicles, worker clips, the effect sprite
+- [Art](docs/todo/art.md): our units' licence, building damage looks, ritual scenery, vehicles, the effect sprite
   frame mapping.
 
 ## Priority 7 — multiplayer

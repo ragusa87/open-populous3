@@ -1,4 +1,5 @@
 name = Les mains vides
+objective = Battez Rouge et Verte. Jaune est une alliée.
 briefing =
     Ce matin, aucun sort n'a répondu. Ni les miens, ni ceux de personne. La malédiction a frappé à son tour.
 

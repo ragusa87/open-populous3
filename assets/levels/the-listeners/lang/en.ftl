@@ -1,4 +1,5 @@
 name = The listeners
+objective = Defeat Yellow.
 briefing =
     Two walls of rock cross the desert, with one gap between them. Yellow's preachers sit there and talk, and whoever stops to listen does not come back.
 

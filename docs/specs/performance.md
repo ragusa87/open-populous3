@@ -57,6 +57,12 @@ The unit sprites (~45k frames with the original art, Scale2x twice each) are a b
 The threads slow each other (one tribe ~0.3 s alone, up to ~2 s together). Other loaders (markers, dust, wood,
 tooltip icons, cursor) take under 10 ms each.
 
+Our own units (2026 pictures, 27 MB of PNG, 2048 pixels wide and up to 8004 high) took about 19 s of the dev build's
+start, all in this job: the kinds were read one after the other, and every pixel's hue worked out again for each tribe. Now
+about 6 s (headless, `first-fires`): each kind is read on the thread that prepares it (`prepare_kinds`), and a colour is worked
+out once a tribe (`sheets::Recolour`). Decoding is 0.07-0.24 s a kind; the rest is copying the frames once per tribe (2-4 s
+with the eight threads together) and indexing them again (about 1 s). The release build was not measured.
+
 ## Loading screen stalls (fixed)
 Two unyielded main-thread stalls froze the loading screen near its end:
 - Building the map: `menu::begin_game`/`boot::GameStep` built a `Start::NewGame` (or sandbox) map synchronously

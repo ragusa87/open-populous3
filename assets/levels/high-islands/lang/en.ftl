@@ -1,4 +1,5 @@
 name = High islands
+objective = Defeat Red.
 briefing =
     Snow, cliffs, and too much sea between them for any bridge. Red comes through the air and leaves the same way.
 

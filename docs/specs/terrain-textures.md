@@ -577,7 +577,7 @@ palettes.
   `7` `8` `r`, desert `0`-`6` `b` `l`-`o` `q` `s`, meadow the others.
 - Ground, sea and minimap: `procedural_theme::band_colours`, `sea`; snow loses less light on its dark sides (`darkening`),
   or it looks like grey rock. Sky: `sky.rs` `colours`, the backdrop's two colours and a tint over the same cloud pictures.
-- Trees: only conifers on snow and highland (`nature::model_index`, without an install).
+- Trees: each landscape has its own four (`nature::model_path`, without an install; trees.md).
 - Lava's sea is a sea like any other: people drown in it and boats float on it.
 
 ## Next

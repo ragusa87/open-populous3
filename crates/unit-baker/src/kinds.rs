@@ -1,7 +1,7 @@
 //! What every unit kind is baked from (CC0 Quaternius characters, assets/CREDITS.md).
 
 pub struct Kind {
-    /// Output name: `assets/units/<name>.png` and `.txt`.
+    /// Output name: `<name>.png` and `<name>.txt`.
     pub name: &'static str,
     /// glTF file in `assets/3d/characters/`.
     pub model: &'static str,

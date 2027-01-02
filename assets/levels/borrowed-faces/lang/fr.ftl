@@ -1,4 +1,5 @@
 name = Visages empruntés
+objective = Battez Jaune.
 briefing =
     Votre village occupe une cuvette de roche avec une seule entrée. Tous ceux qui y passent portent vos couleurs. Tous ne sont pas des vôtres.
 

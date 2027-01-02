@@ -13,11 +13,12 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   (known off: our boat hut walls 3 or 6 cells depending on its facing).
 
 ## Construction
-- [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
-  falls back on idle). Needs asset authoring.
 - [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
 
 ## Drawing
+- [ ] Our small hut is drawn smaller than its 3 x 3 footprint, so the ground it takes does not show. The original marks the
+  3 x 3 with a fence (the user); ours needs a delimiter of its own too, then see whether other buildings do
+  ([buildings.md "On screen"](../specs/buildings.md#on-screen-client-buildingsrs)).
 - [ ] Generated kit: real per-part meshes revealed/hidden whole by `used / wood_cost` both ways instead of the
   height-sorted triangles; then damage/fire/rubble states, working-production animation, hut style variants and
   add-ons ([buildings.md "On screen"](../specs/buildings.md#on-screen-client-buildingsrs)).

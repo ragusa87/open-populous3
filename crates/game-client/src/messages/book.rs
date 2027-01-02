@@ -2,7 +2,7 @@
 //! table (`pop3_format::language::script_message_text`) into the player's language file; without them, our own
 //! words. On a level of ours, that level's own texts come first (`level_texts`). Callers only ask `get_message` and `tooltip`.
 
-use crate::level_texts::{LevelTexts, message_key};
+use crate::level_texts::{LevelTexts, OBJECTIVE, message_key};
 use crate::texts::{t, t_with};
 use bevy::prelude::*;
 use game_core::message::{MessageKind, MessageText, TIP_MANA_WASTED, TIP_SLOW_CHARGE};
@@ -28,6 +28,11 @@ impl MessageBook {
     /// Its level's texts changed: `follow_level` takes them again.
     pub fn read_level_again(&mut self) {
         self.follows = None;
+    }
+
+    /// What the level played asks for; only a level of ours says it.
+    pub fn objective(&self) -> Option<&str> {
+        self.level.get(OBJECTIVE)
     }
 
     pub fn get_message(&self, text: MessageText) -> String {
@@ -145,7 +150,11 @@ mod tests {
         let level = dir.join("bay");
         std::fs::create_dir_all(level.join("lang")).unwrap();
         std::fs::write(level.join("levl2001.dat"), b"made up").unwrap();
-        std::fs::write(level.join("lang/en.ftl"), "message-2 = Ours\n").unwrap();
+        std::fs::write(
+            level.join("lang/en.ftl"),
+            "objective = Win\nmessage-2 = Ours\n",
+        )
+        .unwrap();
         let mut app = App::new();
         app.insert_resource(MessageBook::new(Some(language())))
             .insert_resource(crate::world::LevelList::generated_only().with_custom(
@@ -160,12 +169,18 @@ mod tests {
                 .resource::<MessageBook>()
                 .get_message(MessageText::Script(n))
         };
+        let goal = |app: &App| {
+            let book = app.world().resource::<MessageBook>();
+            book.objective().map(str::to_string)
+        };
+        assert_eq!(goal(&app).as_deref(), Some("Win"));
         assert_eq!(says(&app, 2), "Ours");
         assert_eq!(says(&app, 17), "Message 17");
         app.world_mut()
             .resource_mut::<crate::world::LevelList>()
             .index = 5;
         app.update();
+        assert_eq!(goal(&app), None);
         assert_eq!(says(&app, 17), "first lesson\nsecond line");
     }
 

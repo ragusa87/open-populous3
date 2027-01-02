@@ -5,6 +5,7 @@
 
 mod book;
 pub mod dialog_art;
+mod goal;
 mod stack;
 mod view;
 
@@ -29,12 +30,14 @@ impl Plugin for MessagesPlugin {
             .init_resource::<ReturnPoint>()
             .init_resource::<BattleViews>()
             .init_resource::<view::DialogAssets>()
+            .init_resource::<goal::Goal>()
             .add_systems(Startup, (book::load, view::spawn))
             .add_systems(Update, book::load.run_if(crate::language::switched))
             .add_systems(
                 Update,
                 (
                     book::follow_level,
+                    goal::follow,
                     view::load_dialog_assets,
                     fall,
                     view::icons,
@@ -48,7 +51,8 @@ impl Plugin for MessagesPlugin {
             )
             .add_systems(
                 Update,
-                (icon_clicks, dialog_buttons, dialog_keys).in_set(crate::menu::Gameplay),
+                (goal::click, icon_clicks, dialog_buttons, dialog_keys)
+                    .in_set(crate::menu::Gameplay),
             )
             .add_systems(Update, view::hide_outside_game.after(view::scale_text));
     }
@@ -137,6 +141,7 @@ fn fall(
     time: Res<Time>,
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
+    goal: Res<goal::Goal>,
     mut schedule: ResMut<GameSchedule>,
     mut falling: ResMut<Falling>,
     mut views: ResMut<BattleViews>,
@@ -165,6 +170,7 @@ fn fall(
         .filter(|m| !seen.contains(&m.id))
         .map(|m| (m.id, m.kind.bounce()))
         .collect();
+    falling.stack.base = if goal.shown() { stack::ICON_H } else { 0 };
     let mut new = falling.stack.sync(&list);
     let arrived = !new.is_empty();
     new.retain(|&id| map.0.messages.get(id).is_some_and(|m| m.kind.is_battle()));

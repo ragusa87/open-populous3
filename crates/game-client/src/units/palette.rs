@@ -144,9 +144,14 @@ fn index_together(tribes: &[(usize, &TribeArt)]) -> Option<IndexedArt> {
             for same in frames {
                 let (width, height, origin) = union_box(same);
                 let mut index = Vec::with_capacity(width * height);
+                let mut last = (0, TRANSPARENT);
                 for y in 0..height {
                     for x in 0..width {
                         let key = pack(&mut same.iter().map(|f| colour_at(f, origin, x, y)));
+                        if key == last.0 {
+                            index.push(last.1);
+                            continue;
+                        }
                         let next = keys.len();
                         let k = *lookup.entry(key).or_insert(next as ColourIndex);
                         if k as usize == next {
@@ -155,6 +160,7 @@ fn index_together(tribes: &[(usize, &TribeArt)]) -> Option<IndexedArt> {
                             }
                             keys.push(key);
                         }
+                        last = (key, k);
                         index.push(k);
                     }
                 }

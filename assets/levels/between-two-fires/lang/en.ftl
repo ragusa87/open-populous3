@@ -1,4 +1,5 @@
 name = Between two fires
+objective = Defeat Red and Green.
 briefing =
     Red and Green are at war again, over the field where the last war ended. Your village lies at its southern gate.
 

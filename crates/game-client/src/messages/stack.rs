@@ -36,6 +36,8 @@ pub enum Event {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stack {
     pub icons: Vec<Icon>,
+    /// What the column stands on, over the screen's bottom: the objective's tile (`goal`), else 0.
+    pub base: i32,
 }
 
 impl Stack {
@@ -72,7 +74,7 @@ impl Stack {
             let (below, rest) = self.icons.split_at_mut(i);
             let (icon, above) = rest.split_first_mut().expect("i is in range");
             let below = below.last_mut();
-            let floor = below.as_ref().map_or(SCREEN, |b| b.y) - ICON_H;
+            let floor = below.as_ref().map_or(SCREEN - self.base, |b| b.y) - ICON_H;
             icon.y += icon.v;
             icon.resting = false;
             if icon.y >= floor {
@@ -127,6 +129,7 @@ mod tests {
                 landed: false,
                 resting: false,
             }],
+            base: 0,
         }
     }
 
@@ -182,6 +185,7 @@ mod tests {
                 icon(1, bottom, -4000, false),
                 icon(2, bottom - ICON_H, GRAVITY, true),
             ],
+            base: 0,
         };
         s.step();
         assert_eq!(s.icons[0].v, GRAVITY, "stopped");
@@ -204,6 +208,7 @@ mod tests {
         };
         let mut s = Stack {
             icons: vec![icon(1, 30_000, 2000), icon(2, 30_000 - ICON_H, 9000)],
+            base: 0,
         };
         s.step();
         assert_eq!((s.icons[0].v, s.icons[1].v), (9000, GRAVITY));
@@ -241,6 +246,24 @@ mod tests {
             s.step();
         }
         assert_eq!(s.icons[0].y, SCREEN - ICON_H);
+    }
+
+    #[test]
+    fn the_column_stands_on_its_base_and_follows_it() {
+        let mut s = Stack {
+            base: ICON_H,
+            ..Default::default()
+        };
+        s.sync(&[(Id::from_raw(1), 100)]);
+        let rest = |s: &mut Stack| {
+            for _ in 0..300 {
+                s.step();
+            }
+            s.icons[0].y
+        };
+        assert_eq!(rest(&mut s), SCREEN - 2 * ICON_H);
+        s.base = 0;
+        assert_eq!(rest(&mut s), SCREEN - ICON_H);
     }
 
     #[test]

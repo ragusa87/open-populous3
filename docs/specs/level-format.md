@@ -330,7 +330,7 @@ assets/levels/<name>/
   installed (settings, saves), and never takes one for a campaign level or the tutorial (`LevelKind::Custom`,
   `GameMap::load_custom`). `just shot out.png <name>` or a path in the folder starts one, `--no-original` too.
 - There is no `constant.dat` beside them, so they play with our built-in balance, the same with or without an install.
-- Texts are Fluent files with the keys `name`, `briefing`, `ending` (shown on the end screen of a level won, instead of the reason) and `message-<n>` for message `n` of the scripts
+- Texts are Fluent files with the keys `name`, `objective` (what to do to win, in a line, behind the star of our look: ui-and-editor.md "Notifications"), `briefing`, `ending` (shown on the end screen of a level won, instead of the reason) and `message-<n>` for message `n` of the scripts
   (`level_texts.rs`). A key missing in the player's language is read in English; without a name the header's shows,
   then the folder's; a message without a text shows its number. A message never comes from the original's texts.
 - `assets/levels/campaign.txt` lists the folders played in order, one a line: each opens once the one before is won. A
@@ -388,7 +388,7 @@ wraps at the map's edges. Points and widths in cells, heights 0 to 1024. In this
 
 Rules for a committed level, the ones a test can check in `game-client/src/level_check.rs`:
 - made from an empty map, never from an original level, even much changed;
-- one level that loads with its `.hdr`; a `name`, a `briefing` and every message its scripts show in English; no key in
+- one level that loads with its `.hdr`; a `name`, an `objective`, a `briefing` and every message its scripts show in English; no key in
   another language that English lacks; a row in `assets/CREDITS.md`;
 - its texts are ours;
 - played through once with `--no-original`.

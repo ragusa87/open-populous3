@@ -20,7 +20,7 @@ crates/
                 Integers only in state. No Bevy.
   game-net      lockstep wire protocol (length-prefixed, hand-written binary) over std TCP.
   unit-atlas    text index of baked unit frames (rectangle and feet per pose, direction, frame).
-  unit-baker    Bevy tool: renders the CC0 characters into assets/units atlases (just bake-units).
+  unit-baker    Bevy tool: rendered the first, CC0 units (just bake-units, into target/baked-units); unused now.
   game-client   Bevy app. One plugin per concern:
                   world.rs        CurrentMap, LevelList (`original_files`: the install may be read; `original_art`: draw
                                   with its art, off with --open-graphics), terrain entity rebuild

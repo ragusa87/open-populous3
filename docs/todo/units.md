@@ -41,12 +41,13 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   (the fall before the spirit).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
 
-## CC0 art (needs Blender authoring and `just bake-units`)
-- [ ] Models closer to the original look (feathers and staff for the shaman, tribal outfits); a prayer clip
-  (SitDown's end stands in) and a swim/drown clip (RecieveHit sunk stands in)
-  ([unit-art.md "Planned poses"](../specs/unit-art.md#planned-poses-cc0-stand-ins)).
-- [ ] Wood poses (`chop`, `carry_walk`, `carry_idle`: axe and log props); the braves show idle / walk meanwhile.
-- [ ] Tumbling (`flung`: in the air, arms spread; `tumble`: falling down a slope); the fall loops meanwhile.
-- [ ] Bored clips (scratch, push-ups; `Pose::fallback` to `Idle`), eat/drink for wildmen.
-- [ ] `just bake-units` is not bit-reproducible (1-2 edge pixels differ in a few frames, GPU rasterisation), so
-  there is no `--check`: render on the CPU or compare with a tolerance.
+## Our units' art
+Background: [unit-art.md "Our units"](../specs/unit-art.md#our-units-loaded-today). Pictures are made in the artwork repository.
+- [ ] `hack` (hitting a building) for the preacher, the spy and the firewarrior: they stand still there meanwhile.
+- [ ] Smoother fights: 2 to 5 pictures back to guard after each blow (`return__after_...` in the artwork repository's
+  `tools/pose-theatre/export/moves.json`), not in its `bake/game.py` yet: to be asked for there first.
+- [ ] Human check in play (`--no-original`), judged by pictures only so far: the pace of `shoved_fall` (a picture a
+  turn), the prayer's bow (4 s, made for 3.2: `worship::prayer_frame`), how see-through a spirit is (`SPIRIT_ALPHA`), whether a spy crouching at a wall in its own clothes gives it
+  away too early, and whether the feet of someone sitting down to listen slide visibly.
+- [ ] The index files' comment says `just bake-units` made them: change `unit_atlas`'s header and the artwork
+  repository's `bake/game.py` together (the two must match letter for letter).

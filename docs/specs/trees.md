@@ -96,8 +96,11 @@ still to give), so a burning tree shrinks smoothly turn by turn as its wood stoc
   objects 13-18; banks 2 and 7 bank 0's 13-15, bank 3/4/5/6 bank 0's 60-62 / 63-65 / 66-68 / 69-71, models 4-6
   copies of 1-3 there; types 6-17 (generated maps) = objects 60-71; 0.9-1.8 cells tall. So level 3 (bank 6) shows
   palms, tall cones and round trees, and level 2127 (bank 2) its model-4 trees as cone pines. Textured from the map's theme atlas (theme 0 on maps without one: generated, sandboxes), drawn at their own size.
-- Otherwise: the CC0 Quaternius Stylized Nature MegaKit (`assets/3d/nature`, type modulo 10: 0-4 common
-  trees, 5-9 pines), 1.6 cells tall at full size. Models load through Bevy's asset server from the repository's
+- Otherwise: our own, four for each landscape (terrain-textures.md "Our landscapes"; `nature::model_path`, the tree's type
+  modulo 4), 1.6 cells tall at full size, made by `tools/generate_trees.py` into `assets/3d/nature/<Landscape>_<1-4>.glb`
+  [ours; which trees stand where is a guess: the artwork's Universe A has the first two looks only]: meadow round bushy
+  trees; desert flat umbrella trees and dry palms; jungle tall trees on spread roots and green palms; snow conifers under
+  snow; highland bare conifers; lava charred trees with a few rusty leaves. Models load through Bevy's asset server from the repository's
   `assets/` (`dev::asset_plugin`).
 Resting the cursor on a visible tree for 1.5 s (`HOVER_SECS`), or right-clicking it with nothing selected, shows its tooltip above
 it (tooltips.md): its name and a wood row of its current wood, one log per piece (`GameMap::wood_slots`), until the cursor leaves the tree (`HoveredTree`). With a

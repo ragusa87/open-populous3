@@ -1,7 +1,7 @@
 //! The rules every level committed in `assets/levels` keeps (docs/specs/level-format.md "Making a level"), checked
 //! over the files themselves.
 
-use crate::level_texts::{BRIEFING, ENGLISH, NAME, message_key, parse};
+use crate::level_texts::{BRIEFING, ENGLISH, NAME, OBJECTIVE, message_key, parse};
 use pop3_ai_script::ast::{Block, Call, Script, Stmt};
 use pop3_ai_script::field::Field;
 use pop3_ai_script::token::Arg;
@@ -90,7 +90,11 @@ fn faults(folder: &Path, credits: &str) -> Vec<String> {
         texts.insert(language.into_owned(), read);
     }
     let english = texts.remove(ENGLISH).unwrap_or_default();
-    let mut needed = vec![NAME.to_string(), BRIEFING.to_string()];
+    let mut needed = vec![
+        NAME.to_string(),
+        OBJECTIVE.to_string(),
+        BRIEFING.to_string(),
+    ];
     for file in files(folder, "cpscr", ".dat") {
         let script = std::fs::read(&file)
             .map_err(|e| e.to_string())
@@ -159,6 +163,7 @@ fn an_empty_folder_has_every_fault() {
         [
             "no line in assets/CREDITS.md",
             "0 levels, not one",
+            "no `objective` in English",
             "no `briefing` in English",
             "fr: `message-1` is not in English",
         ]

@@ -1,4 +1,5 @@
 name = Terre brûlante
+objective = Battez Rouge.
 briefing =
     Ici le sol est jeune et mal refermé. Il y reste six fosses, et la terre tremble autour de chacune tant qu'elle n'est pas comblée.
 

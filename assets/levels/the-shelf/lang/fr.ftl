@@ -1,4 +1,5 @@
 name = La corniche
+objective = Battez Rouge.
 briefing =
     Une fumée rouge monte d'une étroite corniche, sous les falaises du nord. Une autre chamane s'y est réveillée, et elle se souvient des guerres.
 

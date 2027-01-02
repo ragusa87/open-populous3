@@ -1,4 +1,5 @@
 name = Empty hands
+objective = Defeat Red and Green. Yellow is an ally.
 briefing =
     This morning no spell answered. Not mine, not anybody's. The malediction has struck back.
 

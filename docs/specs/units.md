@@ -38,7 +38,7 @@
 | Casting { left } | `Order::Cast`, any spell cast | `CAST_TICKS` (10, the original's cast state) jump, then Idle (Teleport: then at the target, Landing); a book spell (Blast, Land Bridge) is held by her (`Unit::cast_spell`) and takes effect `CAST_RELEASE` (6) into the jump (`UnitEvent::Released`), lost if another order comes first (a fight does not cut it short: combat.md "Challenge"); without a shaman to jump it takes effect at once |
 | Landing | arriving from a teleport | appears `LANDING_DROP` (256, one cell) above the target and falls ("Physics"): no orders while in the air, Idle on touchdown, 5 ticks (0.4 s) later; drawn in the idle pose at its height; a puff of dust at touchdown (`units/dust.rs`) |
 | Chopping { tree, left } | `Order::CutTree`, `Order::FetchWood` (braves only) | walks to a free spot next to the tree, then `CHOP_TICKS` (20, 1.67 s, the original's countdown) of chopping, then the tree loses one size and the brave carries the piece |
-| Flattening { at, left } | assigned to a plan (`Order::Build`) | `JUMP_TICKS` jump on a footprint height point, which then moves towards the site's level (buildings.md "Construction"); drawn with the jump pose (original anim 12; the CC0 sheets: arms up) |
+| Flattening { at, left } | assigned to a plan (`Order::Build`) | `JUMP_TICKS` jump on a footprint height point, which then moves towards the site's level (buildings.md "Construction"); drawn with the jump pose (original anim 12) |
 | Entering { to } | `Unit::enter` at a building's door | straight to `to` inside, through its walls, then Idle inside (`Unit::inside`) |
 | Building { left } | at a site with his wood, or inside one being dismantled | `HAND_OVER` turns holding the wood before it is built in, or `BUILD_TICKS` taking one piece out. Drawn as the original (rev/buildings.md "The hammering pose" [exe]): the axe swing (anim 11, the original's hammering itself) once every 16-31 turns, seeded by its id and the swing (`art::hammer_turn`), still on its first frame in between; its sound (`0x14`) on the swing's second turn |
 | Hammering | inside a site under construction with nothing to build yet, or by a plan with no height point free | until wood comes, a point frees up or it is built; counts as free (`Unit::is_free`) |
@@ -91,7 +91,7 @@ Idle wildmen wander, fully traced (rev/people.md "Wildmen"): every 16 turns on t
 `TREE_SEARCH_RADIUS_CELLS` (12, the same byte as the shore search, rev/people.md "Eating at a tree") to walk to and eat beside (`Action::Grazing { drink: false, .. }`,
 `Pose::Eat`, original anim 2); failing that, a shore cell within `SHORE_SEARCH_RADIUS_CELLS` (12, confirmed) to
 walk to and drink at (`Action::Grazing { drink: true, .. }`, `Pose::Drink`, anim 4) - both original-asset only,
-CC0 art falls back to idle. No plant scenery (types 7/8) is modelled yet, so only trees are searched; "shore" is
+our own wildman has both. No plant scenery (types 7/8) is modelled yet, so only trees are searched; "shore" is
 `wildman::is_shore_cell`'s own neighbour-based approximation (dry, walkable, a sea cell among its 4 neighbours),
 standing in for the original's own untranslated coastal-shape table - **both `[ours]`**. Beside a tree it eats
 `wildman::meal_ticks` (50-99 turns, 4.2-8.3 s) and looks for a tree again only `wildman::tree_rest` (128-252
@@ -395,8 +395,8 @@ wall (`EffectKind::Firebrand`, 64 turns, drawn as a small standing flame: user-c
 own effect flies at 80 units a turn, its sprite not identified), and 8 turns later the building itself catches
 fire lit by the spy's real tribe (`GameMap::set_fire`, as lightning: its flame at the building's centre, user-confirmed), then it lingers 24,
 still crouched. Pose: `Pose::SetFire`, anim 17 with the original files, its frames 0-4 (striking a light, bending
-down) over the aim, then only the crouched 5-10 looping (11 stands back up: never shown, user-confirmed); our art
-kneels. A genuine member of the tribe
+down) over the aim, then only the crouched 5-10 looping (11 stands back up: never shown, user-confirmed); our art has
+the spy's own, for every viewer (unit-art.md "What the game plays differently with them"). A genuine member of the tribe
 it passes as standing at the door while it aims or winds up unmasks it and ends the order; once it burns, the owners may
 notice (`GameMap::noticed`, as the original, "Arson" substate 4): a roll under the building owner's
 `SPY_DISCOVER_CHANCE` (0 for a tribe without a computer player: never), only for a human player's spy and never
@@ -462,7 +462,7 @@ of 200). Correction (2026-12-13): this section said the cap of 200 applied while
 site; rev/people.md corrected that reading on 2026-12-08 (the cap belongs to person state 42, the imprisoned
 shaman, sub-state 5: her wait outside a removed prison), and the code now follows it. Recruited, it turns to face her, again
 every 4 turns at its own phase, and every 32 turns stays only while a shaman of its tribe is within 2360 units (4.6
-cells) on both axes, else stands up. Drawn in the Pray pose (original anim 8, kneeling; the CC0 pray sheet) facing
+cells) on both axes, else stands up. Drawn in the Pray pose (original anim 8, kneeling; ours: `pray`) facing
 where it faces: one arm cycle, then a still hold of 4-11 turns seeded by its id, again (`worship::prayer_frame`;
 the original draws the hold from a second, cosmetic generator). Wildmen and the shaman never kneel.
 
@@ -655,15 +655,15 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   follower kind with each marker, then all at once.
 - Dust (`units/dust.rs`, cosmetic, simulation time: shown once the unit is drawn landed): when a unit stops landing, 10 soft generated motes spread 0.4 cell
   around its feet, rise 0.1, grow and fade over 0.8 s, facing the camera and pulled towards it like the sprites.
-- Pose from the action: Idle, Walk, Pray (kneeling, original anim 93), Cast (jump), Drown (the original's panic run, the walk for the shaman and wildmen), Fall (dying, then lies still while dead), Chop, CarryWalk, CarryIdle (braves cutting and carrying wood: original anims 11, 9, 10; other kinds, and the CC0 sheets and generated figures, which have no wood poses yet, show idle / walk instead, `Pose::fallback`), Stranded (plain idle; the arms-up `Pose::Stranded` is the winners' cheer).
+- Pose from the action: Idle, Walk, Pray (kneeling, original anim 93), Cast (jump), Drown (the original's panic run, the walk for the shaman and wildmen), Fall (dying, then lies still while dead), Chop, CarryWalk, CarryIdle (braves cutting and carrying wood: original anims 11, 9, 10; our units have their own; other kinds and the generated figures show idle / walk instead, `Pose::fallback`), Stranded (plain idle with the original's, `Pose::Unreachable` with ours; the arms-up `Pose::Stranded` is the original's winners' cheer).
   Timed actions (cast, dying) play once in step with the simulation, others loop.
 - View direction: `facing * 45deg - camera yaw`, rounded to the 8 drawn directions (0 front, 2 screen right, 4 back).
 - Art: with the original files, the shaman animations of `VSTART/VFRA/VELE` + `HSPR0-0.DAT` (see animations.md),
-  per tribe; otherwise (or `--no-original`) the open-source witch (Quaternius, CC0) rendered into
-  `assets/units/shaman.png` atlas, loaded by `units/sheets.rs` (see unit-art.md); `units/procedural.rs` can still draw a ~34 px pixel-art shaman in the tribe colour
+  per tribe; otherwise (or `--no-original`) our own shaman, `assets/units/shaman.png`, loaded by `units/sheets.rs`
+  (unit-art.md "Our units"); `units/procedural.rs` can still draw a ~34 px pixel-art shaman in the tribe colour
   (feather headdress, staff) for every pose and direction (front / side / back, left ones mirrored). With the original files the other kinds
   use their original animations too (`art::Originals`, `original_anim`: tribesman body + outfit layer, the preacher too, see
-  animations.md); otherwise they use rendered CC0 sheets (unit-art.md), else generated figures (`UnitSprites`, per kind and tribe), told apart by headgear, held item and clothes: brave
+  animations.md); otherwise they use our own sheets (unit-art.md "Our units"), else generated figures (`UnitSprites`, per kind and tribe), told apart by headgear, held item and clothes: brave
   (bare chest, hair tuft, empty hands), warrior (horned helmet, club), preacher (pointed hood, long robe, book), spy
   (dark cloak and cowl, dagger), firewarrior (red cone hat, flame in hand).
 - Selection (`units/selection.rs`, player 0's living units): left click on a unit selects it, Ctrl+click adds or

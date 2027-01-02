@@ -103,7 +103,7 @@ A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one
   confirmed): kept on `Challenge::taunted` (the last turn it fired, and which of the 3 - `WorldEvent::Taunted`
   copies both onto the target's own `Unit::taunted` so the client's pose can read them without the coordinator).
   Drawn when it fires: one of the 3 original anims (48/49/50, animations.md - brave only, `Pose::TauntHide/Wave/
-  Punch`, `units::art::original_anim`; other kinds and CC0 art fall back to idle), held for a short guessed window
+  Punch`, `units::art::original_anim`; other kinds fall back to idle; our own warrior, preacher and firewarrior have them too), held for a short guessed window
   (`units::art::TAUNT_DISPLAY`) - *which* of the 3 plays is only confirmed "at random" [exe], the second draw that
   picks one here is not itself traced.
 - Resolved: the original's no-shove option is a real level/script option (`0x89D17C` bit `0x40`, set/cleared by a

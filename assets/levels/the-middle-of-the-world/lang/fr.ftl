@@ -1,4 +1,5 @@
 name = Le milieu du monde
+objective = Battez Rouge, Verte et Jaune.
 briefing =
     Quatre villages autour d'une montagne, et quatre chamanes qui gardent chacune une part de la même mémoire. Chacune croit qu'une seule peut redevenir entière.
 
