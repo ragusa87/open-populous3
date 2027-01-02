@@ -1,6 +1,6 @@
 # First fires
 
-**Stage:** made (2026-12-29), checked by the simulated player only; the user has not played it.
+**Stage:** made (2026-12-29), checked by the simulated player; first feedback from the user under "Tests".
 Code: `crates/level-maker/src/campaign/first_fires.rs`, its scripts beside it.
 
 ## Story and goal
@@ -37,4 +37,4 @@ The texts are in `assets/levels/first-fires/lang/`; this table is what they were
 - The only level that starts with nothing: its lesson is the first hut.
 
 ## Tests
-None by the user yet.
+- 2027-01-02, the user: the goal of 30 people was not said in the game. Messages 2 and 6 now say it.
